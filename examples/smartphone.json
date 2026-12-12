@@ -1,0 +1,39 @@
+{
+  "title": "Why tech giants want to replace smartphones",
+  "format": "vertical",
+  "voice": "bm_george",
+  "tts": "espeak",
+  "stock": false,
+  "scenes": [
+    {
+      "heading": "The next screen?",
+      "narration": "What if the next smartphone never leaves your pocket?",
+      "query": "person using smartphone"
+    },
+    {
+      "heading": "AI eyewear",
+      "narration": "Meta and Google are exploring glasses that can help you interact with the world hands-free.",
+      "query": "eyeglasses technology"
+    },
+    {
+      "heading": "Look up, not down",
+      "narration": "Imagine getting directions, asking questions, and capturing moments without reaching for your phone.",
+      "query": "walking city street"
+    },
+    {
+      "heading": "The real prize",
+      "narration": "The company controlling your AI assistant could influence where you search, shop and discover apps.",
+      "query": "technology circuit board"
+    },
+    {
+      "heading": "The challenges",
+      "narration": "Battery life, comfort, and privacy still matter. Many smart glasses also depend on a phone.",
+      "query": "smartphone close up"
+    },
+    {
+      "heading": "Beyond Tomorrow",
+      "narration": "The smartphone may survive. The battle is over which device gets your attention first.",
+      "query": "city pedestrian smartphone"
+    }
+  ]
+}

@@ -1,0 +1,237 @@
+"""Single-user CPU renderer. No paid API calls."""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import textwrap
+from pathlib import Path
+from urllib.parse import urlparse
+
+import requests
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
+ROOT.mkdir(parents=True, exist_ok=True)
+MAX_BYTES = 80 * 1024 * 1024
+VOICES = {"af_heart", "am_michael", "bf_emma", "bm_george"}
+
+def validate(spec: dict) -> dict:
+    title = str(spec.get("title", "")).strip()
+    if not title or len(title) > 160:
+        raise ValueError("Title must be 1–160 characters")
+    fmt = spec.get("format", "vertical")
+    if fmt not in ("vertical", "landscape"):
+        raise ValueError("Unsupported format")
+    voice = spec.get("voice", "bm_george")
+    if voice not in VOICES:
+        raise ValueError("Unsupported voice")
+    tts = spec.get("tts", "espeak")
+    if tts not in ("espeak", "kokoro"):
+        raise ValueError("Unsupported TTS engine")
+    raw = spec.get("scenes")
+    if not isinstance(raw, list) or not 1 <= len(raw) <= 30:
+        raise ValueError("Provide 1–30 scenes")
+    scenes = []
+    for s in raw:
+        if not isinstance(s, dict):
+            raise ValueError("Each scene must be an object")
+        narration = str(s.get("narration", "")).strip()
+        heading = str(s.get("heading", "")).strip()
+        query = str(s.get("query", "")).strip()
+        if not narration or len(narration) > 350 or len(heading) > 100 or len(query) > 120:
+            raise ValueError("Scene narration must be 1–350 characters; heading/query too long")
+        if len(narration.split()) > 42:
+            raise ValueError("Keep each scene under 43 words for readable captions")
+        scenes.append({"narration": narration, "heading": heading, "query": query})
+    return {"title": title, "format": fmt, "voice": voice, "tts": tts,
+            "scenes": scenes, "stock": bool(spec.get("stock", False))}
+
+def run(args: list[str], cwd: Path | None = None, timeout: int = 180) -> str:
+    result = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError(f"{args[0]} failed: {result.stderr[-1600:]}")
+    return result.stdout
+
+def duration(path: Path) -> float:
+    value = float(run(["ffprobe", "-v", "error", "-show_entries", "format=duration",
+                       "-of", "default=noprint_wrappers=1:nokey=1", str(path)]).strip())
+    if not 0 < value < 600:
+        raise ValueError("Unexpected media duration")
+    return value
+
+def atomic_json(path: Path, data: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    tmp.replace(path)
+
+def timestamp(seconds: float) -> str:
+    ms = max(0, round(seconds * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02}:{m:02}:{s:02},{ms:03}"
+
+def captions_for(text: str, start: float, length: float, index: int) -> tuple[list[str], int]:
+    # Sentence/phrase timing is proportional within a measured scene, not word alignment.
+    words = text.split()
+    blocks = [words[i:i+6] for i in range(0, len(words), 6)]
+    cursor = start
+    entries = []
+    for block in blocks:
+        end = cursor + length * len(block) / len(words)
+        safe = " ".join(block).replace("<", "‹").replace(">", "›").replace("{", "(").replace("}", ")")
+        entries.append(f"{index}\n{timestamp(cursor)} --> {timestamp(end)}\n{safe}\n")
+        index += 1
+        cursor = end
+    return entries, index
+
+def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> list[dict]:
+    key = os.getenv("PEXELS_API_KEY")
+    if not key:
+        return []
+    if orientation not in ("portrait", "landscape"):
+        raise ValueError("Invalid orientation")
+    response = requests.get("https://api.pexels.com/videos/search",
+                            params={"query": query, "orientation": orientation, "per_page": max(1,min(limit,10))},
+                            headers={"Authorization": key}, timeout=20)
+    response.raise_for_status()
+    found = []
+    for video in response.json().get("videos", []):
+        variants = [f for f in video.get("video_files", [])
+                    if f.get("file_type") == "video/mp4"
+                    and f.get("width") and f.get("height")
+                    and urlparse(f.get("link", "")).scheme == "https"
+                    and urlparse(f.get("link", "")).hostname == "videos.pexels.com"]
+        if not variants:
+            continue
+        pick = min(variants, key=lambda f: abs(min(f["width"], f["height"]) - 1080))
+        found.append({"url": pick["link"], "source": video.get("url"),
+                      "photographer": video.get("user", {}).get("name"),
+                      "duration": video.get("duration")})
+    return found
+
+def download_stock(url: str, dest: Path) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or parsed.hostname != "videos.pexels.com" or parsed.username or parsed.password or parsed.port not in (None,443):
+        raise ValueError("Only HTTPS Pexels video CDN URLs are permitted")
+    try:
+        with requests.get(url, stream=True, timeout=(10, 30), allow_redirects=False) as response:
+            if response.status_code != 200:
+                raise RuntimeError("Stock download failed")
+            count = 0
+            with dest.open("wb") as out:
+                for chunk in response.iter_content(65536):
+                    count += len(chunk)
+                    if count > MAX_BYTES:
+                        raise ValueError("Stock clip exceeds download limit")
+                    out.write(chunk)
+    except Exception:
+        dest.unlink(missing_ok=True)
+        raise
+
+def font(size: int):
+    for path in (os.getenv("CREATOR_FONT", ""), "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"):
+        if path:
+            try:
+                return ImageFont.truetype(path, size)
+            except OSError:
+                pass
+    return ImageFont.load_default(size=size)
+
+def card(path: Path, heading: str, title: str, size: tuple[int, int], number: int) -> None:
+    w, h = size
+    im = Image.new("RGB", size, "#101a30")
+    draw = ImageDraw.Draw(im)
+    for y in range(h):
+        draw.line((0,y,w,y), fill=(12+y*15//h, 22+y*32//h, 40+y*30//h))
+    accent = "#4ee1c5"
+    draw.rounded_rectangle((w*.08,h*.12,w*.92,h*.69), radius=30, outline="#315870", width=3)
+    draw.text((w*.12,h*.15), f"CREATOR STUDIO  /  {number:02d}", font=font(max(18,w//36)), fill=accent)
+    lines = textwrap.wrap(heading or title, width=18 if h>w else 30)
+    size_px = min(w//12, h//10)
+    f = font(size_px)
+    while size_px > 18 and (any(draw.textlength(line,font=f)>w*.72 for line in lines) or len(lines)*size_px*1.18>h*.38):
+        size_px -= 2
+        f = font(size_px)
+    draw.multiline_text((w*.5,h*.40), "\n".join(lines), anchor="mm", align="center", font=f, fill="white", spacing=10)
+    draw.rectangle((w*.12,h*.62,w*.27,h*.625),fill=accent)
+    im.save(path)
+
+def speak(text: str, path: Path, engine: str, voice: str) -> None:
+    if engine == "kokoro":
+        # Optional local model, downloaded once; no inference API.
+        import numpy as np
+        import soundfile as sf
+        from kokoro import KPipeline
+        pipeline = KPipeline(lang_code=voice[0], device="cpu")
+        chunks = [audio.numpy() if hasattr(audio,"numpy") else audio for _,_,audio in pipeline(text, voice=voice) if audio is not None]
+        if not chunks:
+            raise RuntimeError("Kokoro returned no audio")
+        sf.write(path, np.concatenate(chunks), 24000)
+    else:
+        binary = shutil.which("espeak-ng") or shutil.which("espeak")
+        if not binary:
+            raise RuntimeError("Install espeak-ng or choose Kokoro")
+        run([binary, "-v", "en-gb" if voice.startswith("b") else "en-us",
+             "-s", "155", "-w", str(path), "--", text])
+
+def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
+    spec = validate(spec)
+    if resolution not in (360,720,1080):
+        raise ValueError("Unsupported resolution")
+    folder = folder.resolve()
+    folder.mkdir(parents=True, exist_ok=True)
+    w,h = (resolution, resolution*16//9) if spec["format"]=="vertical" else (resolution*16//9,resolution)
+    w,h = w//2*2,h//2*2
+    entries, credits, warnings, segments = [], [], [], []
+    cursor, index = 0.0, 1
+    for i, scene in enumerate(spec["scenes"], 1):
+        audio = folder/f"voice-{i:02}.wav"
+        speak(scene["narration"], audio, spec["tts"], spec["voice"])
+        length = duration(audio)
+        # Round to frames so video and caption offsets stay close.
+        length = max(1.0, round(length*30)/30)
+        visual = folder/f"stock-{i:02}.mp4"
+        use_stock = False
+        if spec["stock"] and scene["query"]:
+            try:
+                matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
+                if matches:
+                    download_stock(matches[0]["url"], visual)
+                    duration(visual)
+                    credits.append({k:matches[0][k] for k in ("source","photographer")})
+                    use_stock = True
+                else:
+                    warnings.append(f"Scene {i}: no stock footage; using title card")
+            except Exception as exc:
+                warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
+        if not use_stock:
+            visual = folder/f"card-{i:02}.png"
+            card(visual, scene["heading"], spec["title"], (w,h), i)
+        segment = folder/f"segment-{i:02}.mp4"
+        inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
+        vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps=30,format=yuv420p"
+        run(["ffmpeg","-y","-v","error",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
+             "-vf",vf,"-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
+             "-threads","2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
+        segments.append(segment.name)
+        actual = duration(segment)
+        part, index = captions_for(scene["narration"], cursor, actual, index)
+        entries.extend(part)
+        cursor += actual
+    (folder/"captions.srt").write_text("\n".join(entries),encoding="utf-8")
+    (folder/"concat.txt").write_text("".join(f"file '{name}'\n" for name in segments),encoding="utf-8")
+    run(["ffmpeg","-y","-v","error","-f","concat","-safe","1","-i","concat.txt","-c","copy","joined.mp4"],cwd=folder)
+    # libass burns phrase captions into final export. SRT is also retained separately.
+    run(["ffmpeg","-y","-v","error","-i","joined.mp4","-vf",
+         "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=18,Outline=2,Alignment=2,MarginV=38'",
+         "-c:v","libx264","-threads","2","-preset","veryfast","-crf","22","-c:a","copy",
+         "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
+    result = {"duration":duration(folder/"final.mp4"),"width":w,"height":h,
+              "video":"final.mp4","captions":"captions.srt","credits":credits,"warnings":warnings,
+              "caption_precision":"estimated phrase timings within measured scene durations"}
+    atomic_json(folder/"result.json",result)
+    return result

@@ -1,0 +1,53 @@
+"""Persistent single-process job store."""
+import json
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from .engine import ROOT, atomic_json, render, validate
+
+POOL = ThreadPoolExecutor(max_workers=1)
+LOCK = threading.Lock()
+ACTIVE = set()
+
+def folder_for(job_id: str):
+    if len(job_id)!=32 or any(c not in "0123456789abcdef" for c in job_id):
+        raise ValueError("Invalid job ID")
+    path = ROOT/job_id
+    if not (path/"status.json").is_file():
+        raise FileNotFoundError("Job not found")
+    return path
+
+def status(job_id: str) -> dict:
+    folder = folder_for(job_id)
+    with LOCK:
+        value = json.loads((folder/"status.json").read_text())
+        if value["state"] in ("queued","running") and job_id not in ACTIVE:
+            value["state"]="interrupted"
+            atomic_json(folder/"status.json",value)
+    return value
+
+def _worker(job_id, folder, spec):
+    try:
+        atomic_json(folder/"status.json",{"id":job_id,"state":"running"})
+        result = render(spec,folder)
+        atomic_json(folder/"status.json",{"id":job_id,"state":"completed","result":result,
+                    "preview_path":f"/jobs/{job_id}/video"})
+    except Exception as exc:
+        atomic_json(folder/"status.json",{"id":job_id,"state":"failed","error":str(exc)[-2000:]})
+    finally:
+        with LOCK:
+            ACTIVE.discard(job_id)
+
+def submit(spec: dict) -> dict:
+    spec=validate(spec)
+    with LOCK:
+        if len(ACTIVE)>=3:
+            raise RuntimeError("Queue full; retry after a job finishes")
+        job_id=uuid.uuid4().hex
+        folder=ROOT/job_id
+        folder.mkdir()
+        atomic_json(folder/"spec.json",spec)
+        atomic_json(folder/"status.json",{"id":job_id,"state":"queued"})
+        ACTIVE.add(job_id)
+        POOL.submit(_worker,job_id,folder,spec)
+    return {"id":job_id,"state":"queued"}
