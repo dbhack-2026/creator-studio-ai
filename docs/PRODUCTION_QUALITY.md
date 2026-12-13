@@ -7,3 +7,6 @@ POST /storyboard and MCP draft_storyboard provide a deterministic editable draft
 
 ## Production rendering
 The existing CLI accepts --resolution 1080 for 1080x1920 vertical output and supports optional local Kokoro. Test these in ephemeral standard GitHub runners with no artifact uploads, no paid APIs and no permanent storage. A finished private video still requires an approved secure delivery path; do not commit media or credentials to the public repository. Natural voice model licensing, actual model inference, media provenance, cinematic footage and end-to-end MCP OAuth are separate validation tasks. Do not claim these are operational before testing.
+
+## 2026-12-13 — Full HD smoke coverage
+Added a real two-scene 1080x1920 offline render test to the existing pytest suite. It checks codecs, pixel format, frame rate, caption text and decoded motion frames. Output stays in pytest temporary storage; no uploads. CI verification pending at commit time. Railway retry remains failed and previous compact deployment is sleeping; no new deployment attempted. Neural voice and secure delivery remain separate work.
