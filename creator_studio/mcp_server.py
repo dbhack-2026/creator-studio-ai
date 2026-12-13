@@ -18,9 +18,9 @@ mcp=FastMCP("Creator Studio AI",host="127.0.0.1",port=8765,
            stateless_http=True,json_response=True,transport_security=security)
 
 @mcp.tool()
-def draft_storyboard(topic: str, facts: list[str] | None = None) -> dict:
-    """Create an editable short-video draft and metadata. Supply reviewed facts; does not research, render, or publish."""
-    return plan_story(topic, facts)
+def draft_storyboard(topic: str, facts: list[str] | None = None, source_urls: list[str] | None = None) -> dict:
+    """Create an editable short-video draft and metadata. Supply reviewed facts and optional matching source URLs; does not verify, research, render, or publish."""
+    return plan_story(topic, facts, source_urls)
 
 @mcp.tool()
 def create_video(title: str, scenes: list[dict[str,str]], format: str="vertical",

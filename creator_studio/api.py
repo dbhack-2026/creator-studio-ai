@@ -34,11 +34,12 @@ class Project(BaseModel):
 class StoryRequest(BaseModel):
     topic: str = Field(min_length=1,max_length=80)
     facts: list[str] = Field(default_factory=list,max_length=2)
+    source_urls: list[str] = Field(default_factory=list,max_length=2)
 
 @app.post("/storyboard")
 def storyboard(request: StoryRequest):
     try:
-        return plan_story(request.topic, request.facts)
+        return plan_story(request.topic, request.facts, request.source_urls)
     except ValueError as exc:
         raise HTTPException(400,str(exc)) from exc
 

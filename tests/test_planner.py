@@ -18,3 +18,20 @@ def test_api():
     assert c.post("/storyboard",json={"topic":" "}).status_code==400
     with pytest.raises(ValueError):
         plan_story("Robots",["word "*17])
+
+
+def test_source_provenance():
+    fact = "A supplied claim."
+    url = "https://example.org/research"
+    for draft in (plan_story("Robots", [fact], [url]), draft_storyboard("Robots", [fact], [url])):
+        assert draft["metadata"]["provenance"] == [{"scene_index": 1, "claim": fact, "source_url": url, "verification": "unverified"}]
+        assert draft["metadata"]["research_verified"] is False
+    assert plan_story("Robots", [fact])["metadata"]["provenance"][0]["source_url"] is None
+    response = TestClient(app).post("/storyboard", json={"topic": "Robots", "facts": [fact], "source_urls": [url]})
+    assert response.status_code == 200
+    assert response.json()["metadata"]["provenance"][0]["source_url"] == url
+
+@pytest.mark.parametrize("urls", [["file:///etc/passwd"], ["https://user:secret@example.org"], ["https://"], ["https://example.org/a b"], ["https://example.org", "https://example.com"]])
+def test_invalid_source_provenance(urls):
+    with pytest.raises(ValueError):
+        plan_story("Robots", ["A supplied claim."], urls)

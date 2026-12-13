@@ -13,3 +13,6 @@ Added a real two-scene 1080x1920 offline render test to the existing pytest suit
 
 ## 2026-12-14 — Neural pipeline reuse
 Prior Full HD CI run 49141260977 passed (39 tests, one warning). Reuse a CPU Kokoro pipeline per render job and reject empty, non-finite, non-mono or silent output. Added model-free regression tests; actual neural inference remains unverified. Compact Railway restrictions unchanged. No deployment attempted; billing entitlement remains unverified.
+
+## 2026-12-14 — Source attribution
+CI 49166645566 passed 44 tests. Draft REST and MCP interfaces now accept optional source_urls aligned with supplied facts; metadata records zero-based scene index, claim, URL and unverified status. URLs are not fetched and no research verification is implied. Regression tests added; new CI pending. Dashboard editing and persistence of provenance through final rendering remain future work. Railway retry failed; no deployment attempted, billing entitlement unverified.
