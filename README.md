@@ -7,3 +7,7 @@ Local-first faceless video production and MCP orchestration. No paid generation 
 See [setup instructions](docs/GETTING_STARTED.md). Render the [smartphone example](examples/smartphone.json) using the CLI, or use the local web dashboard or MCP server.
 
 This is a single-user MVP, not a hosted ChatGPT app. Do not expose it publicly without authentication. Publishing is deliberately not implemented.
+
+## Phase 2 (v0.2.0)
+
+See [quality and integration notes](docs/PHASE_2.md). Local `/health`, animated cards, caption styling, normalized narration, media validation and expanded tests.

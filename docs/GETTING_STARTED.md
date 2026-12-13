@@ -58,3 +58,7 @@ Pexels: https://www.pexels.com/api/
 Kokoro: https://github.com/hexgrad/kokoro
 MCP SDK: https://github.com/modelcontextprotocol/python-sdk
 FFmpeg: https://ffmpeg.org/
+
+## Phase 2 improvements
+
+See [PHASE_2.md](PHASE_2.md). The renderer animates title cards, normalizes audio, and validates final resolution and codecs. `/health` reports local binary readiness. Captions still use estimated phrase timing.

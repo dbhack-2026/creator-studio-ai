@@ -12,6 +12,7 @@ from urllib.parse import urlparse
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
+from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -90,10 +91,12 @@ def captions_for(text: str, start: float, length: float, index: int) -> tuple[li
 
 def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> list[dict]:
     key = os.getenv("PEXELS_API_KEY")
-    if not key:
-        return []
     if orientation not in ("portrait", "landscape"):
         raise ValueError("Invalid orientation")
+    if not query.strip() or len(query)>120:
+        raise ValueError("Stock query must be 1–120 characters")
+    if not key:
+        return []
     response = requests.get("https://api.pexels.com/videos/search",
                             params={"query": query, "orientation": orientation, "per_page": max(1,min(limit,10))},
                             headers={"Authorization": key}, timeout=20)
@@ -192,8 +195,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         audio = folder/f"voice-{i:02}.wav"
         speak(scene["narration"], audio, spec["tts"], spec["voice"])
         length = duration(audio)
-        # Round to frames so video and caption offsets stay close.
-        length = max(1.0, round(length*30)/30)
+        # Round upward so the last speech sample is not cut.
+        length = frame_duration(length)
         visual = folder/f"stock-{i:02}.mp4"
         use_stock = False
         if spec["stock"] and scene["query"]:
@@ -213,8 +216,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             card(visual, scene["heading"], spec["title"], (w,h), i)
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = f"scale={w}:{h}:force_original_aspect_ratio=increase,crop={w}:{h},setsar=1,fps=30,format=yuv420p"
-        run(["ffmpeg","-y","-v","error",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
+        vf = scene_filter(w, h, animated=not use_stock)
+        run(["ffmpeg","-y","-v","error","-filter_threads","1",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
              "-vf",vf,"-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
              "-threads","2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
         segments.append(segment.name)
@@ -226,11 +229,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     (folder/"concat.txt").write_text("".join(f"file '{name}'\n" for name in segments),encoding="utf-8")
     run(["ffmpeg","-y","-v","error","-f","concat","-safe","1","-i","concat.txt","-c","copy","joined.mp4"],cwd=folder)
     # libass burns phrase captions into final export. SRT is also retained separately.
-    run(["ffmpeg","-y","-v","error","-i","joined.mp4","-vf",
-         "subtitles=captions.srt:force_style='FontName=DejaVu Sans,FontSize=18,Outline=2,Alignment=2,MarginV=38'",
-         "-c:v","libx264","-threads","2","-preset","veryfast","-crf","22","-c:a","copy",
+    run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4","-vf",
+         caption_filter(h>w),
+         "-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
+         "-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
-    result = {"duration":duration(folder/"final.mp4"),"width":w,"height":h,
+    quality = inspect_export(folder/"final.mp4", w, h)
+    result = {"duration":quality["duration"],"width":w,"height":h,"quality":quality,
               "video":"final.mp4","captions":"captions.srt","credits":credits,"warnings":warnings,
               "caption_precision":"estimated phrase timings within measured scene durations"}
     atomic_json(folder/"result.json",result)

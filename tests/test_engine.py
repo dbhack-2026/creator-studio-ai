@@ -28,3 +28,12 @@ def test_real_render(tmp_path):
     assert (tmp_path/"captions.srt").exists()
     assert result["width"]==360 and result["height"]==640
     assert result["duration"]>0
+    assert result["quality"]["video_codec"]=="h264"
+    assert result["quality"]["audio_codec"]=="aac"
+
+def test_stock_disabled_without_key(monkeypatch):
+    from creator_studio.engine import search_stock
+    monkeypatch.delenv("PEXELS_API_KEY",raising=False)
+    assert search_stock("technology")==[]
+    with pytest.raises(ValueError):
+        search_stock("technology","square")

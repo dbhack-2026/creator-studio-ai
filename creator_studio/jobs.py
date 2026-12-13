@@ -23,6 +23,7 @@ def status(job_id: str) -> dict:
         value = json.loads((folder/"status.json").read_text())
         if value["state"] in ("queued","running") and job_id not in ACTIVE:
             value["state"]="interrupted"
+            value["error"]="Worker stopped before completing this render"
             atomic_json(folder/"status.json",value)
     return value
 
@@ -49,5 +50,10 @@ def submit(spec: dict) -> dict:
         atomic_json(folder/"spec.json",spec)
         atomic_json(folder/"status.json",{"id":job_id,"state":"queued"})
         ACTIVE.add(job_id)
-        POOL.submit(_worker,job_id,folder,spec)
+        try:
+            POOL.submit(_worker,job_id,folder,spec)
+        except Exception:
+            ACTIVE.discard(job_id)
+            atomic_json(folder/"status.json",{"id":job_id,"state":"failed","error":"Worker unavailable"})
+            raise
     return {"id":job_id,"state":"queued"}

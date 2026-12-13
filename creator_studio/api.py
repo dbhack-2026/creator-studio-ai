@@ -4,7 +4,15 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from .jobs import submit, status, folder_for
 
-app=FastAPI(title="Creator Studio AI")
+
+app=FastAPI(title="Creator Studio AI", version="0.2.0")
+
+@app.get("/health")
+def health():
+    import shutil
+    binaries={name: bool(shutil.which(name)) for name in ("ffmpeg","ffprobe")}
+    binaries["espeak"]=bool(shutil.which("espeak-ng") or shutil.which("espeak"))
+    return {"ready":all(binaries.values()),"binaries":binaries,"publishing":False}
 
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)
@@ -56,4 +64,6 @@ def asset(job_id:str,asset:str):
     except (ValueError,FileNotFoundError) as exc:
         raise HTTPException(404) from exc
     name,mime=names[asset]
+    if not (folder/name).is_file():
+        raise HTTPException(404,"Output missing")
     return FileResponse(folder/name,media_type=mime)
