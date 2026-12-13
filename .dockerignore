@@ -4,3 +4,8 @@ data
 output
 .env
 __pycache__
+
+.env.*
+backups/
+*.pem
+*.key

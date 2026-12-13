@@ -49,3 +49,7 @@ To stop: docker compose --env-file .env.cloud -f deploy/compose.yaml down (witho
 ## Verification gates
 
 Run python -m pytest -q in a Python environment with requirements installed. Test on the real ARM VM: HTTPS certificate and host/origin checks, wrong token, dashboard and MCP shared render status, restart persistence, limits, backup/restore, timeout cleanup, Kokoro inference if enabled, Pexels if enabled. The Docker/ARM/OAuth/MCP transport and end-to-end deployment are not proven by source review alone. Phase 4 requires a verified public HTTPS endpoint and OAuth compatibility. No workflow has been triggered automatically.
+
+## Local focused test result
+
+Seven focused auth and quota tests passed in a local copy of the relevant modules, after fixing an ASGI byte-header decoding bug found by the test run. This is not a complete checkout test; GitHub DNS access and the MCP SDK/Docker runtime were unavailable in the development container. The cloud image and live transport still need verification on a host. The default Docker command now requires the protected cloud configuration; use the documented local Python command for local-only mode.

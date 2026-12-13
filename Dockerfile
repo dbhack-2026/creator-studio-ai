@@ -10,4 +10,4 @@ RUN useradd -m -u 10001 studio && mkdir /app/data /app/cache && chown studio:stu
 USER studio
 ENV CREATOR_DATA=/app/data
 EXPOSE 8000
-CMD ["python","-m","uvicorn","creator_studio.api:app","--host","0.0.0.0","--port","8000"]
+CMD ["python","-m","uvicorn","creator_studio.cloud:app","--host","0.0.0.0","--port","8000","--workers","1"]

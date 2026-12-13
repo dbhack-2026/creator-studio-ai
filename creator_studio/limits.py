@@ -30,7 +30,14 @@ def reserve(root: Path, kind: str, limit: int) -> None:
 
 def storage_check(root: Path) -> None:
     cap = bounded_int("CREATOR_DATA_MB", 4096, 512, 16384) * 1024**2
-    used = sum(p.stat().st_size for p in root.rglob("*") if p.is_file() and not p.is_symlink())
+    used=0
+    for p in root.rglob("*"):
+        try:
+            if p.is_file() and not p.is_symlink():
+                used += p.stat().st_size
+        except FileNotFoundError:
+            # A completed job may delete intermediate files during admission.
+            continue
     # Admission guard; in-flight files can still grow. Dedicated disk is recommended.
     if used >= cap or shutil.disk_usage(root).free < 1024**3:
         raise RuntimeError("Storage limit reached; archive outputs or free disk space")

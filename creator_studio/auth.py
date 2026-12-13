@@ -24,7 +24,7 @@ class OwnerAuth:
     async def __call__(self, scope, receive, send):
         if scope["type"]!="http":
             return await self.app(scope,receive,send)
-        headers={k.lower():v.decode("latin-1") for k,v in scope["headers"]}
+        headers={k.decode("latin-1").lower():v.decode("latin-1") for k,v in scope["headers"]}
         path=scope["path"]
         method=scope["method"]
         is_mcp=path=="/mcp" or path.startswith("/mcp/")

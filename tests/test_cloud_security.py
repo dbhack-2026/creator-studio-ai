@@ -29,7 +29,7 @@ def test_origin_and_size_guards():
     h={"Authorization":"Bearer "+"t"*40}
     assert c.post("/mcp",headers=h|{"Origin":"https://evil.example"},json={}).status_code==403
     assert c.post("/mcp",headers=h,json={"x":"a"*66000}).status_code==413
-    assert c.post("/mcp",headers=h,data="a").status_code==415
+    assert c.post("/mcp",headers=h,content="a").status_code==415
 
 def test_rejects_weak_configuration():
     with pytest.raises(ValueError):
