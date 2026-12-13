@@ -1,0 +1,9 @@
+# Production quality path
+
+The compact Railway preview remains 360p, offline eSpeak, one render attempt/day and 20/month. Do not enable Kokoro or Full HD on its 500 MB runtime without a benchmark and explicit resource review.
+
+## Drafting
+POST /storyboard and MCP draft_storyboard provide a deterministic editable draft and review metadata, with optional user-reviewed facts. This is not AI research. ChatGPT can supply original researched scripts via the existing create_video tool once authenticated remote MCP connectivity is established.
+
+## Production rendering
+The existing CLI accepts --resolution 1080 for 1080x1920 vertical output and supports optional local Kokoro. Test these in ephemeral standard GitHub runners with no artifact uploads, no paid APIs and no permanent storage. A finished private video still requires an approved secure delivery path; do not commit media or credentials to the public repository. Natural voice model licensing, actual model inference, media provenance, cinematic footage and end-to-end MCP OAuth are separate validation tasks. Do not claim these are operational before testing.

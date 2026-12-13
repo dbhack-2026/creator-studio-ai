@@ -4,6 +4,7 @@ from fastapi.responses import FileResponse, HTMLResponse
 from pydantic import BaseModel, Field
 from typing import Literal
 from .dashboard import DASHBOARD
+from .planner import plan_story
 from .jobs import submit, status, folder_for
 
 
@@ -29,6 +30,17 @@ class Project(BaseModel):
     tts: str = "espeak"
     stock: bool = False
     scenes: list[Scene] = Field(min_length=1,max_length=30)
+
+class StoryRequest(BaseModel):
+    topic: str = Field(min_length=1,max_length=80)
+    facts: list[str] = Field(default_factory=list,max_length=2)
+
+@app.post("/storyboard")
+def storyboard(request: StoryRequest):
+    try:
+        return plan_story(request.topic, request.facts)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
 
 @app.get("/",response_class=HTMLResponse)
 def home():

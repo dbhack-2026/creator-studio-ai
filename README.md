@@ -23,3 +23,5 @@ See [quality and integration notes](docs/PHASE_2.md). Local `/health`, animated 
 ## Editorial prototype
 
 The new mobile storyboard editor includes a four-scene Beyond Tomorrow example, configurable original vector-like illustrations, render status and MP4/SRT downloads. The preview remains an offline prototype, not a photorealistic stock-footage video. The existing compact quota is unchanged.
+
+The offline storyboard draft endpoint and MCP tool create editable four-scene drafts and metadata, not independently researched facts. See [production quality roadmap](docs/PRODUCTION_QUALITY.md).
