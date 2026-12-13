@@ -7,3 +7,6 @@ data/
 output/
 *.mp4
 *.wav
+
+.env.cloud
+backups/

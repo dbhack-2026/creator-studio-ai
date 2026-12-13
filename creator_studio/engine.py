@@ -13,6 +13,7 @@ from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
+from .limits import cloud_mode, stock_admit, storage_check
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -97,6 +98,7 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
         raise ValueError("Stock query must be 1–120 characters")
     if not key:
         return []
+    stock_admit(ROOT)
     response = requests.get("https://api.pexels.com/videos/search",
                             params={"query": query, "orientation": orientation, "per_page": max(1,min(limit,10))},
                             headers={"Authorization": key}, timeout=20)
@@ -192,11 +194,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     entries, credits, warnings, segments = [], [], [], []
     cursor, index = 0.0, 1
     for i, scene in enumerate(spec["scenes"], 1):
+        if cloud_mode():
+            storage_check(ROOT)
         audio = folder/f"voice-{i:02}.wav"
         speak(scene["narration"], audio, spec["tts"], spec["voice"])
         length = duration(audio)
         # Round upward so the last speech sample is not cut.
         length = frame_duration(length)
+        if cloud_mode() and cursor+length>120:
+            raise ValueError("Cloud video exceeds 120 seconds")
         visual = folder/f"stock-{i:02}.mp4"
         use_stock = False
         if spec["stock"] and scene["query"]:

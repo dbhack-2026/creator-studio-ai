@@ -1,10 +1,20 @@
 """MCP tools for local clients. The default stdio transport is private."""
 import argparse
+import os
+from urllib.parse import urlsplit
+from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.fastmcp import FastMCP
 from .engine import search_stock
 from .jobs import submit,status
 
-mcp=FastMCP("Creator Studio AI",host="127.0.0.1",port=8765)
+origin=os.getenv("CREATOR_ORIGIN","")
+security=None
+if origin:
+    host=urlsplit(origin).netloc
+    security=TransportSecuritySettings(enable_dns_rebinding_protection=True,
+        allowed_hosts=[host],allowed_origins=[origin])
+mcp=FastMCP("Creator Studio AI",host="127.0.0.1",port=8765,
+           stateless_http=True,json_response=True,transport_security=security)
 
 @mcp.tool()
 def create_video(title: str, scenes: list[dict[str,str]], format: str="vertical",
@@ -28,12 +38,17 @@ def review_video(job_id:str)->dict:
     result=status(job_id)
     if result["state"]=="completed":
         result["files"]={"video":f"{job_id}/final.mp4","captions":f"{job_id}/captions.srt"}
+        if origin:
+            result["review_url"]=origin+f"/jobs/{job_id}/video"
+            result["review_auth"]="Open in browser with owner credentials; not a public link"
     return result
 
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument("--transport",choices=["stdio","streamable-http"],default="stdio")
     args=parser.parse_args()
+    if os.getenv("CREATOR_CLOUD")=="1":
+        parser.error("Use creator_studio.cloud:app for protected cloud hosting")
     mcp.run(transport=args.transport)
 
 if __name__=="__main__":

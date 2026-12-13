@@ -1,0 +1,57 @@
+services:
+  studio:
+    build:
+      context: ..
+      args:
+        ENABLE_KOKORO: "${CREATOR_ENABLE_KOKORO:-0}"
+    env_file: ../.env.cloud
+    environment:
+      CREATOR_CLOUD: "1"
+      CREATOR_DATA: /app/data
+      HF_HOME: /app/cache
+      OMP_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+    command: ["python","-m","uvicorn","creator_studio.cloud:app","--host","0.0.0.0","--port","8000","--workers","1","--limit-concurrency","16","--timeout-keep-alive","5","--no-access-log","--proxy-headers","--forwarded-allow-ips","127.0.0.1"]
+    volumes:
+      - studio-data:/app/data
+      - studio-cache:/app/cache
+    read_only: true
+    tmpfs:
+      - /tmp:size=256m,mode=1777
+    cpus: 1.75
+    mem_limit: 6g
+    pids_limit: 128
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    stop_grace_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+  proxy:
+    image: caddy:2
+    environment:
+      CREATOR_DOMAIN: "${CREATOR_DOMAIN:?set CREATOR_DOMAIN}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    mem_limit: 256m
+    cpus: 0.25
+    pids_limit: 64
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "2"
+volumes:
+  studio-data:
+  studio-cache:
+  caddy-data:
+  caddy-config:

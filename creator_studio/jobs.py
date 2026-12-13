@@ -2,6 +2,11 @@
 import json
 import threading
 import uuid
+import os
+import signal
+import subprocess
+import sys
+from .limits import cloud_mode, admit, clean_intermediates, bounded_int
 from concurrent.futures import ThreadPoolExecutor
 from .engine import ROOT, atomic_json, render, validate
 
@@ -30,20 +35,39 @@ def status(job_id: str) -> dict:
 def _worker(job_id, folder, spec):
     try:
         atomic_json(folder/"status.json",{"id":job_id,"state":"running"})
-        result = render(spec,folder)
+        if cloud_mode():
+            # Start a process group so FFmpeg children are also stopped on timeout.
+            proc=subprocess.Popen([sys.executable,"-m","creator_studio.cloud_worker",job_id],
+                                  start_new_session=True)
+            try:
+                code=proc.wait(timeout=bounded_int("CREATOR_JOB_TIMEOUT",900,60,1800))
+            except subprocess.TimeoutExpired:
+                os.killpg(proc.pid,signal.SIGKILL)
+                proc.wait()
+                raise RuntimeError("Render exceeded wall-clock limit")
+            if code:
+                raise RuntimeError("Render worker failed; inspect server logs")
+            result=json.loads((folder/"result.json").read_text())
+        else:
+            result = render(spec,folder)
         atomic_json(folder/"status.json",{"id":job_id,"state":"completed","result":result,
                     "preview_path":f"/jobs/{job_id}/video"})
     except Exception as exc:
         atomic_json(folder/"status.json",{"id":job_id,"state":"failed","error":str(exc)[-2000:]})
     finally:
-        with LOCK:
-            ACTIVE.discard(job_id)
+        try:
+            if cloud_mode():
+                clean_intermediates(folder)
+        finally:
+            with LOCK:
+                ACTIVE.discard(job_id)
 
 def submit(spec: dict) -> dict:
     spec=validate(spec)
     with LOCK:
-        if len(ACTIVE)>=3:
+        if len(ACTIVE)>=(2 if cloud_mode() else 3):
             raise RuntimeError("Queue full; retry after a job finishes")
+        admit(ROOT,spec)
         job_id=uuid.uuid4().hex
         folder=ROOT/job_id
         folder.mkdir()

@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from .jobs import submit, status, folder_for
 
 
-app=FastAPI(title="Creator Studio AI", version="0.2.0")
+app=FastAPI(title="Creator Studio AI", version="0.3.0")
 
 @app.get("/health")
 def health():

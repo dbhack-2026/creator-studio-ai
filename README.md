@@ -11,3 +11,7 @@ This is a single-user MVP, not a hosted ChatGPT app. Do not expose it publicly w
 ## Phase 2 (v0.2.0)
 
 See [quality and integration notes](docs/PHASE_2.md). Local `/health`, animated cards, caption styling, normalized narration, media validation and expanded tests.
+
+## Phase 3 (v0.3.0)
+
+[Protected cloud deployment guide](docs/PHASE_3.md). Single-process REST/MCP, HTTPS reverse proxy, owner authentication, optional external OAuth verification, persistent quota and output storage, bounded workers and backup scripts. No cloud resources have been provisioned.
