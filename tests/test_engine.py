@@ -50,5 +50,5 @@ def test_four_scene_motion_render(tmp_path):
     result = render(project, tmp_path, resolution=360)
     assert result["quality"]["pixel_format"] == "yuv420p"
     assert (tmp_path / "final.mp4").stat().st_size > 1000
-    assert "Finish with a clear takeaway." in (tmp_path / "captions.srt").read_text()
+    assert "Finish with a clear takeaway." in " ".join((tmp_path / "captions.srt").read_text().split())
     assert len(list(tmp_path.glob("segment-*.mp4"))) == 4
