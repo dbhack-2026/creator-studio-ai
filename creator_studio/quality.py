@@ -11,12 +11,21 @@ def frame_duration(seconds: float, fps: int = 30) -> float:
     return max(1.0, math.ceil(seconds * fps) / fps)
 
 
-def scene_filter(width: int, height: int, animated: bool) -> str:
+def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seconds: float = 6.0) -> str:
     base = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
     if animated:
         # Oversample before zooming to reduce integer-position jitter.
-        base += (f",scale={width*2}:{height*2},zoompan=z='min(1.06,1+on*0.00035)':"
-                 f"x='iw/2-iw/zoom/2':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30")
+        frames = max(1, round(frame_duration(seconds) * 30) - 1)
+        p = f"min(1,on/{frames})"
+        center = "iw/2-iw/zoom/2"
+        zoom, x = (
+            (f"1.02+0.06*{p}", center),
+            (f"1.08-0.06*{p}", center),
+            ("1.08", f"(iw-iw/zoom)*(0.15+0.70*{p})"),
+            ("1.08", f"(iw-iw/zoom)*(0.85-0.70*{p})"),
+        )[variant % 4]
+        base += (f",scale={width*2}:{height*2},zoompan=z='{zoom}':"
+                 f"x='{x}':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30")
     return base + ",setsar=1,fps=30,format=yuv420p"
 
 

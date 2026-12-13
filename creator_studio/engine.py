@@ -14,6 +14,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check
+from .storycraft import caption_blocks, caption_text, scene_palette
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -79,16 +80,20 @@ def timestamp(seconds: float) -> str:
 def captions_for(text: str, start: float, length: float, index: int) -> tuple[list[str], int]:
     # Sentence/phrase timing is proportional within a measured scene, not word alignment.
     words = text.split()
-    blocks = [words[i:i+6] for i in range(0, len(words), 6)]
-    cursor = start
+    blocks = caption_blocks(text)
+    if not words:
+        return [], index
+    elapsed = 0
     entries = []
     for block in blocks:
-        end = cursor + length * len(block) / len(words)
-        safe = " ".join(block).replace("<", "‹").replace(">", "›").replace("{", "(").replace("}", ")")
+        cursor = start + length * elapsed / len(words)
+        elapsed += len(block)
+        end = start + length * elapsed / len(words)
+        safe = caption_text(block)
         entries.append(f"{index}\n{timestamp(cursor)} --> {timestamp(end)}\n{safe}\n")
         index += 1
-        cursor = end
     return entries, index
+
 
 def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> list[dict]:
     key = os.getenv("PEXELS_API_KEY")
@@ -150,10 +155,11 @@ def card(path: Path, heading: str, title: str, size: tuple[int, int], number: in
     w, h = size
     im = Image.new("RGB", size, "#101a30")
     draw = ImageDraw.Draw(im)
+    base, gradient, accent, outline = scene_palette(number)
     for y in range(h):
-        draw.line((0,y,w,y), fill=(12+y*15//h, 22+y*32//h, 40+y*30//h))
-    accent = "#4ee1c5"
-    draw.rounded_rectangle((w*.08,h*.12,w*.92,h*.69), radius=30, outline="#315870", width=3)
+        draw.line((0,y,w,y), fill=tuple(a+y*b//h for a,b in zip(base, gradient)))
+    # Keep a consistent brand hierarchy while changing the visual rhythm by scene.
+    draw.rounded_rectangle((w*.08,h*.12,w*.92,h*.69), radius=30, outline=outline, width=3)
     draw.text((w*.12,h*.15), f"CREATOR STUDIO  /  {number:02d}", font=font(max(18,w//36)), fill=accent)
     lines = textwrap.wrap(heading or title, width=18 if h>w else 30)
     size_px = min(w//12, h//10)
@@ -222,7 +228,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             card(visual, scene["heading"], spec["title"], (w,h), i)
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = scene_filter(w, h, animated=not use_stock)
+        vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
         run(["ffmpeg","-y","-v","error","-filter_threads","1",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
              "-vf",vf,"-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
              "-threads","2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)

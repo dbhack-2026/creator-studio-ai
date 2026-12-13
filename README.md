@@ -15,3 +15,7 @@ See [quality and integration notes](docs/PHASE_2.md). Local `/health`, animated 
 ## Phase 3 (v0.3.0)
 
 [Protected cloud deployment guide](docs/PHASE_3.md). Single-process REST/MCP, HTTPS reverse proxy, owner authentication, optional external OAuth verification, persistent quota and output storage, bounded workers and backup scripts. No cloud resources have been provisioned.
+
+## Phase 4: editorial quality and storage-free CI
+
+[Phase 4 notes](docs/PHASE_4.md): automatic standard-runner tests without artifact uploads, varied scene motion, punctuation-aware caption layout, and hosting decision notes. No cloud deployment or publishing.

@@ -37,3 +37,18 @@ def test_stock_disabled_without_key(monkeypatch):
     assert search_stock("technology")==[]
     with pytest.raises(ValueError):
         search_stock("technology","square")
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe") or not (shutil.which("espeak-ng") or shutil.which("espeak")),reason="Local multimedia binaries required")
+def test_four_scene_motion_render(tmp_path):
+    project = {"title": "Motion and captions", "scenes": [
+        {"heading": "Opening", "narration": "Start here. The story begins."},
+        {"heading": "Development", "narration": "The next scene moves differently."},
+        {"heading": "Contrast", "narration": "A third angle adds rhythm."},
+        {"heading": "Conclusion", "narration": "Finish with a clear takeaway."},
+    ]}
+    result = render(project, tmp_path, resolution=360)
+    assert result["quality"]["pixel_format"] == "yuv420p"
+    assert (tmp_path / "final.mp4").stat().st_size > 1000
+    assert "Finish with a clear takeaway." in (tmp_path / "captions.srt").read_text()
+    assert len(list(tmp_path.glob("segment-*.mp4"))) == 4
