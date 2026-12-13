@@ -179,17 +179,28 @@ def card(path: Path, heading: str, title: str, size: tuple[int, int], number: in
     draw.rectangle((w*.43,h*.735,w*.57,h*.739),fill=accent)
     im.save(path)
 
-def speak(text: str, path: Path, engine: str, voice: str) -> None:
+def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> None:
     if engine == "kokoro":
-        # Optional local model, downloaded once; no inference API.
         import numpy as np
         import soundfile as sf
-        from kokoro import KPipeline
-        pipeline = KPipeline(lang_code=voice[0], device="cpu")
-        chunks = [audio.numpy() if hasattr(audio,"numpy") else audio for _,_,audio in pipeline(text, voice=voice) if audio is not None]
+        if pipeline is None:
+            from kokoro import KPipeline
+            pipeline = KPipeline(lang_code=voice[0], device="cpu")
+        chunks = []
+        for _, _, audio in pipeline(text, voice=voice):
+            if audio is None:
+                continue
+            samples = np.asarray(audio.numpy() if hasattr(audio, "numpy") else audio)
+            if samples.ndim != 1 or not np.isfinite(samples).all():
+                raise RuntimeError("Kokoro returned invalid audio")
+            if samples.size:
+                chunks.append(samples)
         if not chunks:
             raise RuntimeError("Kokoro returned no audio")
-        sf.write(path, np.concatenate(chunks), 24000)
+        samples = np.concatenate(chunks)
+        if not np.any(np.abs(samples) > 1e-5):
+            raise RuntimeError("Kokoro returned silent audio")
+        sf.write(path, samples, 24000)
     else:
         binary = shutil.which("espeak-ng") or shutil.which("espeak")
         if not binary:
@@ -211,11 +222,18 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     w,h = w//2*2,h//2*2
     entries, credits, warnings, segments = [], [], [], []
     cursor, index = 0.0, 1
+    pipeline = None
+    if spec['tts'] == 'kokoro':
+        from kokoro import KPipeline
+        pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
     for i, scene in enumerate(spec["scenes"], 1):
         if cloud_mode():
             storage_check(ROOT)
         audio = folder/f"voice-{i:02}.wav"
-        speak(scene["narration"], audio, spec["tts"], spec["voice"])
+        if pipeline is None:
+            speak(scene["narration"], audio, spec["tts"], spec["voice"])
+        else:
+            speak(scene["narration"], audio, spec["tts"], spec["voice"], pipeline=pipeline)
         length = duration(audio)
         # Round upward so the last speech sample is not cut.
         length = frame_duration(length)
