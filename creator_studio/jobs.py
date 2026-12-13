@@ -6,7 +6,7 @@ import os
 import signal
 import subprocess
 import sys
-from .limits import cloud_mode, admit, clean_intermediates, bounded_int
+from .limits import cloud_mode, admit, clean_intermediates, bounded_int, compact_mode
 from concurrent.futures import ThreadPoolExecutor
 from .engine import ROOT, atomic_json, render, validate
 
@@ -40,7 +40,7 @@ def _worker(job_id, folder, spec):
             proc=subprocess.Popen([sys.executable,"-m","creator_studio.cloud_worker",job_id],
                                   start_new_session=True)
             try:
-                code=proc.wait(timeout=bounded_int("CREATOR_JOB_TIMEOUT",900,60,1800))
+                code=proc.wait(timeout=180 if compact_mode() else bounded_int("CREATOR_JOB_TIMEOUT",900,60,1800))
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid,signal.SIGKILL)
                 proc.wait()
@@ -65,7 +65,7 @@ def _worker(job_id, folder, spec):
 def submit(spec: dict) -> dict:
     spec=validate(spec)
     with LOCK:
-        if len(ACTIVE)>=(2 if cloud_mode() else 3):
+        if len(ACTIVE)>=(1 if compact_mode() else (2 if cloud_mode() else 3)):
             raise RuntimeError("Queue full; retry after a job finishes")
         admit(ROOT,spec)
         job_id=uuid.uuid4().hex

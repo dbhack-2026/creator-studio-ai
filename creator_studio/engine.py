@@ -13,7 +13,7 @@ from urllib.parse import urlparse
 import requests
 from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
-from .limits import cloud_mode, stock_admit, storage_check
+from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
@@ -193,6 +193,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
         raise ValueError("Unsupported resolution")
+    if compact_mode() and (resolution != 360 or spec["stock"] or spec["tts"] != "espeak"):
+        raise ValueError("Compact renders require 360p, offline eSpeak and no stock")
+    if compact_mode() and (len(spec["scenes"]) > 4 or sum(len(s["narration"].split()) for s in spec["scenes"]) > 70):
+        raise ValueError("Compact limit: 4 scenes and 70 words")
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     w,h = (resolution, resolution*16//9) if spec["format"]=="vertical" else (resolution*16//9,resolution)
@@ -207,8 +211,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         length = duration(audio)
         # Round upward so the last speech sample is not cut.
         length = frame_duration(length)
-        if cloud_mode() and cursor+length>120:
-            raise ValueError("Cloud video exceeds 120 seconds")
+        if cloud_mode() and cursor+length > (45 if compact_mode() else 120):
+            raise ValueError("Video exceeds configured cloud duration limit")
         visual = folder/f"stock-{i:02}.mp4"
         use_stock = False
         if spec["stock"] and scene["query"]:
@@ -231,7 +235,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
         run(["ffmpeg","-y","-v","error","-filter_threads","1",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
              "-vf",vf,"-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
-             "-threads","2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
+             "-threads","1" if compact_mode() else "2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
         segments.append(segment.name)
         actual = duration(segment)
         part, index = captions_for(scene["narration"], cursor, actual, index)
@@ -243,7 +247,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     # libass burns phrase captions into final export. SRT is also retained separately.
     run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4","-vf",
          caption_filter(h>w),
-         "-c:v","libx264","-threads","2","-preset","veryfast","-crf","22",
+         "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
          "-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
     quality = inspect_export(folder/"final.mp4", w, h)

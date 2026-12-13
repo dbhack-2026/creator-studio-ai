@@ -21,3 +21,7 @@ Sources:
 
 ## Remaining work
 A durable remote worker, private storage, supported owner OAuth, application integration, live host validation, creator-facing storyboard/metadata tooling, improved local voice and genuine media sourcing remain separate milestones. No payment changes, cloud resources or YouTube publishing are authorized by this increment.
+
+## Compact hosting candidate
+
+See [compact hosting profile](COMPACT_HOSTING.md). The payment-method-free pilot now has strict low-resource limits in code. Actual free-host RAM and persistence validation remains pending.

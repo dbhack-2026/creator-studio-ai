@@ -52,3 +52,16 @@ def test_four_scene_motion_render(tmp_path):
     assert (tmp_path / "final.mp4").stat().st_size > 1000
     assert "Finish with a clear takeaway." in " ".join((tmp_path / "captions.srt").read_text().split())
     assert len(list(tmp_path.glob("segment-*.mp4"))) == 4
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe") or not (shutil.which("espeak-ng") or shutil.which("espeak")),reason="Local multimedia binaries required")
+def test_compact_profile_real_render(tmp_path, monkeypatch):
+    from creator_studio import engine
+    monkeypatch.setenv("CREATOR_CLOUD","1")
+    monkeypatch.setenv("CREATOR_PROFILE","compact")
+    monkeypatch.setattr(engine,"ROOT",tmp_path)
+    with pytest.raises(ValueError,match="Compact"):
+        render(sample(),tmp_path/"bad",resolution=720)
+    result=render(sample(),tmp_path/"good",resolution=360)
+    assert result["width"]==360 and result["height"]==640
+    assert result["duration"] <= 45
