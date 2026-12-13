@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
+from .visuals import VISUALS, draw_illustration
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -48,7 +49,10 @@ def validate(spec: dict) -> dict:
             raise ValueError("Scene narration must be 1–350 characters; heading/query too long")
         if len(narration.split()) > 42:
             raise ValueError("Keep each scene under 43 words for readable captions")
-        scenes.append({"narration": narration, "heading": heading, "query": query})
+        visual = s.get("visual", "auto")
+        if visual not in ("auto", *VISUALS):
+            raise ValueError("Unsupported illustration style")
+        scenes.append({"narration": narration, "heading": heading, "query": query, "visual": visual})
     return {"title": title, "format": fmt, "voice": voice, "tts": tts,
             "scenes": scenes, "stock": bool(spec.get("stock", False))}
 
@@ -151,24 +155,28 @@ def font(size: int):
                 pass
     return ImageFont.load_default(size=size)
 
-def card(path: Path, heading: str, title: str, size: tuple[int, int], number: int) -> None:
+def card(path: Path, heading: str, title: str, size: tuple[int, int], number: int, visual: str = "auto") -> None:
     w, h = size
     im = Image.new("RGB", size, "#101a30")
     draw = ImageDraw.Draw(im)
     base, gradient, accent, outline = scene_palette(number)
     for y in range(h):
         draw.line((0,y,w,y), fill=tuple(a+y*b//h for a,b in zip(base, gradient)))
-    # Keep a consistent brand hierarchy while changing the visual rhythm by scene.
-    draw.rounded_rectangle((w*.08,h*.12,w*.92,h*.69), radius=30, outline=outline, width=3)
-    draw.text((w*.12,h*.15), f"CREATOR STUDIO  /  {number:02d}", font=font(max(18,w//36)), fill=accent)
-    lines = textwrap.wrap(heading or title, width=18 if h>w else 30)
-    size_px = min(w//12, h//10)
-    f = font(size_px)
-    while size_px > 18 and (any(draw.textlength(line,font=f)>w*.72 for line in lines) or len(lines)*size_px*1.18>h*.38):
-        size_px -= 2
+    style = VISUALS[(number-1)%len(VISUALS)] if visual == "auto" else visual
+    draw_illustration(im, style, accent, outline, number)
+    draw.text((w*.10,h*.09), "BEYOND TOMORROW", font=font(max(12,w//34)), fill=accent)
+    draw.text((w*.90,h*.09), f"{number:02d}", anchor="ra", font=font(max(12,w//34)), fill=accent)
+    lines = textwrap.wrap(heading or title, width=19 if h>w else 34)
+    size_px = min(w//10, h//9)
+    spacing = max(3, w//100)
+    while size_px > 8:
         f = font(size_px)
-    draw.multiline_text((w*.5,h*.40), "\n".join(lines), anchor="mm", align="center", font=f, fill="white", spacing=10)
-    draw.rectangle((w*.12,h*.62,w*.27,h*.625),fill=accent)
+        bounds = draw.multiline_textbbox((0,0),"\n".join(lines),font=f,spacing=spacing,align="center")
+        if bounds[2]-bounds[0] <= w*.80 and bounds[3]-bounds[1] <= h*.20:
+            break
+        size_px -= 1
+    draw.multiline_text((w*.5,h*.60), "\n".join(lines), anchor="mm", align="center", font=font(size_px), fill="white", spacing=spacing)
+    draw.rectangle((w*.43,h*.735,w*.57,h*.739),fill=accent)
     im.save(path)
 
 def speak(text: str, path: Path, engine: str, voice: str) -> None:
@@ -229,7 +237,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
         if not use_stock:
             visual = folder/f"card-{i:02}.png"
-            card(visual, scene["heading"], spec["title"], (w,h), i)
+            card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)

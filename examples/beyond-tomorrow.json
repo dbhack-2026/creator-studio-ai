@@ -1,0 +1,26 @@
+{
+  "title": "What if your phone could think?",
+  "format": "vertical",
+  "scenes": [
+    {
+      "heading": "A phone that thinks",
+      "narration": "Imagine a phone that understands what you need before you even ask.",
+      "visual": "chip"
+    },
+    {
+      "heading": "Beyond the screen",
+      "narration": "Instead of opening apps, you could describe a task and let software coordinate it.",
+      "visual": "network"
+    },
+    {
+      "heading": "A new question",
+      "narration": "But who controls the information that makes these decisions possible?",
+      "visual": "orbit"
+    },
+    {
+      "heading": "The next frontier",
+      "narration": "The future of personal technology depends on both intelligence and trust.",
+      "visual": "horizon"
+    }
+  ]
+}
