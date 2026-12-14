@@ -312,6 +312,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         visual = folder/f"stock-{i:02}.mp4"
         use_stock = False
         use_photo = False
+        selected_original = False
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
@@ -358,6 +359,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     used_stock.add(match.get("source") or match["url"])
                     credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
                     use_photo = match.get("kind") == "image"
+                    selected_original = match.get("license") == "original"
                     use_stock = not use_photo
                     break
                 if not (use_stock or use_photo):
@@ -367,7 +369,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"scene_index": i-1, "kind": "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({"scene_index": i-1, "kind": "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)

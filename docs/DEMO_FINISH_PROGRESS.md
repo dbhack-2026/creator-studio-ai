@@ -25,3 +25,5 @@ Licensed preview 49309127010 rendered 40.188s Kokoro Full HD, but all five visua
 49314964384 failed: 36 unsupported-license rejections, one MIME/host rejection; 70 standard and 5 neural tests passed. Expanded exact CC-BY license versions 1.0–4.0 (not NC/ND/SA), simplified demo subjects, and added bounded license diagnostics. Attribution and manual review remain mandatory. Independent provider and original assets still pending.
 
 Added five original stylized technology concept images generated locally and selected through existing manifest pipeline. These are illustrations, not photorealistic footage; technical pass does not establish cinematic quality. Workflow uses temporary storage only.
+
+49319017547 PASSED: finished.mp4 40.192s, 1080x1920 H264/AAC, 5,370,267 bytes, -16.59 LUFS, -4.21 dBTP. Five original illustrations, no warnings. Temporary runner output only. Corrected original illustration classification (previously licensed_photo); artistic and factual review still required.

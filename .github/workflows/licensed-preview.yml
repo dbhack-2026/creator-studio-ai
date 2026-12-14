@@ -38,7 +38,7 @@ jobs:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
         run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish
-      - name: Verify finished export
+      - name: Verify finished export and complete decode
         run: |
           python - <<'PY'
           import os
@@ -51,4 +51,6 @@ jobs:
           audio = inspect_audio(p)
           print(audio)
           assert audio["passes"], "Finished narration failed loudness or peak gate"
+          import subprocess
+          subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(p), "-f", "null", "-"], check=True, timeout=120)
           PY
