@@ -51,3 +51,25 @@ def test_real_kokoro_full_hd(tmp_path):
     assert result["quality_review"]["status"] == "unreviewed"
     assert result["quality_review"]["blockers"] == ["placeholder_illustrations"]
     assert len(result["visual_sources"]) == 2
+
+
+@pytest.mark.skipif(os.getenv("CREATOR_REAL_KOKORO") != "1", reason="opt-in model download")
+def test_neural_documentary_duration(tmp_path):
+    from creator_studio.engine import render
+    scenes = [
+        ("The question", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "orbit"),
+        ("The interface", "Smart glasses could make information available while your hands stay free. But a useful interface must know when to stay quiet.", "network"),
+        ("The engineering", "Battery life, heat, display brightness, and comfortable frames all compete for space. A tiny device must balance these demands.", "chip"),
+        ("The tradeoff", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "horizon"),
+        ("The future", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "orbit"),
+    ]
+    result = render({"title":"Could glasses replace your phone?", "format":"vertical",
+        "voice":"af_heart", "tts":"kokoro", "stock":False,
+        "scenes":[{"heading":h,"narration":n,"visual":v} for h,n,v in scenes]}, tmp_path, 1080)
+    assert 30 <= result["duration"] <= 60
+    assert (result["width"], result["height"]) == (1080,1920)
+    assert len(result["visual_sources"]) == 5
+    assert result["narration_engine"] == "kokoro"
+    assert "placeholder_illustrations" in result["quality_review"]["blockers"]
+    assert (tmp_path/"final.mp4").stat().st_size > 100000
+    print("Documentary render:", result["duration"], "seconds; preview visuals only")

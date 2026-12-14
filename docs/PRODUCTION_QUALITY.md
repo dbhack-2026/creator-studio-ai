@@ -43,3 +43,6 @@ Local-only CREATOR_LOCAL_MEDIA directory with manifest.json array of file, licen
 
 ## Openverse discovery adapter
 Both CI runs for 5b0d796 passed (49271099417, 49271099375). Added standalone keyless Openverse image search with conservative CC0/CC-BY-4.0 filtering and unverified attribution metadata. Mock regression test; no asset download, render integration or live API validation yet. Avoid arbitrary remote asset downloads until SSRF and license review controls exist.
+
+## Documentary-length neural render gate
+Openverse standard CI 49271572199 passed. Added a five-scene 30–60 second vertical 1080p documentary smoke test using af_heart and actual Kokoro. Explicitly retains placeholder visual blocker; not a finished cinematic demo. Ephemeral runner output only; private delivery unresolved. CI pending.
