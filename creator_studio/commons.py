@@ -10,8 +10,9 @@ from collections import Counter
 log = logging.getLogger(__name__)
 
 HEADERS = {"User-Agent": "CreatorStudioAI/0.1 (https://github.com/dbhack-2026/creator-studio-ai)"}
-LICENSES = {"https://creativecommons.org/licenses/by/4.0/": "CC-BY-4.0",
-            "https://creativecommons.org/publicdomain/zero/1.0/": "CC0"}
+LICENSES = {f"https://creativecommons.org/licenses/by/{version}/": f"CC-BY-{version}"
+            for version in ("1.0", "2.0", "2.5", "3.0", "4.0")}
+LICENSES["https://creativecommons.org/publicdomain/zero/1.0/"] = "CC0"
 
 def allowed(url):
     try:
@@ -51,6 +52,8 @@ def discover_once(query):
             license_url = license_url.strip().rstrip("/") + "/"
             if license_url not in LICENSES:
                 rejected["unsupported_license"] += 1
+                # Log only a bounded, sanitized license identifier, not arbitrary metadata.
+                log.warning("Unsupported Commons license: %s", re.sub(r"[^a-zA-Z0-9:/._-]", "?", license_url[:120]))
                 continue
             if not artist:
                 rejected["missing_artist"] += 1

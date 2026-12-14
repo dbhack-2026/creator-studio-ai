@@ -21,11 +21,11 @@ def main():
         parser.error("Remotion requires explicit free-license eligibility opt-in")
     os.environ.setdefault("CREATOR_COMMONS", "1")
     rows = [
-        ("A screen-free future", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "smart glasses wearable display"),
-        ("The interface", "Smart glasses could make information available while your hands stay free. But a useful interface must know when to stay quiet.", "augmented reality glasses"),
-        ("Tiny engineering", "Battery life, heat, display brightness, and comfortable frames all compete for space. A tiny device must balance these demands.", "microelectronics circuit board"),
-        ("Privacy by design", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "camera lens close up"),
-        ("What comes next", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "city pedestrian smartphone"),
+        ("A screen-free future", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "smart glasses"),
+        ("The interface", "Smart glasses could make information available while your hands stay free. But a useful interface must know when to stay quiet.", "augmented reality headset"),
+        ("Tiny engineering", "Battery life, heat, display brightness, and comfortable frames all compete for space. A tiny device must balance these demands.", "printed circuit board"),
+        ("Privacy by design", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "camera lens"),
+        ("What comes next", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "smartphone street"),
     ]
     result = render({"title":"Could glasses replace your phone?", "format":"vertical",
         "tts":"kokoro","voice":args.voice,"stock":True,

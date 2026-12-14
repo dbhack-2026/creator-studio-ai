@@ -40,3 +40,11 @@ def test_canonical_license_without_trailing_slash():
         assert discover("glasses")[0]["license"] == "CC-BY-4.0"
         info["extmetadata"]["LicenseUrl"]["value"] = "https://creativecommons.org/licenses/by-nc/4.0/"
         assert discover("glasses") == []
+
+
+def test_compatible_attribution_versions():
+    from creator_studio.commons import LICENSES
+    for version in ("1.0", "2.0", "2.5", "3.0", "4.0"):
+        assert LICENSES[f"https://creativecommons.org/licenses/by/{version}/"] == f"CC-BY-{version}"
+    for variant in ("by-nc", "by-nd", "by-sa"):
+        assert f"https://creativecommons.org/licenses/{variant}/4.0/" not in LICENSES
