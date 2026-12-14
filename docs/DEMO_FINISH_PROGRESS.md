@@ -31,3 +31,5 @@ Added five original stylized technology concept images generated locally and sel
 224683f: documentary 49320658994 passed complete decode, 40.192s, 5,370,267 bytes, -16.59 LUFS, -4.13 dBTP. Standard 72 passed. Neural 49320658925 failed stale expected visual label; corrected test. No private delivery.
 
 User authorized bounded GitHub video delivery. Repository verified public; upload remains disabled there. Manual opt-in private-repository-only upload, one day retention, 20 MB cap, final MP4 only, concurrency cancellation and temporary media cleanup. No visibility changes.
+
+User explicitly approved temporary public access for this non-sensitive smart-glasses demo on 2026-12-14. One push with explicit approved-demo-once marker enables upload, 20 MB cap, 1 day retention; subsequent ordinary pushes do not upload. Existing artifact count before upload: zero. Private manual delivery remains unchanged.

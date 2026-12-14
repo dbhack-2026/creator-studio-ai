@@ -62,11 +62,11 @@ jobs:
           import subprocess
           subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(p), "-f", "null", "-"], check=True, timeout=120)
           PY
-      - name: Check private delivery size
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private }}
+      - name: Check approved delivery size
+        if: ${{ (github.event_name == 'push' && github.sha == github.event.after && contains(github.event.head_commit.message, '[approved-demo-once]')) || (github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private) }}
         run: test "$(stat -c%s "$RUNNER_TEMP/documentary/finished.mp4")" -le 20000000
-      - name: Retain private finished video
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private }}
+      - name: Retain approved finished video
+        if: ${{ (github.event_name == 'push' && github.sha == github.event.after && contains(github.event.head_commit.message, '[approved-demo-once]')) || (github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private) }}
         uses: actions/upload-artifact@v4
         with:
           name: creator-studio-demo
