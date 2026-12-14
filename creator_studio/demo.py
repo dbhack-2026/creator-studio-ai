@@ -11,6 +11,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
+    parser.add_argument("--voice", choices=("af_heart", "bm_george"), default="af_heart")
     args = parser.parse_args()
     if cloud_mode() or compact_mode():
         parser.error("Demo requires a non-cloud, non-compact local CPU environment")
@@ -27,7 +28,7 @@ def main():
         ("What comes next", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "city pedestrian smartphone"),
     ]
     result = render({"title":"Could glasses replace your phone?", "format":"vertical",
-        "tts":"kokoro","voice":"af_heart","stock":True,
+        "tts":"kokoro","voice":args.voice,"stock":True,
         "scenes":[{"heading":h,"narration":n,"query":q} for h,n,q in rows]},
         args.output,1080)
     print(json.dumps(result,indent=2))
