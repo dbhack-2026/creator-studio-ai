@@ -17,6 +17,7 @@ from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
+from .audio_mix import music_config, mix_filter
 from . import commons
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
@@ -331,11 +332,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     (folder/"captions.srt").write_text("\n".join(entries),encoding="utf-8")
     (folder/"concat.txt").write_text("".join(f"file '{name}'\n" for name in segments),encoding="utf-8")
     run(["ffmpeg","-y","-v","error","-f","concat","-safe","1","-i","concat.txt","-c","copy","joined.mp4"],cwd=folder)
+    music_root = os.getenv("CREATOR_LOCAL_MUSIC") if not cloud_mode() else None
+    audio_input = []
+    audio_filter = ["-af","loudnorm=I=-16:TP=-1.5:LRA=11"]
+    if music_root:
+        music, credit = music_config(music_root)
+        audio_input = ["-stream_loop","-1","-i",str(music)]
+        audio_filter = ["-filter_complex",mix_filter(duration(folder/"joined.mp4")),"-map","0:v:0","-map","[out]"]
+        credits.append({**credit,"kind":"music"})
     # libass burns phrase captions into final export. SRT is also retained separately.
-    run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4","-vf",
+    run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4",*audio_input,"-vf",
          caption_filter(h>w),
          "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
-         "-af","loudnorm=I=-16:TP=-1.5:LRA=11","-c:a","aac","-ar","48000","-ac","1",
+         *audio_filter,"-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
     quality = inspect_export(folder/"final.mp4", w, h)
     result = {"duration":quality["duration"],"width":w,"height":h,"quality":quality,
@@ -346,6 +355,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             for i, scene in enumerate(spec["scenes"])]
     result["research_verified"] = False
     result["narration_engine"] = spec["tts"]
+    result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     atomic_json(folder/"result.json",result)

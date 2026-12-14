@@ -55,3 +55,6 @@ Standard CI 49286732064 and neural CI 49286732049 passed for d40025a. Added real
 
 ## Opt-in Wikimedia photo acquisition
 Added local-only CREATOR_COMMONS=1 fallback with fixed Commons API and upload host, no redirects, bounded image downloads, CC0/CC-BY-4.0 metadata filtering and attribution. Metadata is not independent license clearance. Mock tests added; live retrieval and CI pending. Production unchanged.
+
+## Local music mixing
+Opt-in CREATOR_LOCAL_MUSIC directory with music.json (file, license, source, photographer). Local-only bounded file, explicit attribution, looping bed, fades, speech sidechain ducking and loudness normalization. FFmpeg execution regression test added; CI pending. No music asset bundled or acquired. No cloud change.
