@@ -264,6 +264,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             raise ValueError("Video exceeds configured cloud duration limit")
         visual = folder/f"stock-{i:02}.mp4"
         use_stock = False
+        use_photo = False
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
@@ -271,30 +272,42 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 if not matches:
                     matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
                 for match in select_stock(matches, used_stock, length):
+                    visual = folder/f"stock-{i:02}.mp4"
                     try:
-                        if match.get("license") and local_root and not cloud_mode():
+                        if match.get("kind") == "image" and local_root and not cloud_mode():
+                            source = Path(match["url"])
+                            if source.stat().st_size > MAX_BYTES:
+                                raise ValueError("Local image exceeds size limit")
+                            visual = folder/f"photo-{i:02}.png"
+                            with Image.open(source) as photo:
+                                if photo.width * photo.height > 25000000:
+                                    raise ValueError("Image exceeds pixel limit")
+                                photo.convert("RGB").save(visual)
+                        elif match.get("license") and local_root and not cloud_mode():
                             source = Path(match["url"])
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local clip exceeds size limit")
                             shutil.copyfile(source, visual)
                         else:
                             download_stock(match["url"], visual)
-                        duration(visual)
+                        if match.get("kind") != "image":
+                            duration(visual)
                     except Exception:
                         visual.unlink(missing_ok=True)
                         continue
                     used_stock.add(match.get("source") or match["url"])
                     credits.append({k:match[k] for k in ("source","photographer","license") if k in match})
-                    use_stock = True
+                    use_photo = match.get("kind") == "image"
+                    use_stock = not use_photo
                     break
-                if not use_stock:
+                if not (use_stock or use_photo):
                     warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
             except Exception as exc:
                 warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
-        if not use_stock:
+        if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"scene_index": i-1, "kind": "stock_footage" if use_stock else "editorial_illustration"})
+        visual_sources.append({"scene_index": i-1, "kind": "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)

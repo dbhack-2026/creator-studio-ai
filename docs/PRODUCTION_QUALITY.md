@@ -46,3 +46,6 @@ Both CI runs for 5b0d796 passed (49271099417, 49271099375). Added standalone key
 
 ## Documentary-length neural render gate
 Openverse standard CI 49271572199 passed. Added a five-scene 30–60 second vertical 1080p documentary smoke test using af_heart and actual Kokoro. Explicitly retains placeholder visual blocker; not a finished cinematic demo. Ephemeral runner output only; private delivery unresolved. CI pending.
+
+## Licensed photographic compositions
+Documentary neural CI 49285309042 and standard CI 49285309041 passed. Local curated media now supports JPEG/PNG in addition to MP4; bounded image decoding, RGB conversion, animated crop, distinct visual-source metadata and preserved credits. Added discovery regression test. No live asset acquisition or subjective quality validation yet. CI pending.

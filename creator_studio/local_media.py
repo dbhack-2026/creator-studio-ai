@@ -18,10 +18,10 @@ def local_candidates(root: Path, query: str) -> list[dict]:
         if item.get("license") not in LICENSES or not item.get("source") or not item.get("photographer"):
             continue
         path = (root / item["file"]).resolve()
-        if not path.is_relative_to(root) or path.suffix.lower() != ".mp4" or not path.is_file():
+        if not path.is_relative_to(root) or path.suffix.lower() not in {".mp4", ".jpg", ".jpeg", ".png"} or not path.is_file():
             continue
         tags = set(re.findall(r"[a-z0-9]+", str(item.get("tags", "")).lower()))
         score = len(words & tags)
         if score:
-            ranked.append((score, {**item, "url": str(path)}))
+            ranked.append((score, {**item, "url": str(path), "kind": "video" if path.suffix.lower() == ".mp4" else "image"}))
     return [item for _, item in sorted(ranked, key=lambda pair: -pair[0])]
