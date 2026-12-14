@@ -34,6 +34,11 @@ def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str
     # Long user facts and a long topic must never bypass compact limits.
     if sum(len(s["narration"].split()) for s in items)>70:
         items[0]["narration"]="What could this change in everyday life?"
+    # Keep stock opt-in unchanged; queries are useful when the operator enables it.
+    subject = " ".join(re.findall(r"[a-zA-Z0-9]+", topic)[:8])
+    shot_terms = ("wide establishing view", "detail close up", "people using technology", "city future")
+    for item, shot in zip(items, shot_terms):
+        item["query"] = (subject + " " + shot)[:120].strip()
     spec=validate({"title":topic,"scenes":items})
     return {"project":spec,"metadata":{"title":topic+" | Beyond Tomorrow",
         "description":"A short exploration of "+topic+". Review all factual claims before publishing.",
