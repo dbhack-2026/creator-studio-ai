@@ -10,6 +10,7 @@ from .limits import cloud_mode, compact_mode
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--multi-shot", action="store_true", help="Use shorter documentary beats")
     parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
     parser.add_argument("--voice", choices=("af_heart", "bm_george"), default="af_heart")
     args = parser.parse_args()
@@ -27,6 +28,9 @@ def main():
         ("Privacy by design", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "camera lens"),
         ("What comes next", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "smartphone street"),
     ]
+    if args.multi_shot:
+        from .documentary import beats
+        rows = beats()
     result = render({"title":"Could glasses replace your phone?", "format":"vertical",
         "tts":"kokoro","voice":args.voice,"stock":True,
         "scenes":[{"heading":h,"narration":n,"query":q} for h,n,q in rows]},

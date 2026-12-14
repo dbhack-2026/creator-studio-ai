@@ -46,7 +46,7 @@ jobs:
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
-        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish
+        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish --multi-shot
       - name: Verify finished export, photographic coverage and complete decode
         run: |
           python - <<'PY'
@@ -61,7 +61,8 @@ jobs:
           shots = report["visual_sources"]
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           print(f"Photographic coverage: {realistic}/{len(shots)}")
-          assert realistic >= 3, "Professional preview requires at least three photographic or footage scenes"
+          assert len(shots) >= 10, "Insufficient shot variety"
+          assert realistic * 5 >= len(shots) * 3, "Professional preview requires at least three photographic or footage scenes"
           print(result)
           audio = inspect_audio(p)
           print(audio)

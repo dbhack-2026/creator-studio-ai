@@ -39,3 +39,5 @@ User reviewed actual demo: narration improved, visuals not professional. Frame r
 Fixed caption regression expectation (48 margin, 11 font). Added opt-in Openverse photo search ahead of original illustration fallback, exact image host allowlist, no redirects, bounded downloads, CC-BY/CC0 only, attribution, minimum dimensions and relevance checks. Documentary CI exercises provider; actual photo availability pending. No new public artifact authorized by this change.
 
 5fc0bb0 all CI passed, but actual documentary used five original illustrations. Added Openverse rejection diagnostics, moved local illustrations behind external providers, and added a professional preview gate requiring at least three photographic/footage scenes. This gate is a coverage proxy, not aesthetic certification. No new upload.
+
+fbbfa17 preview passed with 3/5 photographic scenes; Openverse returned 504, empty results or disallowed hosts. Added opt-in 11-beat documentary script and enabled it in preview CI; gate now requires >=10 shots and >=60% photographic coverage. No public upload. Timing and visual review pending.
