@@ -4,6 +4,10 @@ from urllib.parse import urlsplit
 from pathlib import Path
 from html import unescape
 import re
+import logging
+from collections import Counter
+
+log = logging.getLogger(__name__)
 
 HEADERS = {"User-Agent": "CreatorStudioAI/0.1 (https://github.com/dbhack-2026/creator-studio-ai)"}
 LICENSES = {"https://creativecommons.org/licenses/by/4.0/": "CC-BY-4.0",
@@ -25,15 +29,17 @@ def relevance(query, title):
     return len(wanted & tokens(title)) / max(1, len(wanted))
 
 
-def discover(query):
+def discover_once(query):
     response = requests.get("https://commons.wikimedia.org/w/api.php", params={
         "action":"query","format":"json","generator":"search","gsrsearch":query[:120],
         "gsrnamespace":6,"gsrlimit":8,"prop":"imageinfo",
         "iiprop":"url|mime|size|extmetadata","iiextmetadatafilter":"Artist|LicenseUrl|Restrictions",
         "iiurlwidth":1920}, headers=HEADERS, timeout=15, allow_redirects=False)
     if response.status_code != 200:
+        log.warning('Commons search HTTP status %s', response.status_code)
         return []
     results = []
+    rejected = Counter()
     for page in response.json().get("query",{}).get("pages",{}).values():
         for info in page.get("imageinfo",[]):
             meta = info.get("extmetadata",{})
@@ -42,17 +48,34 @@ def discover(query):
             url = info.get("thumburl",info.get("url",""))
             source = info.get("descriptionurl","")
             if license_url not in LICENSES or not artist or meta.get("Restrictions",{}).get("value"):
+                rejected["license_or_attribution"] += 1
                 continue
             if info.get("mime") not in {"image/jpeg","image/png"} or not allowed(url) or not source.startswith("https://commons.wikimedia.org/"):
+                rejected["mime_or_host"] += 1
                 continue
             width = info.get("width", 0)
             height = info.get("height", 0)
             if not isinstance(width, int) or not isinstance(height, int) or min(width, height) < 480:
+                rejected["dimensions"] += 1
                 continue
             score = relevance(query, page.get("title", ""))
             results.append({"relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
                             "license_url":license_url,"kind":"image","provider":"commons"})
+    log.warning('Commons search: %d accepted, rejected=%s', len(results), dict(rejected))
     return sorted(results, key=lambda item: -item['relevance'])
+
+def discover(query):
+    return discover_once(query)
+
+
+def discover_broad(query):
+    """Bounded fallback, retaining the same license and host policy."""
+    words = query.split()
+    queries = list(dict.fromkeys([query, " ".join(words[:2])]))
+    for candidate in queries:
+        if candidate:
+            yield from discover_once(candidate)
+
 
 def download(url, target: Path):
     if not allowed(url):
@@ -60,7 +83,7 @@ def download(url, target: Path):
     try:
         with requests.get(url,headers=HEADERS,stream=True,timeout=(10,25),allow_redirects=False) as r:
             if r.status_code != 200 or r.headers.get("Content-Type","").split(";")[0] not in {"image/jpeg","image/png"}:
-                raise ValueError("Invalid image response")
+                raise ValueError(f"Invalid image response: HTTP {r.status_code}")
             total = 0
             with target.open("wb") as f:
                 for chunk in r.iter_content(65536):

@@ -180,7 +180,8 @@ def iter_stock_candidates(providers, used: set[str], seconds: float):
     for provider in providers:
         try:
             matches = select_stock(provider(), attempted, seconds)
-        except Exception:
+        except Exception as exc:
+            __import__('logging').getLogger(__name__).warning('Visual provider failed: %s', type(exc).__name__)
             continue
         for item in matches:
             identity = item.get("source") or item["url"]
@@ -320,6 +321,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
                     providers.append(lambda: commons.discover(scene["query"]))
+                    if len(scene["query"].split()) > 2:
+                        providers.append(lambda: commons.discover(" ".join(scene["query"].split()[:2])))
                 for match in iter_stock_candidates(providers, used_stock, length):
                     visual = folder/f"stock-{i:02}.mp4"
                     try:
@@ -347,7 +350,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
                             duration(visual)
-                    except Exception:
+                    except Exception as exc:
+                        __import__('logging').getLogger(__name__).warning('Visual candidate rejected: %s', type(exc).__name__)
                         visual.unlink(missing_ok=True)
                         continue
                     used_stock.add(match.get("source") or match["url"])

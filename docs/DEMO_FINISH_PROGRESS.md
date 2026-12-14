@@ -17,3 +17,5 @@ Visual fallback CI passed (49301960311, 49301960307). Added finished-output loud
 Audio measurement CI passed (49304725728, 49304725699). Added Commons title relevance ranking and minimum source dimensions. This is lexical ranking, not semantic image review; no private demo yet.
 
 Standard CI 49307067030 passed 69 tests, 5 opt-in neural tests skipped, after Commons fixture correction. Licensed preview workflow now triggers on its own main-branch changes and enforces finished audio quality. No artifact upload or private delivery claimed.
+
+Licensed preview 49309127010 rendered 40.188s Kokoro Full HD, but all five visual acquisitions failed. Added bounded broader queries and provider rejection diagnostics; quality gate retained. Private output unavailable.
