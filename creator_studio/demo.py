@@ -1,0 +1,36 @@
+"""Local-only documentary demo. Run python -m creator_studio.demo OUTPUT_DIR."""
+import argparse
+import json
+import os
+from pathlib import Path
+from .engine import render
+from .limits import cloud_mode, compact_mode
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    if cloud_mode() or compact_mode():
+        parser.error("Demo requires a non-cloud, non-compact local CPU environment")
+    if args.output.exists():
+        parser.error("Choose a new output directory")
+    os.environ.setdefault("CREATOR_COMMONS", "1")
+    rows = [
+        ("A screen-free future", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "smart glasses wearable display"),
+        ("The interface", "Smart glasses could make information available while your hands stay free. But a useful interface must know when to stay quiet.", "augmented reality glasses"),
+        ("Tiny engineering", "Battery life, heat, display brightness, and comfortable frames all compete for space. A tiny device must balance these demands.", "microelectronics circuit board"),
+        ("Privacy by design", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "camera lens close up"),
+        ("What comes next", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "city pedestrian smartphone"),
+    ]
+    result = render({"title":"Could glasses replace your phone?", "format":"vertical",
+        "tts":"kokoro","voice":"af_heart","stock":True,
+        "scenes":[{"heading":h,"narration":n,"query":q} for h,n,q in rows]},
+        args.output,1080)
+    print(json.dumps(result,indent=2))
+    if not 30 <= result["duration"] <= 60 or result["quality_review"]["blockers"]:
+        raise SystemExit("Preview only: duration or visual quality gate failed")
+    print("Technical demo candidate:", args.output/"final.mp4")
+    print("Review source licenses, narration and visuals manually before use. Nothing uploaded.")
+
+if __name__ == "__main__":
+    main()

@@ -58,3 +58,6 @@ Added local-only CREATOR_COMMONS=1 fallback with fixed Commons API and upload ho
 
 ## Local music mixing
 Opt-in CREATOR_LOCAL_MUSIC directory with music.json (file, license, source, photographer). Local-only bounded file, explicit attribution, looping bed, fades, speech sidechain ducking and loudness normalization. FFmpeg execution regression test added; CI pending. No music asset bundled or acquired. No cloud change.
+
+## Measured neural caption chunks and local demo entrypoint
+Music CI 49288386258 and 49288386188 passed. Kokoro synthesis returns measured chunk durations; captions use these when text matches exactly, fall back to scene proportions otherwise, and report measured scene count. No word-level alignment claim. `python -m creator_studio.demo NEW_OUTPUT_DIR` attempts five-scene actual Kokoro 1080p local media render, rejects placeholder/duration failures as preview only, never uploads. Requires local Kokoro/FFmpeg and licensed sources; CI and live demo pending. Chat runtime lacks Kokoro and DNS to package/model hosts. Remotion remains pending.

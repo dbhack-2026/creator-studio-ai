@@ -139,6 +139,29 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
                       "duration": video.get("duration")})
     return found
 
+def timed_captions(text, chunks, start, length, index):
+    """Use measured neural chunk boundaries; estimate phrases only within each chunk."""
+    import math
+    if not chunks or " ".join(" ".join(c[0].split()) for c in chunks) != " ".join(text.split()) or any(not math.isfinite(c[1]) or c[1] <= 0 for c in chunks):
+        entries, index = captions_for(text, start, length, index)
+        return entries, index, False
+    total = sum(c[1] for c in chunks)
+    if total > length + 0.1:
+        entries, index = captions_for(text, start, length, index)
+        return entries, index, False
+    cursor = start
+    entries = []
+    for phrase, seconds in chunks:
+        duration = min(seconds, max(0.0, start + length - cursor))
+        if duration <= 0:
+            entries, index = captions_for(text, start, length, index - len(entries))
+            return entries, index, False
+        part, index = captions_for(phrase, cursor, duration, index)
+        entries.extend(part)
+        cursor += duration
+    return entries, index, True
+
+
 def select_stock(matches: list[dict], used: set[str], seconds: float) -> list[dict]:
     """Prefer unused footage long enough for narration; never repeat a clip."""
     unique = {}
@@ -203,7 +226,7 @@ def card(path: Path, heading: str, title: str, size: tuple[int, int], number: in
     draw.rectangle((w*.43,h*.735,w*.57,h*.739),fill=accent)
     im.save(path)
 
-def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> None:
+def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> list[tuple[str, float]]:
     if engine == "kokoro":
         import numpy as np
         import soundfile as sf
@@ -211,7 +234,8 @@ def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> None
             from kokoro import KPipeline
             pipeline = KPipeline(lang_code=voice[0], device="cpu")
         chunks = []
-        for _, _, audio in pipeline(text, voice=voice):
+        timings = []
+        for graphemes, _, audio in pipeline(text, voice=voice):
             if audio is None:
                 continue
             samples = np.asarray(audio.numpy() if hasattr(audio, "numpy") else audio)
@@ -219,18 +243,21 @@ def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> None
                 raise RuntimeError("Kokoro returned invalid audio")
             if samples.size:
                 chunks.append(samples)
+                timings.append((str(graphemes), samples.size / 24000))
         if not chunks:
             raise RuntimeError("Kokoro returned no audio")
         samples = np.concatenate(chunks)
         if not np.any(np.abs(samples) > 1e-5):
             raise RuntimeError("Kokoro returned silent audio")
         sf.write(path, samples, 24000)
+        return timings
     else:
         binary = shutil.which("espeak-ng") or shutil.which("espeak")
         if not binary:
             raise RuntimeError("Install espeak-ng or choose Kokoro")
         run([binary, "-v", "en-gb" if voice.startswith("b") else "en-us",
              "-s", "155", "-w", str(path), "--", text])
+        return []
 
 def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
@@ -247,6 +274,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
     used_stock = set()
+    measured_caption_scenes = 0
     pipeline = None
     if spec['tts'] == 'kokoro':
         from kokoro import KPipeline
@@ -256,9 +284,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             storage_check(ROOT)
         audio = folder/f"voice-{i:02}.wav"
         if pipeline is None:
-            speak(scene["narration"], audio, spec["tts"], spec["voice"])
+            timings = speak(scene["narration"], audio, spec["tts"], spec["voice"])
         else:
-            speak(scene["narration"], audio, spec["tts"], spec["voice"], pipeline=pipeline)
+            timings = speak(scene["narration"], audio, spec["tts"], spec["voice"], pipeline=pipeline)
         length = duration(audio)
         # Round upward so the last speech sample is not cut.
         length = frame_duration(length)
@@ -326,7 +354,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
              "-threads","1" if compact_mode() else "2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
         segments.append(segment.name)
         actual = duration(segment)
-        part, index = captions_for(scene["narration"], cursor, actual, index)
+        part, index, measured = timed_captions(scene["narration"], timings, cursor, actual, index)
+        measured_caption_scenes += int(measured)
         entries.extend(part)
         cursor += actual
     (folder/"captions.srt").write_text("\n".join(entries),encoding="utf-8")
@@ -354,6 +383,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                              "source_url": scene.get("source_url"), "verification": "unverified"}
                             for i, scene in enumerate(spec["scenes"])]
     result["research_verified"] = False
+    result["caption_measured_scenes"] = measured_caption_scenes
+    if measured_caption_scenes:
+        result["caption_precision"] = "measured neural chunk boundaries where available; estimated within chunks and fallback scenes"
     result["narration_engine"] = spec["tts"]
     result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources
