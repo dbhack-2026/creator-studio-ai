@@ -23,3 +23,5 @@ Licensed preview 49309127010 rendered 40.188s Kokoro Full HD, but all five visua
 49312646791 failed: 24 candidates rejected by combined license/attribution gate. Split rejection reasons, normalize canonical license URLs, add bitmap and CC-BY-4.0 category search. No license policy expansion or private MP4.
 
 49314964384 failed: 36 unsupported-license rejections, one MIME/host rejection; 70 standard and 5 neural tests passed. Expanded exact CC-BY license versions 1.0–4.0 (not NC/ND/SA), simplified demo subjects, and added bounded license diagnostics. Attribution and manual review remain mandatory. Independent provider and original assets still pending.
+
+Added five original stylized technology concept images generated locally and selected through existing manifest pipeline. These are illustrations, not photorealistic footage; technical pass does not establish cinematic quality. Workflow uses temporary storage only.

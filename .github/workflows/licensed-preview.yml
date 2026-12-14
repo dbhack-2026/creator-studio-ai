@@ -31,9 +31,12 @@ jobs:
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
       - working-directory: remotion-worker
         run: npm install --no-audit --no-fund
-      - name: Render licensed documentary with compatible attribution licenses
+      - name: Generate original concept visuals
+        run: python -c 'import os; from pathlib import Path; from creator_studio.concept_media import generate; generate(Path(os.environ["RUNNER_TEMP"]) / "concept-media")'
+      - name: Render documentary with original concept visuals
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
+          CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
         run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish
       - name: Verify finished export
         run: |
