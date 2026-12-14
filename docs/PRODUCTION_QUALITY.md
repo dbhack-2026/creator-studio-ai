@@ -61,3 +61,6 @@ Opt-in CREATOR_LOCAL_MUSIC directory with music.json (file, license, source, pho
 
 ## Measured neural caption chunks and local demo entrypoint
 Music CI 49288386258 and 49288386188 passed. Kokoro synthesis returns measured chunk durations; captions use these when text matches exactly, fall back to scene proportions otherwise, and report measured scene count. No word-level alignment claim. `python -m creator_studio.demo NEW_OUTPUT_DIR` attempts five-scene actual Kokoro 1080p local media render, rejects placeholder/duration failures as preview only, never uploads. Requires local Kokoro/FFmpeg and licensed sources; CI and live demo pending. Chat runtime lacks Kokoro and DNS to package/model hosts. Remotion remains pending.
+
+## Optional Remotion finishing worker
+Prior caption/demo CI 49295277948 and 49295278049 passed. Added isolated local Node/Remotion 4.0.549 finishing worker for animated title overlay on existing narrated/captioned export, preserves original, validates duration/codec/resolution, no external media fetches. Free-license eligibility required; no cloud execution or paid purchase. Separate standard public-runner smoke workflow uses original three-second synthetic fixture, no artifacts or persistent caches. Direct deps pinned, transitive lock pending. Actual Remotion smoke and demo delivery pending. No claim of multi-scene transitions yet.

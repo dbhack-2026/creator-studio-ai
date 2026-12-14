@@ -1,0 +1,32 @@
+name: Remotion local finishing smoke
+"on":
+  push:
+    branches: [main]
+    paths: ['remotion-worker/**', '.github/workflows/remotion-smoke.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CREATOR_REMOTION_FREE_LICENSE: '1'
+      CREATOR_CLOUD: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - working-directory: remotion-worker
+        run: npm install --no-audit --no-fund
+      - name: Render ephemeral original fixture
+        working-directory: remotion-worker
+        run: |
+          ffmpeg -v error -f lavfi -i color=c=navy:s=720x1280:r=30 -f lavfi -i sine=frequency=440:sample_rate=48000 -t 3 -c:v libx264 -pix_fmt yuv420p -c:a aac "$RUNNER_TEMP/input.mp4"
+          node render.mjs "$RUNNER_TEMP/input.mp4" "$RUNNER_TEMP/output.mp4" "Original test fixture"
+          test -s "$RUNNER_TEMP/output.mp4"
+      # No caches, artifacts, deployments, or public media uploads.
