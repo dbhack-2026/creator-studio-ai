@@ -2,7 +2,7 @@ name: Licensed documentary preview
 "on":
   push:
     branches: [main]
-    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/concept_media.py']
+    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/concept_media.py', 'creator_studio/demo.py', 'creator_studio/demo_acceptance.py']
   workflow_dispatch:
 concurrency:
   group: documentary-preview
