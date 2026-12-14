@@ -52,10 +52,11 @@ def main():
         candidate = finished
     from .quality import inspect_export, inspect_audio
     verified = inspect_export(candidate, 1080, 1920)
-    if not 30 <= verified["duration"] <= 60 or not inspect_audio(candidate)["passes"]:
+    audio = inspect_audio(candidate)
+    if not 30 <= verified["duration"] <= 60 or not audio["passes"]:
         raise RuntimeError("Candidate failed duration or audio gate")
     from .demo_acceptance import validate_demo
-    validate_demo(result, verified, inspect_audio(candidate), hybrid=args.multi_shot)
+    validate_demo(result, verified, audio, hybrid=args.multi_shot)
     subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
                     "-f", "null", "-"], check=True, timeout=120)
     print("Technical demo candidate:", candidate)

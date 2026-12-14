@@ -11,6 +11,6 @@ def validate_demo(report, export, audio, *, hybrid=True):
         studio = sum(s["kind"] == "original_3d" for s in shots)
         photos = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
         if len(shots) < 10 or studio < 2 or (studio + photos)*5 < len(shots)*3:
-            raise ValueError("Hybrid visual coverage failed")
+            raise ValueError(f"Hybrid visual coverage failed: {studio} studio, {photos} photos/footage, {len(shots)} total")
         if any(s["kind"] == "editorial_illustration" for s in shots):
             raise ValueError("Placeholder scene")

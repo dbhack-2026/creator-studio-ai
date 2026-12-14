@@ -93,5 +93,23 @@ for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1
     print(f"Rendering studio composition {i}", flush=True)
     bpy.ops.render.render(write_still=True)
 
+# Additional independent engineering compositions, not reused glasses shots.
+board=material("Circuit substrate",(.025,.16,.11),.2,.35)
+gold=material("Contacts",(.65,.38,.09),.8,.28)
+for obj in list(bpy.data.objects):
+    if obj.type=="MESH" and obj.name!="Stage":
+        bpy.data.objects.remove(obj,do_unlink=True)
+cube("Circuit substrate",(0,0,.55),(2.5,1.65,.12),board)
+for x in (-.8,0,.8):
+    cube("Integrated circuit",(x,0,.69),(.48,.58,.15),frame)
+    for j in range(7):
+        for sign in (-1,1):
+            cube("Contact",(x+(j-3)*.06,sign*.36,.64),(.025,.15,.035),gold,.008)
+for i,loc,target,focal in [(4,(3,-4,4),(0,0,.55),58),(5,(1,-2,2),(.8,0,.69),75)]:
+    cam.location=loc
+    aim(cam,target)
+    cam.data.lens=focal
+    scene.render.filepath=str(out/f"studio-{i}.png")
+    bpy.ops.render.render(write_still=True)
 import json
-(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-glasses-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset"))]))
+(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-composition-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset","printed circuit board","microchip"))]))

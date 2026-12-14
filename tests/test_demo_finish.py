@@ -21,8 +21,13 @@ def test_finish_invokes_worker(tmp_path, monkeypatch):
     def render(*args):
         out.mkdir()
         (out / "final.mp4").write_bytes(b"fixture")
-        return {"duration": 40, "quality_review": {"blockers": []}}
+        return {"duration": 40, "narration_engine": "kokoro", "quality_review": {"blockers": []}}
     def finish(cmd, **kwargs):
+        if cmd[0] == "ffmpeg":
+            assert "-xerror" in cmd
+            assert str(out / "finished.mp4") in cmd
+            assert kwargs["check"] is True
+            return
         assert cmd[0] == "node"
         assert kwargs["check"] is True
         assert Path(cmd[2]) == out / "final.mp4"
