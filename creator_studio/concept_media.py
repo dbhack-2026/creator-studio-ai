@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import math
 import random
 
-SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board", "camera lens", "smartphone street", "mobile phone", "city skyline")
+SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board", "camera lens", "smartphone street", "mobile phone", "city skyline", "microchip", "city street pedestrian", "people talking")
 
 def generate(root: Path):
     root.mkdir(parents=True, exist_ok=False)
@@ -55,6 +55,26 @@ def generate(root: Path):
                 d.ellipse((540-r,850-r,540+r,850+r),fill=c,outline=(65,100,120),width=3)
             d.ellipse((405,715,675,985),fill=(8,25,48),outline=cyan,width=6)
             d.ellipse((440,740,510,810),fill=(120,200,225))
+        elif i == 7:
+            # Macro chip package with gold contacts and a layered die.
+            for k in range(18):
+                p=180+k*40
+                d.line((p,400,p,690),fill=(180,150,80),width=12)
+                d.line((p,1110,p,1400),fill=(180,150,80),width=12)
+            d.rounded_rectangle((130,650,950,1150),radius=42,fill=metal,outline=cyan,width=6)
+            d.rounded_rectangle((290,740,790,1060),radius=20,fill=(14,35,45),outline=(100,170,180),width=5)
+            for k in range(10):
+                d.line((310,760+k*28,770,760+k*28),fill=(45,95,105),width=3)
+        elif i in (8,9):
+            # Stylized human silhouettes, not photographic evidence.
+            for x in (210,760):
+                d.ellipse((x-90,600,x+90,780),fill=metal,outline=cyan,width=5)
+                d.rounded_rectangle((x-125,790,x+125,1240),radius=75,fill=metal)
+            if i==8:
+                d.line((0,1550,540,850,1080,1550),fill=(70,120,140),width=8)
+            else:
+                for x in (330,600):
+                    d.rounded_rectangle((x,470,x+150,560),radius=25,outline=cyan,width=4)
         elif i == 6:
             for k in range(14):
                 x=k*85-20
