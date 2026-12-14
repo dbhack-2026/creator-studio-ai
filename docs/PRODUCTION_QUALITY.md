@@ -19,3 +19,6 @@ CI 49166645566 passed 44 tests. Draft REST and MCP interfaces now accept optiona
 
 ## 2026-12-14 — Dashboard provenance
 Scene source URL inputs show unverified status and clear on narration edits. Render API and repeated validation retain optional HTTP(S) attribution; final result records unverified claims. Added validation regression coverage. CI pending; local checkout unavailable due to DNS. No deployment attempted.
+
+## 2026-12-14 — Real neural inference gate
+Dashboard CI 49239353277 succeeded. Added opt-in two-utterance real CPU Kokoro smoke test and path-filtered standard runner workflow with ephemeral model downloads, no artifacts or persistent cache. Actual inference result pending. No Railway changes.

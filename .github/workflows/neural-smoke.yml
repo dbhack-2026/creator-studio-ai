@@ -1,0 +1,29 @@
+name: CPU neural narration smoke
+"on":
+  push:
+    branches: [main]
+    paths: ['.github/workflows/neural-smoke.yml', 'tests/test_neural_smoke.py', 'creator_studio/engine.py', 'requirements-kokoro.txt']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  neural:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CREATOR_CLOUD: '0'
+      CREATOR_REAL_KOKORO: '1'
+      PIP_NO_CACHE_DIR: '1'
+      HF_HOME: ${{ runner.temp }}/kokoro-models
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1
+      - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
+      - run: python -m pytest -q -p no:cacheprovider tests/test_neural_smoke.py
