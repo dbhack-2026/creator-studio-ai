@@ -33,3 +33,5 @@ Added five original stylized technology concept images generated locally and sel
 User authorized bounded GitHub video delivery. Repository verified public; upload remains disabled there. Manual opt-in private-repository-only upload, one day retention, 20 MB cap, final MP4 only, concurrency cancellation and temporary media cleanup. No visibility changes.
 
 User explicitly approved temporary public access for this non-sensitive smart-glasses demo on 2026-12-14. One push with explicit approved-demo-once marker enables upload, 20 MB cap, 1 day retention; subsequent ordinary pushes do not upload. Existing artifact count before upload: zero. Private manual delivery remains unchanged.
+
+User reviewed actual demo: narration improved, visuals not professional. Frame review confirms flat icon-like subjects, repetitive dark palette, excessive empty space and captions overlapping subject. Next visual acceptance requires real footage or high-quality rendered imagery and varied shot composition; technical export success is not artistic approval. Reduced vertical caption size and moved captions lower while preserving side margins.

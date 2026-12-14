@@ -31,8 +31,8 @@ def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seco
 
 def caption_filter(vertical: bool) -> str:
     # libass scales style to the video. Keep captions clear of Shorts UI.
-    margin = 70 if vertical else 30
-    size = 15 if vertical else 20
+    margin = 48 if vertical else 30
+    size = 11 if vertical else 20
     return ("subtitles=captions.srt:force_style='FontName=DejaVu Sans,"
             f"FontSize={size},Bold=1,Outline=2,Shadow=0,Alignment=2,MarginV={margin},"
             "MarginL=32,MarginR=32,PrimaryColour=&H00FFFFFF,OutlineColour=&H00121A24'")
