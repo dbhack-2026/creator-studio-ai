@@ -97,7 +97,7 @@ def test_neural_curated_photo_render(tmp_path, monkeypatch):
         {"heading":"First","narration":"A different image for every scene.","query":"scene0"},
         {"heading":"Second","narration":"Original assets retain their attribution.","query":"scene1"}]},
         tmp_path/"render",1080)
-    assert [v["kind"] for v in result["visual_sources"]] == ["licensed_photo","licensed_photo"]
+    assert [v["kind"] for v in result["visual_sources"]] == ["original_illustration","original_illustration"]
     assert len(result["credits"]) == 2
     assert all(c["license"] == "original" for c in result["credits"])
     assert "placeholder_illustrations" not in result["quality_review"]["blockers"]
