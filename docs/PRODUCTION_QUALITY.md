@@ -34,3 +34,6 @@ Run 49259356405 produced a 6.1-second Full HD neural video; test failed on expec
 
 ## Editorial quality gate
 Neural integration run 49268885624 passed. Record actual narration engine and per-scene visual source; explicitly flag preview voice and placeholder illustrations and mark every export unreviewed. This is metadata, not a subjective quality score or cinematic upgrade. CI pending.
+
+## Integration decision and first stock upgrade
+Reviewed Automated Video Generator README: Node/Remotion, optional Voicebox and keyless Openverse, Pexels recommended. Retain existing Python API and Kokoro; evaluate isolated Remotion worker rather than wholesale migration. Existing Pexels adapter now ranks unused clips by narration coverage, tries alternate downloads and avoids repeated source footage. Added selection regression tests. No new dependency, credentials or deployment. CI pending; keyless media and Remotion not integrated yet.

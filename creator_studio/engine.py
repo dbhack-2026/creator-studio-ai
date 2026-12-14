@@ -136,6 +136,18 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
                       "duration": video.get("duration")})
     return found
 
+def select_stock(matches: list[dict], used: set[str], seconds: float) -> list[dict]:
+    """Prefer unused footage long enough for narration; never repeat a clip."""
+    unique = {}
+    for item in matches:
+        identity = item.get("source") or item["url"]
+        if identity not in used:
+            unique.setdefault(identity, item)
+    return sorted(unique.values(), key=lambda item: (
+        (item.get("duration") or 0) < seconds,
+        -min(item.get("duration") or 0, seconds)))
+
+
 def download_stock(url: str, dest: Path) -> None:
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "videos.pexels.com" or parsed.username or parsed.password or parsed.port not in (None,443):
@@ -231,6 +243,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     w,h = w//2*2,h//2*2
     entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
+    used_stock = set()
     pipeline = None
     if spec['tts'] == 'kokoro':
         from kokoro import KPipeline
@@ -253,13 +266,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if spec["stock"] and scene["query"]:
             try:
                 matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
-                if matches:
-                    download_stock(matches[0]["url"], visual)
-                    duration(visual)
-                    credits.append({k:matches[0][k] for k in ("source","photographer")})
+                for match in select_stock(matches, used_stock, length):
+                    try:
+                        download_stock(match["url"], visual)
+                        duration(visual)
+                    except Exception:
+                        visual.unlink(missing_ok=True)
+                        continue
+                    used_stock.add(match.get("source") or match["url"])
+                    credits.append({k:match[k] for k in ("source","photographer")})
                     use_stock = True
-                else:
-                    warnings.append(f"Scene {i}: no stock footage; using title card")
+                    break
+                if not use_stock:
+                    warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
             except Exception as exc:
                 warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
         if not use_stock:
