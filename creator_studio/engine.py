@@ -229,7 +229,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     folder.mkdir(parents=True, exist_ok=True)
     w,h = (resolution, resolution*16//9) if spec["format"]=="vertical" else (resolution*16//9,resolution)
     w,h = w//2*2,h//2*2
-    entries, credits, warnings, segments = [], [], [], []
+    entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
     pipeline = None
     if spec['tts'] == 'kokoro':
@@ -265,6 +265,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not use_stock:
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
+        visual_sources.append({"scene_index": i-1, "kind": "stock_footage" if use_stock else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
@@ -293,5 +294,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                              "source_url": scene.get("source_url"), "verification": "unverified"}
                             for i, scene in enumerate(spec["scenes"])]
     result["research_verified"] = False
+    result["narration_engine"] = spec["tts"]
+    result["visual_sources"] = visual_sources
+    result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     atomic_json(folder/"result.json",result)
     return result

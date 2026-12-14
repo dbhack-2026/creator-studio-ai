@@ -46,3 +46,8 @@ def test_real_kokoro_full_hd(tmp_path):
     samples = np.frombuffer(audio, dtype="<f4")
     assert np.isfinite(samples).all()
     assert np.sqrt(np.mean(samples ** 2)) > 0.001
+
+    assert result["narration_engine"] == "kokoro"
+    assert result["quality_review"]["status"] == "unreviewed"
+    assert result["quality_review"]["blockers"] == ["placeholder_illustrations"]
+    assert len(result["visual_sources"]) == 2

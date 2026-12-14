@@ -31,3 +31,6 @@ Real CPU inference run 49259001270 and regression run 49259001174 passed. Added 
 
 ## Neural video caption assertion correction
 Run 49259356405 produced a 6.1-second Full HD neural video; test failed on expected caption line wrapping, before decoded audio assertions. Normalize whitespace in assertion while retaining exact words and all codec/audio checks. Regression run 49259356404 passed. No deployment.
+
+## Editorial quality gate
+Neural integration run 49268885624 passed. Record actual narration engine and per-scene visual source; explicitly flag preview voice and placeholder illustrations and mark every export unreviewed. This is metadata, not a subjective quality score or cinematic upgrade. CI pending.
