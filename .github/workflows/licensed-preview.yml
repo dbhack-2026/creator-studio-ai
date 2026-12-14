@@ -33,22 +33,20 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
-      - working-directory: remotion-worker
-        run: npm install --no-audit --no-fund
       - name: Generate original concept visuals
         run: python -c 'import os; from pathlib import Path; from creator_studio.concept_media import generate; generate(Path(os.environ["RUNNER_TEMP"]) / "concept-media")'
       - name: Render documentary with source-filtered photographic search
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
-        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish --multi-shot
-      - name: Verify finished export, photographic coverage and complete decode
+        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot
+      - name: Verify native export, photographic coverage and complete decode
         run: |
           python - <<'PY'
           import os
           from pathlib import Path
           from creator_studio.quality import inspect_export, inspect_audio
-          p = Path(os.environ["RUNNER_TEMP"]) / "documentary" / "finished.mp4"
+          p = Path(os.environ["RUNNER_TEMP"]) / "documentary" / "final.mp4"
           result = inspect_export(p, 1080, 1920)
           assert 30 <= result["duration"] <= 60
           import json

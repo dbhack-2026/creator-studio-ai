@@ -30,7 +30,7 @@ try{
   const rendered=join(temp,'rendered.mp4');
   await renderMedia({composition,serveUrl,inputProps,codec:'h264',audioCodec:'aac',outputLocation:rendered,concurrency:1,licenseKey:'free-license',logLevel:'warn'});
   const check=probe(rendered);
-  if(!check.streams.some(s=>s.codec_name==='h264'&&s.width===video.width&&s.height===video.height)||!check.streams.some(s=>s.codec_name==='aac')||Math.abs(Number(check.format.duration)-seconds)>.25)throw new Error('Output validation failed');
+  if(!check.streams.some(s=>s.codec_name==='h264'&&s.width===video.width&&s.height===video.height)||!check.streams.some(s=>s.codec_name==='aac')||Math.abs(Number(check.format.duration)-seconds)>.25)throw new Error('Output validation failed: '+JSON.stringify({expected:{width:video.width,height:video.height,seconds},actual:{duration:check.format.duration,streams:check.streams.map(({codec_type,codec_name,width,height,duration})=>({codec_type,codec_name,width,height,duration}))}}));
   // Exclusive create: never overwrite a source or prior export.
   await copyFile(rendered,target,1);
   console.log('Verified local output:',target);

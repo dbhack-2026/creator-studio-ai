@@ -50,6 +50,10 @@ def main():
         if not finished.is_file() or finished.stat().st_size == 0:
             raise RuntimeError("Finishing did not produce an output")
         candidate = finished
+    from .quality import inspect_export, inspect_audio
+    verified = inspect_export(candidate, 1080, 1920)
+    if not 30 <= verified["duration"] <= 60 or not inspect_audio(candidate)["passes"]:
+        raise RuntimeError("Candidate failed duration or audio gate")
     print("Technical demo candidate:", candidate)
     print("Review source licenses, narration and visuals manually before use. Nothing uploaded.")
 
