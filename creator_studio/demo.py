@@ -36,8 +36,10 @@ def main():
         "scenes":[{"heading":h,"narration":n,"query":q} for h,n,q in rows]},
         args.output,1080)
     print(json.dumps(result,indent=2))
-    if not 30 <= result["duration"] <= 60 or result["quality_review"]["blockers"]:
-        raise SystemExit("Preview only: duration or visual quality gate failed")
+    if not 30 <= result["duration"] <= 60:
+        raise SystemExit("Preview only: duration gate failed")
+    # Finish and measure even when the visual gate will reject the candidate.
+    # The workflow still rejects insufficient photographic coverage.
     candidate = args.output / "final.mp4"
     if args.finish:
         worker = Path(__file__).resolve().parents[1] / "remotion-worker" / "render.mjs"

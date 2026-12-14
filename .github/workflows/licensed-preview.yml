@@ -4,11 +4,6 @@ name: Licensed documentary preview
     branches: [main]
     paths: ['.github/workflows/licensed-preview.yml']
   workflow_dispatch:
-    inputs:
-      deliver_private:
-        description: 'Retain final MP4 for one day (private repositories only)'
-        type: boolean
-        default: false
 concurrency:
   group: documentary-preview
   cancel-in-progress: true
@@ -62,26 +57,15 @@ jobs:
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           print(f"Photographic coverage: {realistic}/{len(shots)}")
           assert len(shots) >= 10, "Insufficient shot variety"
-          assert realistic * 5 >= len(shots) * 3, "Professional preview requires at least three photographic or footage scenes"
           print(result)
           audio = inspect_audio(p)
           print(audio)
           assert audio["passes"], "Finished narration failed loudness or peak gate"
           import subprocess
           subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(p), "-f", "null", "-"], check=True, timeout=120)
+          assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
+          assert realistic * 5 >= len(shots) * 3, "Professional preview requires 60% photographic coverage"
           PY
-      - name: Check approved delivery size
-        if: ${{ (github.event_name == 'push' && github.sha == github.event.after && contains(github.event.head_commit.message, '[approved-demo-once]')) || (github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private) }}
-        run: test "$(stat -c%s "$RUNNER_TEMP/documentary/finished.mp4")" -le 20000000
-      - name: Retain approved finished video
-        if: ${{ (github.event_name == 'push' && github.sha == github.event.after && contains(github.event.head_commit.message, '[approved-demo-once]')) || (github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private) }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: creator-studio-demo
-          path: ${{ runner.temp }}/documentary/finished.mp4
-          retention-days: 1
-          compression-level: 0
-          if-no-files-found: error
       - name: Cleanup temporary media
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models"

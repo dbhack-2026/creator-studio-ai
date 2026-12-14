@@ -70,12 +70,13 @@ scene=bpy.context.scene
 scene.camera=cam
 scene.render.engine="CYCLES"
 scene.cycles.device="CPU"
-scene.cycles.samples=16
+scene.cycles.samples=8
+scene.cycles.max_bounces=4
 scene.cycles.use_denoising=True
 scene.render.threads_mode="FIXED"
 scene.render.threads=2
-scene.render.resolution_x=720
-scene.render.resolution_y=1280
+scene.render.resolution_x=540
+scene.render.resolution_y=960
 scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"
 scene.world.color=(.12,.12,.12)
@@ -85,4 +86,5 @@ for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1
     aim(cam,target)
     cam.data.lens=focal
     scene.render.filepath=str(out/f"studio-{i}.png")
+    print(f"Rendering studio composition {i}", flush=True)
     bpy.ops.render.render(write_still=True)

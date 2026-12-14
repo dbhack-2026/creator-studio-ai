@@ -9,13 +9,13 @@ permissions:
   contents: read
 jobs:
   studio:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y blender
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends blender
       - run: blender -b --factory-startup --python-exit-code 1 --python tools/studio_render.py -- "$RUNNER_TEMP/studio"
       - run: |
           python - <<'PY'
@@ -25,7 +25,7 @@ jobs:
           for p in files:
               with p.open("rb") as f: header=f.read(24)
               assert header[:8]==b"\x89PNG\r\n\x1a\n"
-              assert struct.unpack(">II",header[16:24])==(720,1280)
+              assert struct.unpack(">II",header[16:24])==(540,960)
               assert p.stat().st_size>10000
               print(p.name,p.stat().st_size)
           PY
