@@ -28,3 +28,6 @@ Run 49239883613 failed immediately with no jobs. Move runner.temp from job-level
 
 ## Neural Full HD integration gate
 Real CPU inference run 49259001270 and regression run 49259001174 passed. Added opt-in two-scene 1080x1920 Kokoro render test with decoded AAC signal, H264 dimensions, captions and provenance checks. Output remains ephemeral; integration result pending. No Railway changes.
+
+## Neural video caption assertion correction
+Run 49259356405 produced a 6.1-second Full HD neural video; test failed on expected caption line wrapping, before decoded audio assertions. Normalize whitespace in assertion while retaining exact words and all codec/audio checks. Regression run 49259356404 passed. No deployment.

@@ -35,7 +35,7 @@ def test_real_kokoro_full_hd(tmp_path):
     assert (result["width"], result["height"]) == (1080, 1920)
     assert 1 < result["duration"] < 40
     assert len(result["provenance"]) == 2
-    assert "The future is worth exploring." in (tmp_path / "captions.srt").read_text()
+    assert "The future is worth exploring." in " ".join((tmp_path / "captions.srt").read_text().split())
     video = tmp_path / "final.mp4"
     streams = json.loads(subprocess.check_output([
         "ffprobe", "-v", "error", "-show_streams", "-of", "json", str(video)]))["streams"]
