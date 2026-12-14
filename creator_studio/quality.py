@@ -52,3 +52,22 @@ def inspect_export(path: Path, width: int, height: int) -> dict:
         raise RuntimeError("Export failed duration validation")
     return {"video_codec": "h264", "audio_codec": "aac", "pixel_format": video.get("pix_fmt"),
             "duration": seconds, "bytes": path.stat().st_size}
+
+
+def inspect_audio(path: Path) -> dict:
+    """Measure actual exported audio, rather than assuming mastering succeeded."""
+    import re
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(path),
+                           "-vn", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11:print_format=json",
+                           "-f", "null", "-"], capture_output=True, text=True,
+                          check=True, timeout=120)
+    matches = re.findall(r"\{[^{}]*\}", proc.stderr)
+    if not matches:
+        raise RuntimeError("Audio measurement unavailable")
+    report = json.loads(matches[-1])
+    loudness = float(report["input_i"])
+    peak = float(report["input_tp"])
+    valid = math.isfinite(loudness) and math.isfinite(peak)
+    return {"integrated_lufs": loudness if valid else None,
+            "true_peak_dbtp": peak if valid else None,
+            "passes": valid and -20 <= loudness <= -12 and peak <= -0.5}

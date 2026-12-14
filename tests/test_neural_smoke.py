@@ -137,4 +137,9 @@ def test_neural_remotion_documentary(tmp_path):
     assert np.isfinite(samples).all()
     assert np.sqrt(np.mean(samples ** 2)) > 0.001
     assert output.stat().st_size > 100000
+    from creator_studio.quality import inspect_audio
+    measurement = inspect_audio(output)
+    assert measurement["integrated_lufs"] is not None
+    assert measurement["true_peak_dbtp"] is not None
+    print("Measured finished audio:", measurement)
     print("Integrated neural preview:", info["format"]["duration"], "seconds; placeholder visuals; no upload")

@@ -11,3 +11,5 @@ worker; real integrated neural rendering and private delivery remain unverified.
 Added opt-in integrated CPU neural + Remotion CI, validating duration, codecs, Full HD and non-silent audio. Uses placeholder visuals only; no artifact retention. Previous standard CI passed (49298339800). New integrated run pending.
 
 Integrated neural CI passed (49299090410); standard CI passed (49299090041). Added lazy visual provider fallback when local footage is exhausted, duplicated, unusable or a provider fails. No new media delivered; visual review remains pending.
+
+Visual fallback CI passed (49301960311, 49301960307). Added finished-output loudness and true peak measurement; thresholds are diagnostic until real measurements are reviewed. No private video delivered.
