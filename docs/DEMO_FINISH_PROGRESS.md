@@ -29,3 +29,5 @@ Added five original stylized technology concept images generated locally and sel
 49319017547 PASSED: finished.mp4 40.192s, 1080x1920 H264/AAC, 5,370,267 bytes, -16.59 LUFS, -4.21 dBTP. Five original illustrations, no warnings. Temporary runner output only. Corrected original illustration classification (previously licensed_photo); artistic and factual review still required.
 
 224683f: documentary 49320658994 passed complete decode, 40.192s, 5,370,267 bytes, -16.59 LUFS, -4.13 dBTP. Standard 72 passed. Neural 49320658925 failed stale expected visual label; corrected test. No private delivery.
+
+User authorized bounded GitHub video delivery. Repository verified public; upload remains disabled there. Manual opt-in private-repository-only upload, one day retention, 20 MB cap, final MP4 only, concurrency cancellation and temporary media cleanup. No visibility changes.

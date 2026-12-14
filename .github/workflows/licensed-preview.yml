@@ -4,6 +4,14 @@ name: Licensed documentary preview
     branches: [main]
     paths: ['.github/workflows/licensed-preview.yml']
   workflow_dispatch:
+    inputs:
+      deliver_private:
+        description: 'Retain final MP4 for one day (private repositories only)'
+        type: boolean
+        default: false
+concurrency:
+  group: documentary-preview
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -54,3 +62,18 @@ jobs:
           import subprocess
           subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(p), "-f", "null", "-"], check=True, timeout=120)
           PY
+      - name: Check private delivery size
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private }}
+        run: test "$(stat -c%s "$RUNNER_TEMP/documentary/finished.mp4")" -le 20000000
+      - name: Retain private finished video
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.deliver_private && github.event.repository.private }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: creator-studio-demo
+          path: ${{ runner.temp }}/documentary/finished.mp4
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Cleanup temporary media
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models"
