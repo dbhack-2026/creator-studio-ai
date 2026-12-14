@@ -25,3 +25,6 @@ Dashboard CI 49239353277 succeeded. Added opt-in two-utterance real CPU Kokoro s
 
 ## Neural workflow configuration correction
 Run 49239883613 failed immediately with no jobs. Move runner.temp from job-level env to inference step env, where runner context is supported. Actual inference remains pending. No deployment or persistent storage changes.
+
+## Neural Full HD integration gate
+Real CPU inference run 49259001270 and regression run 49259001174 passed. Added opt-in two-scene 1080x1920 Kokoro render test with decoded AAC signal, H264 dimensions, captions and provenance checks. Output remains ephemeral; integration result pending. No Railway changes.
