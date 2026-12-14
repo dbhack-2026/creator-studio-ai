@@ -313,10 +313,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         use_stock = False
         use_photo = False
         selected_original = False
+        selected_studio = False
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
                 providers = []
+                studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
+                if studio_root and not cloud_mode():
+                    providers.append(lambda: local_candidates(Path(studio_root), scene["query"]))
                 if not cloud_mode() and os.getenv("CREATOR_OPENVERSE") == "1":
                     providers.append(lambda: openverse.discover(scene["query"]))
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
@@ -338,7 +342,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             elif match.get("provider") == "openverse":
                                 source = folder/f"download-{i:02}.img"
                                 openverse.download(match["url"], source)
-                            elif local_root:
+                            elif local_root or studio_root:
                                 source = Path(match["url"])
                             else:
                                 raise ValueError("Unapproved image source")
@@ -366,6 +370,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
                     use_photo = match.get("kind") == "image"
                     selected_original = match.get("license") == "original"
+                    selected_studio = selected_original and match.get("visual_type") == "studio_3d"
                     use_stock = not use_photo
                     break
                 if not (use_stock or use_photo):
@@ -375,7 +380,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"scene_index": i-1, "kind": "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({"scene_index": i-1, "kind": "original_3d" if use_photo and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)

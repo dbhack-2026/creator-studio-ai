@@ -31,6 +31,10 @@ def cube(name,loc,scale,mat,bevel=.05):
     mod=obj.modifiers.new("Rounded edges","BEVEL")
     mod.width=bevel
     mod.segments=4
+    for polygon in obj.data.polygons:
+        polygon.use_smooth = True
+    if hasattr(obj.data, "use_auto_smooth"):
+        obj.data.use_auto_smooth = True
     obj.modifiers.new("Normals","WEIGHTED_NORMAL")
     obj.data.materials.append(mat)
     return obj
@@ -70,7 +74,6 @@ scene=bpy.context.scene
 scene.camera=cam
 scene.render.engine="CYCLES"
 scene.cycles.device="CPU"
-scene.cycles.samples=8
 scene.cycles.max_bounces=4
 scene.cycles.use_denoising=False  # Ubuntu Blender lacks OpenImageDenoiser
 scene.cycles.samples=16
@@ -89,3 +92,6 @@ for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1
     scene.render.filepath=str(out/f"studio-{i}.png")
     print(f"Rendering studio composition {i}", flush=True)
     bpy.ops.render.render(write_still=True)
+
+import json
+(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-glasses-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens"))]))
