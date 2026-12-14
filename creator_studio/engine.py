@@ -18,7 +18,7 @@ from .storycraft import caption_blocks, caption_text, scene_palette
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
-from . import commons
+from . import commons, openverse
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -317,6 +317,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
                 providers = []
+                if not cloud_mode() and os.getenv("CREATOR_OPENVERSE") == "1":
+                    providers.append(lambda: openverse.discover(scene["query"]))
                 if local_root and not cloud_mode():
                     providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
@@ -332,6 +334,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if match.get("provider") == "commons":
                                 source = folder/f"download-{i:02}.img"
                                 commons.download(match["url"], source)
+                            elif match.get("provider") == "openverse":
+                                source = folder/f"download-{i:02}.img"
+                                openverse.download(match["url"], source)
                             elif local_root:
                                 source = Path(match["url"])
                             else:

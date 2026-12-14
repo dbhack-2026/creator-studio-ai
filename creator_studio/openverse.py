@@ -1,37 +1,52 @@
-"""Keyless Openverse image discovery; no remote asset downloads."""
-import requests
+"""Opt-in, keyless Openverse photo search; conservative host and license policy."""
 from urllib.parse import urlsplit
+import requests
+from .commons import HEADERS, LICENSES, allowed as commons_allowed, download as commons_download, relevance
 
-def https_url(value):
-    if not isinstance(value, str):
-        return False
+def allowed(url):
     try:
-        p = urlsplit(value)
-        return p.scheme == "https" and bool(p.hostname) and not p.username and not p.password
-    except ValueError:
+        p = urlsplit(url)
+        return commons_allowed(url) or (p.scheme == "https" and p.netloc == "live.staticflickr.com" and bool(p.path))
+    except (ValueError, TypeError):
         return False
 
-def discover_images(query: str, limit: int = 10) -> list[dict]:
-    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 120:
-        raise ValueError("Query must contain 1–120 characters")
-    response = requests.get("https://api.openverse.org/v1/images/",
-        params={"q": query.strip(), "license": "cc0,by", "license_type": "commercial,modification",
-                "page_size": max(1, min(limit, 20))},
-        timeout=15, allow_redirects=False)
-    if response.status_code != 200:
-        raise RuntimeError("Openverse discovery unavailable")
-    results = []
-    for item in response.json().get("results", []):
-        license_id = (item.get("license"), item.get("license_version"))
-        if license_id not in {("cc0","1.0"), ("by","4.0")}:
+def discover(query):
+    r = requests.get("https://api.openverse.org/v1/images/", params={"q":query[:90],"license":"by,cc0","page_size":12,"category":"photograph","size":"large"}, headers=HEADERS, timeout=15, allow_redirects=False)
+    if r.status_code != 200:
+        return []
+    out = []
+    for item in r.json().get("results", [])[:12]:
+        url = item.get("url") or ""
+        source = item.get("foreign_landing_url") or ""
+        author = item.get("creator") or ""
+        lic = (item.get("license_url") or "").rstrip("/") + "/"
+        w,h = item.get("width"),item.get("height")
+        if not allowed(url) or not source.startswith("https://") or not author or lic not in LICENSES:
             continue
-        if not all(https_url(item.get(k)) for k in ("url","foreign_landing_url","license_url")):
+        if item.get("license") not in ("by","cc0") or not isinstance(w,int) or not isinstance(h,int) or min(w,h)<720:
             continue
-        if not item.get("creator") and license_id[0] == "by":
+        score = relevance(query,item.get("title") or "")
+        if score <= 0:
             continue
-        results.append({"kind":"image", "title":item.get("title"), "url":item["url"],
-            "source":item["foreign_landing_url"], "photographer":item.get("creator"),
-            "license":"CC0" if license_id[0]=="cc0" else "CC-BY-4.0",
-            "license_url":item["license_url"], "verification":"unverified",
-            "width":item.get("width"), "height":item.get("height")})
-    return results
+        out.append(dict(url=url,source=source,photographer=author,license=LICENSES[lic],license_url=lic,kind="image",provider="openverse",relevance=score))
+    return sorted(out,key=lambda x:-x["relevance"])
+
+def download(url,target):
+    if not allowed(url):
+        raise ValueError("Unapproved image host")
+    if commons_allowed(url):
+        return commons_download(url,target)
+    try:
+        with requests.get(url,headers=HEADERS,stream=True,timeout=(10,25),allow_redirects=False) as r:
+            if r.status_code != 200 or r.headers.get("Content-Type","").split(";")[0] not in ("image/jpeg","image/png"):
+                raise ValueError("Invalid image response")
+            total=0
+            with target.open("wb") as f:
+                for chunk in r.iter_content(65536):
+                    total+=len(chunk)
+                    if total>15*1024*1024:
+                        raise ValueError("Image too large")
+                    f.write(chunk)
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
