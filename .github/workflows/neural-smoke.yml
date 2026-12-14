@@ -14,7 +14,6 @@ jobs:
       CREATOR_CLOUD: '0'
       CREATOR_REAL_KOKORO: '1'
       PIP_NO_CACHE_DIR: '1'
-      HF_HOME: ${{ runner.temp }}/kokoro-models
       HF_HUB_DISABLE_TELEMETRY: '1'
     steps:
       - uses: actions/checkout@v4
@@ -26,4 +25,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
-      - run: python -m pytest -q -p no:cacheprovider tests/test_neural_smoke.py
+      - name: Run real CPU inference
+        env:
+          HF_HOME: ${{ runner.temp }}/kokoro-models
+        run: python -m pytest -q -p no:cacheprovider tests/test_neural_smoke.py

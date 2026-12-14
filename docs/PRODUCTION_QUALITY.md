@@ -22,3 +22,6 @@ Scene source URL inputs show unverified status and clear on narration edits. Ren
 
 ## 2026-12-14 — Real neural inference gate
 Dashboard CI 49239353277 succeeded. Added opt-in two-utterance real CPU Kokoro smoke test and path-filtered standard runner workflow with ephemeral model downloads, no artifacts or persistent cache. Actual inference result pending. No Railway changes.
+
+## Neural workflow configuration correction
+Run 49239883613 failed immediately with no jobs. Move runner.temp from job-level env to inference step env, where runner context is supported. Actual inference remains pending. No deployment or persistent storage changes.
