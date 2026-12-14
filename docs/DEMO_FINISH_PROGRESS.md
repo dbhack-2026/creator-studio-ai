@@ -7,3 +7,5 @@ Only opt in if eligible for Remotion's free license. The existing duration and v
 quality gate runs before finishing. Original final.mp4 is preserved; finished.mp4
 is a separate local export. No uploads or deployment. Regression tests mock the
 worker; real integrated neural rendering and private delivery remain unverified.
+
+Added opt-in integrated CPU neural + Remotion CI, validating duration, codecs, Full HD and non-silent audio. Uses placeholder visuals only; no artifact retention. Previous standard CI passed (49298339800). New integrated run pending.

@@ -101,3 +101,40 @@ def test_neural_curated_photo_render(tmp_path, monkeypatch):
     assert len(result["credits"]) == 2
     assert all(c["license"] == "original" for c in result["credits"])
     assert "placeholder_illustrations" not in result["quality_review"]["blockers"]
+
+
+@pytest.mark.skipif(os.getenv("CREATOR_REAL_KOKORO") != "1" or os.getenv("CREATOR_REAL_FINISH") != "1", reason="opt-in integrated render")
+def test_neural_remotion_documentary(tmp_path):
+    import json
+    import subprocess
+    from pathlib import Path
+    import numpy as np
+    from creator_studio.engine import render
+    rows = [
+        ("The question", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "orbit"),
+        ("The interface", "Smart glasses could make information available while your hands stay free. But a useful interface must know when to stay quiet.", "network"),
+        ("The engineering", "Battery life, heat, display brightness, and comfortable frames all compete for space. A tiny device must balance these demands.", "chip"),
+        ("The tradeoff", "Privacy matters too. A camera worn on your face changes how people around you experience a conversation.", "horizon"),
+        ("The future", "Perhaps glasses will not replace every phone. Instead, they could change which tasks need a screen, and which do not.", "orbit"),
+    ]
+    result = render({"title": "Could glasses replace your phone?", "format": "vertical",
+        "voice": "af_heart", "tts": "kokoro", "stock": False,
+        "scenes": [{"heading": h, "narration": n, "visual": v} for h,n,v in rows]}, tmp_path, 1080)
+    assert result["narration_engine"] == "kokoro"
+    assert 30 <= result["duration"] <= 60
+    worker = Path(__file__).resolve().parents[1] / "remotion-worker" / "render.mjs"
+    output = tmp_path / "finished.mp4"
+    subprocess.run(["node", str(worker), str(tmp_path / "final.mp4"), str(output),
+                    "Could glasses replace your phone?"], check=True, timeout=900)
+    info = json.loads(subprocess.check_output(["ffprobe", "-v", "error", "-show_streams",
+        "-show_format", "-of", "json", str(output)]))
+    assert 30 <= float(info["format"]["duration"]) <= 60
+    assert any(s["codec_name"] == "h264" and s["width"] == 1080 and s["height"] == 1920 for s in info["streams"])
+    assert any(s["codec_name"] == "aac" for s in info["streams"])
+    audio = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(output),
+        "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"])
+    samples = np.frombuffer(audio, dtype="<f4")
+    assert np.isfinite(samples).all()
+    assert np.sqrt(np.mean(samples ** 2)) > 0.001
+    assert output.stat().st_size > 100000
+    print("Integrated neural preview:", info["format"]["duration"], "seconds; placeholder visuals; no upload")

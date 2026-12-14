@@ -2,14 +2,14 @@ name: CPU neural narration smoke
 "on":
   push:
     branches: [main]
-    paths: ['.github/workflows/neural-smoke.yml', 'tests/test_neural_smoke.py', 'creator_studio/engine.py', 'requirements-kokoro.txt']
+    paths: ['.github/workflows/neural-smoke.yml', 'tests/test_neural_smoke.py', 'creator_studio/engine.py', 'requirements-kokoro.txt', 'remotion-worker/**', 'creator_studio/demo.py']
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   neural:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     env:
       CREATOR_CLOUD: '0'
       CREATOR_REAL_KOKORO: '1'
@@ -25,7 +25,14 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - working-directory: remotion-worker
+        run: npm install --no-audit --no-fund
       - name: Run real CPU inference
         env:
+          CREATOR_REAL_FINISH: '1'
+          CREATOR_REMOTION_FREE_LICENSE: '1'
           HF_HOME: ${{ runner.temp }}/kokoro-models
         run: python -m pytest -q -p no:cacheprovider tests/test_neural_smoke.py
