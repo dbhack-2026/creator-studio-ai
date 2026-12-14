@@ -7,7 +7,7 @@ def test_host_allowlist():
         assert not allowed(url)
 
 def test_license_filter():
-    info = {"mime":"image/jpeg","url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+    info = {"width":1920,"height":1080,"mime":"image/jpeg","url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg",
             "descriptionurl":"https://commons.wikimedia.org/wiki/File:A.jpg",
             "extmetadata":{"Artist":{"value":"Artist"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}}
     r = Mock(status_code=200)
@@ -15,4 +15,15 @@ def test_license_filter():
     with patch("creator_studio.commons.requests.get",return_value=r):
         assert discover("glasses")[0]["license"] == "CC-BY-4.0"
         info["extmetadata"]["Restrictions"] = {"value":"personality rights"}
+        assert discover("glasses") == []
+
+
+def test_reject_low_resolution():
+    info = {"width":320,"height":240,"mime":"image/jpeg",
+            "url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+            "descriptionurl":"https://commons.wikimedia.org/wiki/File:A.jpg",
+            "extmetadata":{"Artist":{"value":"Artist"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}}
+    r = Mock(status_code=200)
+    r.json.return_value = {"query":{"pages":{"1":{"imageinfo":[info]}}}}
+    with patch("creator_studio.commons.requests.get",return_value=r):
         assert discover("glasses") == []
