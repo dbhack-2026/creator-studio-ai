@@ -21,7 +21,7 @@ jobs:
           python - <<'PY'
           import os, pathlib, struct
           files=list((pathlib.Path(os.environ["RUNNER_TEMP"])/"studio").glob("*.png"))
-          assert len(files)==3
+          assert len(files)==4
           for p in files:
               with p.open("rb") as f: header=f.read(24)
               assert header[:8]==b"\x89PNG\r\n\x1a\n"

@@ -85,7 +85,7 @@ scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"
 scene.world.color=(.12,.12,.12)
 out.mkdir(parents=True,exist_ok=True)
-for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1),58),((2,-3,2),(1.1,0,1.2),75)]):
+for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1),58),((2,-3,2),(1.1,0,1.2),75),((0,-5,2),(0,.2,1),58)]):
     cam.location=loc
     aim(cam,target)
     cam.data.lens=focal
@@ -94,4 +94,4 @@ for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1
     bpy.ops.render.render(write_still=True)
 
 import json
-(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-glasses-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens"))]))
+(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-glasses-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset"))]))

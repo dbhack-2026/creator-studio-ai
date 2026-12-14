@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 import math
 import random
 
-SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board", "camera lens", "smartphone street")
+SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board", "camera lens", "smartphone street", "mobile phone", "city skyline")
 
 def generate(root: Path):
     root.mkdir(parents=True, exist_ok=False)
@@ -55,6 +55,14 @@ def generate(root: Path):
                 d.ellipse((540-r,850-r,540+r,850+r),fill=c,outline=(65,100,120),width=3)
             d.ellipse((405,715,675,985),fill=(8,25,48),outline=cyan,width=6)
             d.ellipse((440,740,510,810),fill=(120,200,225))
+        elif i == 6:
+            for k in range(14):
+                x=k*85-20
+                top=rng.randrange(400,1050)
+                d.rectangle((x,top,x+70,1500),fill=(20,42,58))
+                for y in range(top+25,1450,60):
+                    d.rectangle((x+15,y,x+30,y+18),fill=(70,120,140))
+            d.line((0,1500,1080,1500),fill=cyan,width=4)
         else:
             for k in range(12):
                 x=k*100-40

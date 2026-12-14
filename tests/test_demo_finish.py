@@ -27,6 +27,7 @@ def test_finish_invokes_worker(tmp_path, monkeypatch):
         assert kwargs["check"] is True
         assert Path(cmd[2]) == out / "final.mp4"
         Path(cmd[3]).write_bytes(b"finished fixture")
-    with patch.object(demo, "render", side_effect=render), patch.object(demo.subprocess, "run", side_effect=finish):
+    with patch.object(demo, "render", side_effect=render), patch.object(demo.subprocess, "run", side_effect=finish), patch("creator_studio.quality.inspect_export", return_value={"duration": 40}) as inspect, patch("creator_studio.quality.inspect_audio", return_value={"passes": True}):
         demo.main()
+        inspect.assert_called_once_with(out / "finished.mp4", 1080, 1920)
     assert (out / "finished.mp4").read_bytes() == b"finished fixture"
