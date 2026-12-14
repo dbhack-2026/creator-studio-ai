@@ -42,7 +42,7 @@ jobs:
         run: npm install --no-audit --no-fund
       - name: Generate original concept visuals
         run: python -c 'import os; from pathlib import Path; from creator_studio.concept_media import generate; generate(Path(os.environ["RUNNER_TEMP"]) / "concept-media")'
-      - name: Render documentary with original concept visuals
+      - name: Render documentary with source-filtered photographic search
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media

@@ -14,7 +14,7 @@ def allowed(url):
         return False
 
 def discover(query):
-    r = requests.get("https://api.openverse.org/v1/images/", params={"q":query[:90],"license":"by,cc0","page_size":12,"category":"photograph","size":"large"}, headers=HEADERS, timeout=15, allow_redirects=False)
+    r = requests.get("https://api.openverse.org/v1/images/", params={"q":query[:90],"license":"by,cc0","page_size":12,"category":"photograph","size":"large","source":"flickr,wikimedia","mature":"false"}, headers=HEADERS, timeout=15, allow_redirects=False)
     if r.status_code != 200:
         log.warning('Openverse HTTP %s', r.status_code)
         return []

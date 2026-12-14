@@ -33,7 +33,7 @@ def relevance(query, title):
 def discover_once(query):
     response = requests.get("https://commons.wikimedia.org/w/api.php", params={
         "action":"query","format":"json","generator":"search","gsrsearch":query[:90] + " filetype:bitmap",
-        "gsrnamespace":6,"gsrlimit":8,"prop":"imageinfo",
+        "gsrnamespace":6,"gsrlimit":16,"prop":"imageinfo",
         "iiprop":"url|mime|size|extmetadata","iiextmetadatafilter":"Artist|LicenseUrl|Restrictions",
         "iiurlwidth":1920}, headers=HEADERS, timeout=15, allow_redirects=False)
     if response.status_code != 200:

@@ -6,6 +6,10 @@ def test_openverse_filters(monkeypatch):
         status_code=200
         def json(self):
             return {"results":[good,dict(good,license="by-nc"),dict(good,url="https://localhost/photo.jpg"),dict(good,width=100),dict(good,title="Unrelated"),dict(good,creator="")]}
-    monkeypatch.setattr(openverse.requests,"get",lambda *a,**kw:Response())
+    def search(*a, **kw):
+        assert kw["params"]["source"] == "flickr,wikimedia"
+        assert kw["allow_redirects"] is False
+        return Response()
+    monkeypatch.setattr(openverse.requests,"get",search)
     assert len(openverse.discover("smart glasses"))==1
     assert not openverse.allowed("https://live.staticflickr.com.evil.example/a")
