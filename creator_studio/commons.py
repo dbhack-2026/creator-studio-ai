@@ -31,7 +31,7 @@ def relevance(query, title):
 
 def discover_once(query):
     response = requests.get("https://commons.wikimedia.org/w/api.php", params={
-        "action":"query","format":"json","generator":"search","gsrsearch":query[:120],
+        "action":"query","format":"json","generator":"search","gsrsearch":query[:90] + " filetype:bitmap",
         "gsrnamespace":6,"gsrlimit":8,"prop":"imageinfo",
         "iiprop":"url|mime|size|extmetadata","iiextmetadatafilter":"Artist|LicenseUrl|Restrictions",
         "iiurlwidth":1920}, headers=HEADERS, timeout=15, allow_redirects=False)
@@ -47,8 +47,16 @@ def discover_once(query):
             artist = unescape(re.sub("<[^>]*>","",meta.get("Artist",{}).get("value",""))).strip()
             url = info.get("thumburl",info.get("url",""))
             source = info.get("descriptionurl","")
-            if license_url not in LICENSES or not artist or meta.get("Restrictions",{}).get("value"):
-                rejected["license_or_attribution"] += 1
+            # Wikimedia sometimes omits the trailing slash in canonical license URLs.
+            license_url = license_url.strip().rstrip("/") + "/"
+            if license_url not in LICENSES:
+                rejected["unsupported_license"] += 1
+                continue
+            if not artist:
+                rejected["missing_artist"] += 1
+                continue
+            if meta.get("Restrictions",{}).get("value"):
+                rejected["reuse_restrictions"] += 1
                 continue
             if info.get("mime") not in {"image/jpeg","image/png"} or not allowed(url) or not source.startswith("https://commons.wikimedia.org/"):
                 rejected["mime_or_host"] += 1

@@ -27,3 +27,16 @@ def test_reject_low_resolution():
     r.json.return_value = {"query":{"pages":{"1":{"imageinfo":[info]}}}}
     with patch("creator_studio.commons.requests.get",return_value=r):
         assert discover("glasses") == []
+
+
+def test_canonical_license_without_trailing_slash():
+    info = {"width":1920,"height":1080,"mime":"image/jpeg",
+            "url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+            "descriptionurl":"https://commons.wikimedia.org/wiki/File:A.jpg",
+            "extmetadata":{"Artist":{"value":"Artist"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0"}}}
+    r = Mock(status_code=200)
+    r.json.return_value = {"query":{"pages":{"1":{"imageinfo":[info]}}}}
+    with patch("creator_studio.commons.requests.get",return_value=r):
+        assert discover("glasses")[0]["license"] == "CC-BY-4.0"
+        info["extmetadata"]["LicenseUrl"]["value"] = "https://creativecommons.org/licenses/by-nc/4.0/"
+        assert discover("glasses") == []

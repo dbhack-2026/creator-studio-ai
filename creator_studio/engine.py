@@ -323,6 +323,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     providers.append(lambda: commons.discover(scene["query"]))
                     if len(scene["query"].split()) > 2:
                         providers.append(lambda: commons.discover(" ".join(scene["query"].split()[:2])))
+                    providers.append(lambda: commons.discover(" ".join(scene["query"].split()[:2]) + " incategory:\"CC-BY-4.0\""))
                 for match in iter_stock_candidates(providers, used_stock, length):
                     visual = folder/f"stock-{i:02}.mp4"
                     try:
