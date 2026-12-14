@@ -1,0 +1,33 @@
+name: Offline 3D studio smoke
+on:
+  push:
+    paths:
+      - 'tools/studio_render.py'
+      - '.github/workflows/studio-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  studio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y blender
+      - run: blender -b --factory-startup --python-exit-code 1 --python tools/studio_render.py -- "$RUNNER_TEMP/studio"
+      - run: |
+          python - <<'PY'
+          import os, pathlib, struct
+          files=list((pathlib.Path(os.environ["RUNNER_TEMP"])/"studio").glob("*.png"))
+          assert len(files)==3
+          for p in files:
+              with p.open("rb") as f: header=f.read(24)
+              assert header[:8]==b"\x89PNG\r\n\x1a\n"
+              assert struct.unpack(">II",header[16:24])==(720,1280)
+              assert p.stat().st_size>10000
+              print(p.name,p.stat().st_size)
+          PY
+      - if: always()
+        run: rm -rf -- "$RUNNER_TEMP/studio"

@@ -43,3 +43,5 @@ Fixed caption regression expectation (48 margin, 11 font). Added opt-in Openvers
 fbbfa17 preview passed with 3/5 photographic scenes; Openverse returned 504, empty results or disallowed hosts. Added opt-in 11-beat documentary script and enabled it in preview CI; gate now requires >=10 shots and >=60% photographic coverage. No public upload. Timing and visual review pending.
 
 d444428 standard 73 passed, neural 5 passed, documentary failed with fallback editorial illustrations. Openverse now restricts search to Flickr/Wikimedia sources corresponding to existing download allowlist (API documented source filter); Commons candidate pool doubled to 16 and full-query CC-BY-4.0 fallback added. No host or license relaxation. Openverse metadata still requires independent license review before publication. New run pending.
+
+3b0a99b standard 73 passed, neural 5 passed, documentary failed; all 11 Openverse searches empty. Added isolated CPU Blender studio renderer for three original product stills, with 12-minute storage-free CI, two threads and PNG validation. No integration or visual review claimed until smoke passes. No artifact upload.
