@@ -17,6 +17,7 @@ from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
+from . import commons
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -271,11 +272,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 matches = local_candidates(Path(local_root), scene["query"]) if local_root and not cloud_mode() else []
                 if not matches:
                     matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
+                if not matches and not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
+                    matches = commons.discover(scene["query"])
                 for match in select_stock(matches, used_stock, length):
                     visual = folder/f"stock-{i:02}.mp4"
                     try:
-                        if match.get("kind") == "image" and local_root and not cloud_mode():
-                            source = Path(match["url"])
+                        if match.get("kind") == "image" and not cloud_mode():
+                            if match.get("provider") == "commons":
+                                source = folder/f"download-{i:02}.img"
+                                commons.download(match["url"], source)
+                            elif local_root:
+                                source = Path(match["url"])
+                            else:
+                                raise ValueError("Unapproved image source")
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local image exceeds size limit")
                             visual = folder/f"photo-{i:02}.png"
@@ -296,7 +305,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         visual.unlink(missing_ok=True)
                         continue
                     used_stock.add(match.get("source") or match["url"])
-                    credits.append({k:match[k] for k in ("source","photographer","license") if k in match})
+                    credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
                     use_photo = match.get("kind") == "image"
                     use_stock = not use_photo
                     break

@@ -52,3 +52,6 @@ Documentary neural CI 49285309042 and standard CI 49285309041 passed. Local cura
 
 ## Actual curated image rendering regression
 Standard CI 49286732064 and neural CI 49286732049 passed for d40025a. Added real Kokoro/1080p regression using two distinct original synthetic image fixtures, verifying the actual image rendering path and credits instead of discovery alone. Fixtures are not cinematic photographs. CI pending; private demo delivery remains unresolved.
+
+## Opt-in Wikimedia photo acquisition
+Added local-only CREATOR_COMMONS=1 fallback with fixed Commons API and upload host, no redirects, bounded image downloads, CC0/CC-BY-4.0 metadata filtering and attribution. Metadata is not independent license clearance. Mock tests added; live retrieval and CI pending. Production unchanged.

@@ -1,0 +1,18 @@
+from creator_studio.commons import allowed, discover
+from unittest.mock import patch, Mock
+
+def test_host_allowlist():
+    assert allowed("https://upload.wikimedia.org/wikipedia/commons/a/a.jpg")
+    for url in ["http://upload.wikimedia.org/wikipedia/commons/a.jpg","https://upload.wikimedia.org.evil.test/wikipedia/commons/a.jpg","https://upload.wikimedia.org@evil.test/wikipedia/commons/a.jpg"]:
+        assert not allowed(url)
+
+def test_license_filter():
+    info = {"mime":"image/jpeg","url":"https://upload.wikimedia.org/wikipedia/commons/a.jpg",
+            "descriptionurl":"https://commons.wikimedia.org/wiki/File:A.jpg",
+            "extmetadata":{"Artist":{"value":"Artist"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"}}}
+    r = Mock(status_code=200)
+    r.json.return_value = {"query":{"pages":{"1":{"imageinfo":[info]}}}}
+    with patch("creator_studio.commons.requests.get",return_value=r):
+        assert discover("glasses")[0]["license"] == "CC-BY-4.0"
+        info["extmetadata"]["Restrictions"] = {"value":"personality rights"}
+        assert discover("glasses") == []
