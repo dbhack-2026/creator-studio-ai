@@ -21,6 +21,7 @@ class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)
     heading: str = Field(default="",max_length=100)
     query: str = Field(default="",max_length=120)
+    source_url: str | None = Field(default=None,max_length=2048)
     visual: Literal["auto","orbit","network","chip","horizon"] = "auto"
 
 class Project(BaseModel):

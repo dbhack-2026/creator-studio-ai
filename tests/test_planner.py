@@ -35,3 +35,15 @@ def test_source_provenance():
 def test_invalid_source_provenance(urls):
     with pytest.raises(ValueError):
         plan_story("Robots", ["A supplied claim."], urls)
+
+
+def test_render_source_validation():
+    from creator_studio.engine import validate
+    from creator_studio.api import Project
+    raw = {"title": "Test", "scenes": [{"narration": "Claim.", "source_url": "https://example.org/research"}]}
+    spec = validate(Project(**raw).model_dump())
+    assert validate(spec)["scenes"][0]["source_url"] == raw["scenes"][0]["source_url"]
+    for url in ("file:///etc/passwd", "https://user:secret@example.org", "https://", "https://example.org/a b"):
+        raw["scenes"][0]["source_url"] = url
+        with pytest.raises(ValueError):
+            validate(raw)

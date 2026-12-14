@@ -8,7 +8,7 @@ import shutil
 import subprocess
 import textwrap
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlsplit
 
 import requests
 from PIL import Image, ImageDraw, ImageFont
@@ -52,7 +52,16 @@ def validate(spec: dict) -> dict:
         visual = s.get("visual", "auto")
         if visual not in ("auto", *VISUALS):
             raise ValueError("Unsupported illustration style")
-        scenes.append({"narration": narration, "heading": heading, "query": query, "visual": visual})
+        scene = {"narration": narration, "heading": heading, "query": query, "visual": visual}
+        source = s.get("source_url")
+        if source is not None:
+            if not isinstance(source, str) or len(source) > 2048 or any(c.isspace() or ord(c) < 32 for c in source):
+                raise ValueError("Invalid source URL")
+            parsed = urlsplit(source)
+            if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+                raise ValueError("Source URLs must be HTTP(S) without credentials")
+            scene["source_url"] = source
+        scenes.append(scene)
     return {"title": title, "format": fmt, "voice": voice, "tts": tts,
             "scenes": scenes, "stock": bool(spec.get("stock", False))}
 
@@ -280,5 +289,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result = {"duration":quality["duration"],"width":w,"height":h,"quality":quality,
               "video":"final.mp4","captions":"captions.srt","credits":credits,"warnings":warnings,
               "caption_precision":"estimated phrase timings within measured scene durations"}
+    result["provenance"] = [{"scene_index": i, "claim": scene["narration"],
+                             "source_url": scene.get("source_url"), "verification": "unverified"}
+                            for i, scene in enumerate(spec["scenes"])]
+    result["research_verified"] = False
     atomic_json(folder/"result.json",result)
     return result

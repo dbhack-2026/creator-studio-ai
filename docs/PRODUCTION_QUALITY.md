@@ -16,3 +16,6 @@ Prior Full HD CI run 49141260977 passed (39 tests, one warning). Reuse a CPU Kok
 
 ## 2026-12-14 — Source attribution
 CI 49166645566 passed 44 tests. Draft REST and MCP interfaces now accept optional source_urls aligned with supplied facts; metadata records zero-based scene index, claim, URL and unverified status. URLs are not fetched and no research verification is implied. Regression tests added; new CI pending. Dashboard editing and persistence of provenance through final rendering remain future work. Railway retry failed; no deployment attempted, billing entitlement unverified.
+
+## 2026-12-14 — Dashboard provenance
+Scene source URL inputs show unverified status and clear on narration edits. Render API and repeated validation retain optional HTTP(S) attribution; final result records unverified claims. Added validation regression coverage. CI pending; local checkout unavailable due to DNS. No deployment attempted.
