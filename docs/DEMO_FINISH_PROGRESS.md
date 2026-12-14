@@ -13,3 +13,5 @@ Added opt-in integrated CPU neural + Remotion CI, validating duration, codecs, F
 Integrated neural CI passed (49299090410); standard CI passed (49299090041). Added lazy visual provider fallback when local footage is exhausted, duplicated, unusable or a provider fails. No new media delivered; visual review remains pending.
 
 Visual fallback CI passed (49301960311, 49301960307). Added finished-output loudness and true peak measurement; thresholds are diagnostic until real measurements are reviewed. No private video delivered.
+
+Audio measurement CI passed (49304725728, 49304725699). Added Commons title relevance ranking and minimum source dimensions. This is lexical ranking, not semantic image review; no private demo yet.

@@ -16,6 +16,15 @@ def allowed(url):
     except (TypeError, ValueError):
         return False
 
+def relevance(query, title):
+    """Prefer subject matches; ignore generic file extensions and filler words."""
+    stop = {"file", "jpg", "jpeg", "png", "the", "a", "of", "in", "and", "with"}
+    def tokens(value):
+        return set(re.findall(r"[a-z0-9]+", value.lower())) - stop
+    wanted = tokens(query)
+    return len(wanted & tokens(title)) / max(1, len(wanted))
+
+
 def discover(query):
     response = requests.get("https://commons.wikimedia.org/w/api.php", params={
         "action":"query","format":"json","generator":"search","gsrsearch":query[:120],
@@ -36,9 +45,14 @@ def discover(query):
                 continue
             if info.get("mime") not in {"image/jpeg","image/png"} or not allowed(url) or not source.startswith("https://commons.wikimedia.org/"):
                 continue
-            results.append({"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
+            width = info.get("width", 0)
+            height = info.get("height", 0)
+            if not isinstance(width, int) or not isinstance(height, int) or min(width, height) < 480:
+                continue
+            score = relevance(query, page.get("title", ""))
+            results.append({"relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
                             "license_url":license_url,"kind":"image","provider":"commons"})
-    return results
+    return sorted(results, key=lambda item: -item['relevance'])
 
 def download(url, target: Path):
     if not allowed(url):
