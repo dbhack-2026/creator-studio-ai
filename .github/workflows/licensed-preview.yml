@@ -47,7 +47,7 @@ jobs:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
         run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --finish
-      - name: Verify finished export and complete decode
+      - name: Verify finished export, photographic coverage and complete decode
         run: |
           python - <<'PY'
           import os
@@ -56,6 +56,12 @@ jobs:
           p = Path(os.environ["RUNNER_TEMP"]) / "documentary" / "finished.mp4"
           result = inspect_export(p, 1080, 1920)
           assert 30 <= result["duration"] <= 60
+          import json
+          report = json.loads((p.parent / "result.json").read_text())
+          shots = report["visual_sources"]
+          realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
+          print(f"Photographic coverage: {realistic}/{len(shots)}")
+          assert realistic >= 3, "Professional preview requires at least three photographic or footage scenes"
           print(result)
           audio = inspect_audio(p)
           print(audio)
