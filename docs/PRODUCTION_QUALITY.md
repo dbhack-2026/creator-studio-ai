@@ -37,3 +37,6 @@ Neural integration run 49268885624 passed. Record actual narration engine and pe
 
 ## Integration decision and first stock upgrade
 Reviewed Automated Video Generator README: Node/Remotion, optional Voicebox and keyless Openverse, Pexels recommended. Retain existing Python API and Kokoro; evaluate isolated Remotion worker rather than wholesale migration. Existing Pexels adapter now ranks unused clips by narration coverage, tries alternate downloads and avoids repeated source footage. Added selection regression tests. No new dependency, credentials or deployment. CI pending; keyless media and Remotion not integrated yet.
+
+## Keyless curated media adapter
+Local-only CREATOR_LOCAL_MEDIA directory with manifest.json array of file, license (CC0, CC-BY-4.0, original), source, photographer, tags and optional duration. Matches query tags, rejects escaping paths and unknown licenses, preserves credits. Operator must verify license claims. Disabled in cloud mode. This enables real footage without keys; Openverse discovery/download and Remotion remain pending. CI pending.

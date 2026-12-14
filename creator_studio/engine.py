@@ -16,6 +16,7 @@ from .quality import frame_duration, scene_filter, caption_filter, inspect_expor
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visuals import VISUALS, draw_illustration
+from .local_media import local_candidates
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -265,16 +266,25 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         use_stock = False
         if spec["stock"] and scene["query"]:
             try:
-                matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
+                local_root = os.getenv("CREATOR_LOCAL_MEDIA")
+                matches = local_candidates(Path(local_root), scene["query"]) if local_root and not cloud_mode() else []
+                if not matches:
+                    matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
                 for match in select_stock(matches, used_stock, length):
                     try:
-                        download_stock(match["url"], visual)
+                        if match.get("license") and local_root and not cloud_mode():
+                            source = Path(match["url"])
+                            if source.stat().st_size > MAX_BYTES:
+                                raise ValueError("Local clip exceeds size limit")
+                            shutil.copyfile(source, visual)
+                        else:
+                            download_stock(match["url"], visual)
                         duration(visual)
                     except Exception:
                         visual.unlink(missing_ok=True)
                         continue
                     used_stock.add(match.get("source") or match["url"])
-                    credits.append({k:match[k] for k in ("source","photographer")})
+                    credits.append({k:match[k] for k in ("source","photographer","license") if k in match})
                     use_stock = True
                     break
                 if not use_stock:
