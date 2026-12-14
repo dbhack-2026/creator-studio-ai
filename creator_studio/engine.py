@@ -174,6 +174,22 @@ def select_stock(matches: list[dict], used: set[str], seconds: float) -> list[di
         -min(item.get("duration") or 0, seconds)))
 
 
+def iter_stock_candidates(providers, used: set[str], seconds: float):
+    """Try providers lazily; exhausted or unavailable sources must not block fallback."""
+    attempted = set(used)
+    for provider in providers:
+        try:
+            matches = select_stock(provider(), attempted, seconds)
+        except Exception:
+            continue
+        for item in matches:
+            identity = item.get("source") or item["url"]
+            if identity in attempted:
+                continue
+            attempted.add(identity)
+            yield item
+
+
 def download_stock(url: str, dest: Path) -> None:
     parsed = urlparse(url)
     if parsed.scheme != "https" or parsed.hostname != "videos.pexels.com" or parsed.username or parsed.password or parsed.port not in (None,443):
@@ -298,12 +314,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
-                matches = local_candidates(Path(local_root), scene["query"]) if local_root and not cloud_mode() else []
-                if not matches:
-                    matches = search_stock(scene["query"], "portrait" if h>w else "landscape")
-                if not matches and not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
-                    matches = commons.discover(scene["query"])
-                for match in select_stock(matches, used_stock, length):
+                providers = []
+                if local_root and not cloud_mode():
+                    providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
+                providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
+                if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
+                    providers.append(lambda: commons.discover(scene["query"]))
+                for match in iter_stock_candidates(providers, used_stock, length):
                     visual = folder/f"stock-{i:02}.mp4"
                     try:
                         if match.get("kind") == "image" and not cloud_mode():
