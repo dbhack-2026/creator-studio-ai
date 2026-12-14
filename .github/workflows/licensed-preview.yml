@@ -1,5 +1,8 @@
 name: Licensed documentary preview
 "on":
+  push:
+    branches: [main]
+    paths: ['.github/workflows/licensed-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,5 +45,7 @@ jobs:
           result = inspect_export(p, 1080, 1920)
           assert 30 <= result["duration"] <= 60
           print(result)
-          print(inspect_audio(p))
+          audio = inspect_audio(p)
+          print(audio)
+          assert audio["passes"], "Finished narration failed loudness or peak gate"
           PY

@@ -15,3 +15,5 @@ Integrated neural CI passed (49299090410); standard CI passed (49299090041). Add
 Visual fallback CI passed (49301960311, 49301960307). Added finished-output loudness and true peak measurement; thresholds are diagnostic until real measurements are reviewed. No private video delivered.
 
 Audio measurement CI passed (49304725728, 49304725699). Added Commons title relevance ranking and minimum source dimensions. This is lexical ranking, not semantic image review; no private demo yet.
+
+Standard CI 49307067030 passed 69 tests, 5 opt-in neural tests skipped, after Commons fixture correction. Licensed preview workflow now triggers on its own main-branch changes and enforces finished audio quality. No artifact upload or private delivery claimed.
