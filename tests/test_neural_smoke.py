@@ -73,3 +73,31 @@ def test_neural_documentary_duration(tmp_path):
     assert "placeholder_illustrations" in result["quality_review"]["blockers"]
     assert (tmp_path/"final.mp4").stat().st_size > 100000
     print("Documentary render:", result["duration"], "seconds; preview visuals only")
+
+
+@pytest.mark.skipif(os.getenv("CREATOR_REAL_KOKORO") != "1", reason="opt-in model download")
+def test_neural_curated_photo_render(tmp_path, monkeypatch):
+    import json
+    from PIL import Image, ImageDraw
+    from creator_studio.engine import render
+    media = tmp_path / "media"
+    media.mkdir()
+    manifest = []
+    for i, color in enumerate(((20,40,90),(100,30,50))):
+        image = Image.new("RGB",(720,1280),color)
+        ImageDraw.Draw(image).ellipse((100,300,620,820),fill=(210,180,100))
+        name = f"original-{i}.png"
+        image.save(media/name)
+        manifest.append({"file":name,"license":"original","source":f"test-original-{i}",
+                         "photographer":"test fixture","tags":f"scene{i}"})
+    (media/"manifest.json").write_text(json.dumps(manifest))
+    monkeypatch.setenv("CREATOR_LOCAL_MEDIA",str(media))
+    result = render({"title":"Curated media regression","format":"vertical","voice":"af_heart",
+        "tts":"kokoro","stock":True,"scenes":[
+        {"heading":"First","narration":"A different image for every scene.","query":"scene0"},
+        {"heading":"Second","narration":"Original assets retain their attribution.","query":"scene1"}]},
+        tmp_path/"render",1080)
+    assert [v["kind"] for v in result["visual_sources"]] == ["licensed_photo","licensed_photo"]
+    assert len(result["credits"]) == 2
+    assert all(c["license"] == "original" for c in result["credits"])
+    assert "placeholder_illustrations" not in result["quality_review"]["blockers"]

@@ -49,3 +49,6 @@ Openverse standard CI 49271572199 passed. Added a five-scene 30–60 second vert
 
 ## Licensed photographic compositions
 Documentary neural CI 49285309042 and standard CI 49285309041 passed. Local curated media now supports JPEG/PNG in addition to MP4; bounded image decoding, RGB conversion, animated crop, distinct visual-source metadata and preserved credits. Added discovery regression test. No live asset acquisition or subjective quality validation yet. CI pending.
+
+## Actual curated image rendering regression
+Standard CI 49286732064 and neural CI 49286732049 passed for d40025a. Added real Kokoro/1080p regression using two distinct original synthetic image fixtures, verifying the actual image rendering path and credits instead of discovery alone. Fixtures are not cinematic photographs. CI pending; private demo delivery remains unresolved.
