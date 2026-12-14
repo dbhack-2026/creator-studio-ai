@@ -2,6 +2,7 @@
 import argparse
 import json
 import os
+import subprocess
 from pathlib import Path
 from .engine import render
 from .limits import cloud_mode, compact_mode
@@ -9,11 +10,14 @@ from .limits import cloud_mode, compact_mode
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
     args = parser.parse_args()
     if cloud_mode() or compact_mode():
         parser.error("Demo requires a non-cloud, non-compact local CPU environment")
     if args.output.exists():
         parser.error("Choose a new output directory")
+    if args.finish and os.getenv("CREATOR_REMOTION_FREE_LICENSE") != "1":
+        parser.error("Remotion requires explicit free-license eligibility opt-in")
     os.environ.setdefault("CREATOR_COMMONS", "1")
     rows = [
         ("A screen-free future", "Imagine leaving your phone at home, yet still finding directions, reading messages, and capturing a moment without reaching into your pocket.", "smart glasses wearable display"),
@@ -29,7 +33,17 @@ def main():
     print(json.dumps(result,indent=2))
     if not 30 <= result["duration"] <= 60 or result["quality_review"]["blockers"]:
         raise SystemExit("Preview only: duration or visual quality gate failed")
-    print("Technical demo candidate:", args.output/"final.mp4")
+    candidate = args.output / "final.mp4"
+    if args.finish:
+        worker = Path(__file__).resolve().parents[1] / "remotion-worker" / "render.mjs"
+        finished = args.output / "finished.mp4"
+        subprocess.run(["node", str(worker), str(candidate.resolve()),
+                        str(finished.resolve()), "Could glasses replace your phone?"],
+                       check=True, timeout=900)
+        if not finished.is_file() or finished.stat().st_size == 0:
+            raise RuntimeError("Finishing did not produce an output")
+        candidate = finished
+    print("Technical demo candidate:", candidate)
     print("Review source licenses, narration and visuals manually before use. Nothing uploaded.")
 
 if __name__ == "__main__":

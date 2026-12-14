@@ -1,0 +1,9 @@
+# Integrated demo progress — 2026-12-14
+
+Added optional local Remotion finishing to the existing Kokoro documentary CLI.
+Run after installing the Python neural requirements and Remotion worker dependencies:
+`CREATOR_REMOTION_FREE_LICENSE=1 python -m creator_studio.demo NEW_OUTPUT --finish`
+Only opt in if eligible for Remotion's free license. The existing duration and visual
+quality gate runs before finishing. Original final.mp4 is preserved; finished.mp4
+is a separate local export. No uploads or deployment. Regression tests mock the
+worker; real integrated neural rendering and private delivery remain unverified.
