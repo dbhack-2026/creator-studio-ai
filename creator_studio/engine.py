@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
+from .editorial import review_shots
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -314,6 +315,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         use_photo = False
         selected_original = False
         selected_studio = False
+        asset_subject = None
+        asset_identity = None
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
@@ -364,6 +367,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         visual.unlink(missing_ok=True)
                         continue
                     used_stock.add(match.get("source") or match["url"])
+                    asset_identity = match.get("source") or match["url"]
+                    asset_subject = match.get("title") or match.get("subject")
                     credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
                     use_photo = match.get("kind") == "image"
                     selected_original = match.get("license") == "original"
@@ -377,7 +382,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({"query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
@@ -421,6 +426,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["narration_engine"] = spec["tts"]
     result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources
+    result["editorial_review"] = review_shots(visual_sources)
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     atomic_json(folder/"result.json",result)
     return result
