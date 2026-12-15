@@ -4,6 +4,11 @@ name: Licensed documentary preview
     branches: [main]
     paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/*.py', 'requirements-kokoro.txt']
   workflow_dispatch:
+    inputs:
+      deliver_demo:
+        description: 'Upload non-sensitive demo only after checking free storage and deleting prior demo artifacts'
+        type: boolean
+        default: false
 concurrency:
   group: documentary-preview
   cancel-in-progress: true
@@ -67,6 +72,19 @@ jobs:
           assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
           assert (realistic + studio) * 5 >= len(shots) * 3, "Hybrid preview requires 60% photographic or original 3D coverage"
           PY
+      - name: Enforce delivery size limit
+        if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
+        run: |
+          test "$(stat -c%s "$RUNNER_TEMP/documentary/final.mp4")" -le 15000000
+      - name: Deliver verified demo
+        if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: creator-studio-demo
+          path: ${{ runner.temp }}/documentary/final.mp4
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
       - name: Cleanup temporary media
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio"
