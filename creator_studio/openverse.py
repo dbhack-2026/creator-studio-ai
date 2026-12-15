@@ -36,7 +36,7 @@ def discover(query):
             rejected["license_or_size"] += 1
             continue
         score = relevance(query,item.get("title") or "")
-        if score <= 0:
+        if score < 0.67:
             rejected['relevance'] += 1
             continue
         out.append(dict(url=url,source=source,photographer=author,license=LICENSES[lic],license_url=lic,kind="image",provider="openverse",relevance=score))
