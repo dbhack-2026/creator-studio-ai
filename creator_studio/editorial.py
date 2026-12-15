@@ -21,5 +21,14 @@ def review_shots(shots):
             findings.append({"scene_index": i, "code": "subject_unverified"})
         elif expected and not expected <= observed:
             findings.append({"scene_index": i, "code": "subject_metadata_mismatch"})
+    # Composition metadata is optional; absence is not evidence of variety.
+    compositions = [shot.get("composition_id") for shot in shots]
+    declared = sum(bool(c) for c in compositions)
+    for i in range(1, len(compositions)):
+        if compositions[i] and compositions[i] == compositions[i-1]:
+            findings.append({"scene_index": i, "code": "adjacent_composition_repeat"})
+    unique = len({c for c in compositions if c})
     return {"method": "metadata_only", "findings": findings,
+            "composition_coverage": declared / len(shots) if shots else 0.0,
+            "composition_diversity": unique / declared if declared else None,
             "requires_human_review": True, "semantic_verified": False}
