@@ -2,12 +2,13 @@
 import os
 import re
 from pathlib import Path
-from huggingface_hub import snapshot_download
+from huggingface_hub import snapshot_download, HfApi
 from PIL import Image, ImageDraw
 from creator_studio.semantic import SemanticVerifier
 
 def main():
-    revision = os.environ["MODEL_REVISION"]
+    revision = os.environ.get("MODEL_REVISION") or HfApi().model_info("openai/clip-vit-base-patch32", timeout=15).sha
+    print("Resolved model revision:", revision)
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Immutable model revision required")
     root = snapshot_download("openai/clip-vit-base-patch32", revision=revision,

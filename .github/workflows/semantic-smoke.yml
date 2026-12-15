@@ -1,5 +1,8 @@
 name: Optional semantic model smoke
 on:
+  push:
+    paths:
+      - '.github/workflows/semantic-smoke.yml'
   workflow_dispatch:
     inputs:
       revision:
@@ -14,7 +17,6 @@ jobs:
     timeout-minutes: 15
     env:
       PIP_NO_CACHE_DIR: "1"
-      HF_HOME: ${{ runner.temp }}/semantic-model
       HF_HUB_DISABLE_TELEMETRY: "1"
       MODEL_REVISION: ${{ inputs.revision }}
     steps:
@@ -25,6 +27,9 @@ jobs:
       - run: |
           pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
           pip install transformers==4.49.0 huggingface-hub==0.29.3 pillow==11.1.0
-      - run: python -m tools.semantic_smoke
+      - name: Run bounded semantic inference
+        env:
+          HF_HOME: ${{ runner.temp }}/semantic-model
+        run: python -m tools.semantic_smoke
       - if: always()
-        run: rm -rf -- "$HF_HOME"
+        run: rm -rf -- "$RUNNER_TEMP/semantic-model"
