@@ -111,8 +111,29 @@ for i,loc,target,focal in [(4,(3,-4,4),(0,0,.55),58),(5,(1,-2,2),(.8,0,.69),75)]
     cam.data.lens=focal
     scene.render.filepath=str(out/f"studio-{i}.png")
     bpy.ops.render.render(write_still=True)
+# Independent original phone composition, after the board stills.
+# Hide rather than delete the board so the existing animation can restore it.
+board_objects = [obj for obj in bpy.data.objects if obj.type == "MESH" and obj.name != "Stage"]
+for obj in board_objects:
+    obj.hide_render = True
+before_phone = set(bpy.data.objects)
+screen = material("Screen glass", (.035,.13,.19), .3,.16)
+accent = material("Interface accents", (.12,.55,.65), .15,.35)
+cube("Phone chassis",(0,0,1.05),(1.0,.16,1.85),frame,.075)
+cube("Touch display",(0,-.09,1.05),(.89,.025,1.65),screen,.035)
+for j in range(4):
+    cube("Interface tile",(0,-.11,1.48-j*.25),(.68,.015,.16),accent,.025)
+cam.location=(2.1,-5,2.6)
+aim(cam,(0,0,1.05))
+cam.data.lens=58
+scene.render.filepath=str(out/"studio-6.png")
+bpy.ops.render.render(write_still=True)
+for obj in set(bpy.data.objects)-before_phone:
+    obj.hide_render=True
+for obj in board_objects:
+    obj.hide_render=False
 import json
-(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-composition-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset","printed circuit board","microchip"))]))
+(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-composition-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset","printed circuit board","microchip","mobile phone"))]))
 
 # Opt-in bounded camera animation prototype; stills remain the default.
 if "--animate" in sys.argv[sys.argv.index("--")+2:]:
