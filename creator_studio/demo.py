@@ -84,6 +84,19 @@ def render_demo(args, rows):
     validate_demo(result, verified, audio, hybrid=args.multi_shot)
     subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
                     "-f", "null", "-"], check=True, timeout=120)
+    # Publish a local acceptance receipt only after every gate and full decode.
+    import hashlib
+    digest = hashlib.sha256()
+    with candidate.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    receipt = {"file": candidate.name, "sha256": digest.hexdigest(),
+               "bytes": candidate.stat().st_size, "duration": verified["duration"],
+               "width": 1080, "height": 1920, "narration": "kokoro",
+               "technical_acceptance": True, "editorial_review_required": True}
+    temporary = args.output / ".acceptance.json.tmp"
+    temporary.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
+    temporary.replace(args.output / "acceptance.json")
     print("Technical demo candidate:", candidate)
     print("Review source licenses, narration and visuals manually before use. Nothing uploaded.")
 
