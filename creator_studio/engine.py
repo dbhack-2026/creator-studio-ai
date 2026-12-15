@@ -353,7 +353,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
                                 photo.convert("RGB").save(visual)
-                        elif match.get("license") and local_root and not cloud_mode():
+                        elif match.get("license") and (local_root or studio_root) and not cloud_mode():
                             source = Path(match["url"])
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local clip exceeds size limit")
@@ -380,7 +380,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"scene_index": i-1, "kind": "original_3d" if use_photo and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({"scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
