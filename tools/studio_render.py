@@ -127,13 +127,10 @@ if "--animate" in sys.argv[sys.argv.index("--")+2:]:
     scene.render.fps=fps
     scene.frame_start=1
     scene.frame_end=2*fps
-    cam.data.lens=58
-    for frame_number, loc in [(1,(3,-4,4)),(fps,(2.5,-4.3,3.7)),(2*fps,(1.8,-4.5,3.4))]:
-        scene.frame_set(frame_number)
-        cam.location=loc
-        aim(cam,(0,0,.55))
-        cam.keyframe_insert(data_path="location",frame=frame_number)
-        cam.keyframe_insert(data_path="rotation_euler",frame=frame_number)
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from camera_motion import apply_camera_path
+    from studio_fixture_direction import BOARD_CAMERA_PATH
+    apply_camera_path(scene, cam, aim, BOARD_CAMERA_PATH, fps)
     animation_dir=out/"animation"
     animation_dir.mkdir(exist_ok=True)
     scene.render.filepath=str(animation_dir/"board-")
