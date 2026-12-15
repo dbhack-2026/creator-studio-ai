@@ -31,10 +31,17 @@ def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seco
     return base + ",setsar=1,fps=30,format=yuv420p"
 
 
-def caption_filter(vertical: bool) -> str:
+def caption_filter(vertical: bool, style: str = "editorial") -> str:
     # libass scales style to the video. Keep captions clear of Shorts UI.
     margin = 48 if vertical else 30
     size = 11 if vertical else 20
+    if style not in ("editorial", "outline"):
+        raise ValueError("Unknown caption style")
+    if style == "editorial":
+        return ("subtitles=captions.srt:force_style='FontName=DejaVu Sans,"
+                f"FontSize={13 if vertical else 22},Bold=0,BorderStyle=3,Outline=3,Shadow=0,"
+                f"Alignment=2,MarginV={margin},MarginL=32,MarginR=32,"
+                "PrimaryColour=&H00FFFFFF,OutlineColour=&H40121A24,BackColour=&H40121A24'")
     return ("subtitles=captions.srt:force_style='FontName=DejaVu Sans,"
             f"FontSize={size},Bold=1,Outline=2,Shadow=0,Alignment=2,MarginV={margin},"
             "MarginL=32,MarginR=32,PrimaryColour=&H00FFFFFF,OutlineColour=&H00121A24'")

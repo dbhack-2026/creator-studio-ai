@@ -13,7 +13,11 @@ def test_render_settings():
     assert 'zoompan' in scene_filter(360, 640, True)
     assert 'zoompan' not in scene_filter(640, 360, False)
     assert 'MarginV=48' in caption_filter(True)
-    assert 'FontSize=11' in caption_filter(True)
+    assert 'FontSize=13' in caption_filter(True)
+    assert 'BorderStyle=3' in caption_filter(True)
+    assert 'FontSize=11' in caption_filter(True, 'outline')
+    with pytest.raises(ValueError):
+        caption_filter(True, 'unknown')
     assert 'MarginV=30' in caption_filter(False)
 
 
@@ -32,3 +36,17 @@ def test_eased_camera_filter_decodes(variant):
          "-pix_fmt", "yuv420p", "-threads", "1", "pipe:1"],
         capture_output=True, check=True, timeout=30)
     assert len(result.stdout) == 64 * 96 * 3 // 2 * 30
+
+
+def test_editorial_caption_decodes(tmp_path):
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("FFmpeg unavailable")
+    (tmp_path / "captions.srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nA clear editorial caption\n")
+    for vertical in (True, False):
+        size = "180x320" if vertical else "320x180"
+        subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-f", "lavfi", "-i",
+                        f"color=c=gray:s={size}:r=30", "-vf", caption_filter(vertical),
+                        "-frames:v", "1", "-f", "null", "-"], cwd=tmp_path,
+                       check=True, capture_output=True, timeout=30)
