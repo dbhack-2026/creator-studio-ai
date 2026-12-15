@@ -16,7 +16,7 @@ from .quality import frame_duration, scene_filter, caption_filter, inspect_expor
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette, visual_query_variants
 from .editorial import review_shots
-from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image
+from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -347,6 +347,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
                 for match in iter_stock_candidates(providers, used_stock, length):
                     visual = folder/f"stock-{i:02}.mp4"
+                    semantic_evidence = None
                     try:
                         if match.get("kind") == "image" and not cloud_mode():
                             if match.get("provider") == "commons":
@@ -387,11 +388,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if verifier is not None and requires_pixel_gate(match):
                                 frame = folder/f"verify-{i:02}.png"
                                 try:
-                                    run(["ffmpeg","-y","-v","error","-ss",str(clip_seconds/2),"-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
-                                    with Image.open(frame) as photo:
-                                        evidence = assess_editorial_image(photo, scene["query"], scene["narration"], verifier)
+                                    frames = []
+                                    # Sample the portion actually used by the edit, not the unused tail.
+                                    for fraction in (.15, .5, .85):
+                                        run(["ffmpeg","-y","-v","error","-ss",str(min(clip_seconds, length)*fraction),"-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
+                                        with Image.open(frame) as photo:
+                                            frames.append(photo.convert("RGB"))
+                                    evidence = assess_editorial_clip(frames, scene["query"], scene["narration"], verifier)
                                     if not evidence["accepted"]:
-                                        raise ValueError("Video midpoint failed semantic verification")
+                                        raise ValueError("Video sampled frames failed semantic verification")
                                     semantic_evidence = evidence
                                 finally:
                                     frame.unlink(missing_ok=True)

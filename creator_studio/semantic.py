@@ -48,3 +48,10 @@ def assess_editorial_image(image, query, narration, verifier, threshold=0.24, co
     context = assess_image(image, narration, verifier, context_threshold)
     return {**subject, "accepted": context["accepted"], "context": context,
             "method": "clip_subject_and_narration"}
+
+
+def assess_editorial_clip(frames, query, narration, verifier):
+    """Require every sampled frame to support both subject and narration."""
+    evidence = [assess_editorial_image(frame, query, narration, verifier) for frame in frames]
+    return {"accepted": len(evidence) == 3 and all(e["accepted"] for e in evidence),
+            "method": "three_frame_subject_and_narration", "frames": evidence}
