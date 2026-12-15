@@ -4,6 +4,16 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
+def replace_animated_asset(items, asset_id, filename, duration, source):
+    """Replace exactly one identified asset, preserving order and attribution."""
+    matches = [i for i, item in enumerate(items) if item.get("source") == asset_id]
+    if len(matches) != 1:
+        raise ValueError("Animation requires exactly one matching asset identity")
+    result = list(items)
+    index = matches[0]
+    result[index] = {**items[index], "file": filename, "duration": duration, "source": source}
+    return result
+
 @contextmanager
 def prepare_originals(root: Path):
     from .concept_media import generate
@@ -27,8 +37,8 @@ def prepare_originals(root: Path):
                         "-threads", "2", "-t", "2", str(clip)], check=True, timeout=60)
         manifest = studio / "manifest.json"
         items = json.loads(manifest.read_text(encoding="utf-8"))
-        items[4] = {**items[4], "file": clip.name, "duration": 2.0,
-                    "source": "original:studio-board-motion"}
+        items = replace_animated_asset(items, "original:studio-composition-4", clip.name, 2.0,
+                                       "original:studio-board-motion")
         manifest.write_text(json.dumps(items), encoding="utf-8")
     generate(concepts)
     values = {"CREATOR_STUDIO_MEDIA": str(studio), "CREATOR_LOCAL_MEDIA": str(concepts)}
