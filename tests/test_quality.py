@@ -15,3 +15,20 @@ def test_render_settings():
     assert 'MarginV=48' in caption_filter(True)
     assert 'FontSize=11' in caption_filter(True)
     assert 'MarginV=30' in caption_filter(False)
+
+
+@pytest.mark.parametrize("variant", range(4))
+def test_eased_camera_filter_decodes(variant):
+    import shutil
+    import subprocess
+    if not shutil.which("ffmpeg"):
+        pytest.skip("FFmpeg unavailable")
+    graph = scene_filter(64, 96, True, variant, 1.0)
+    assert "3-2*" in graph
+    result = subprocess.run(
+        ["ffmpeg", "-v", "error", "-xerror", "-filter_threads", "1",
+         "-f", "lavfi", "-i", "testsrc2=size=64x96:rate=30",
+         "-vf", graph, "-frames:v", "30", "-f", "rawvideo",
+         "-pix_fmt", "yuv420p", "-threads", "1", "pipe:1"],
+        capture_output=True, check=True, timeout=30)
+    assert len(result.stdout) == 64 * 96 * 3 // 2 * 30
