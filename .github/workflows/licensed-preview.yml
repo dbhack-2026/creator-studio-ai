@@ -9,6 +9,10 @@ name: Licensed documentary preview
         description: 'Upload non-sensitive demo only after checking free storage and deleting prior demo artifacts'
         type: boolean
         default: false
+      internet_first:
+        description: 'Require majority verified real-world media for editorial candidate'
+        type: boolean
+        default: false
 concurrency:
   group: documentary-preview
   cancel-in-progress: false
@@ -54,8 +58,11 @@ jobs:
       - name: Render documentary using local original asset preparation
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals --original-score
       - name: Verify native export, photographic coverage and complete decode
+        env:
+          REQUIRE_INTERNET_MEDIA: ${{ github.event_name == 'workflow_dispatch' && inputs.internet_first }}
         run: |
           python - <<'PY'
           import os
@@ -72,10 +79,13 @@ jobs:
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           studio = sum(s["kind"] == "original_3d" for s in shots)
           print("Semantic evidence:", [s.get("semantic_evidence") for s in shots if s.get("semantic_evidence")])
-          assert all(s.get("semantic_evidence", {}) and s["semantic_evidence"]["accepted"] for s in shots if s["kind"] == "licensed_photo"), "Unverified licensed photograph"
+          assert all(s.get("semantic_evidence", {}) and s["semantic_evidence"]["accepted"] for s in shots if s["kind"] in ("licensed_photo", "stock_footage")), "Unverified external media"
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
-          assert any(s.get("animated_3d") for s in shots), "No genuine animation selected"
-          assert studio >= 2, "Studio integration failed"
+          if os.environ.get("REQUIRE_INTERNET_MEDIA") == "true":
+              assert realistic * 2 > len(shots), "Editorial candidate requires majority verified real-world media"
+          else:
+              assert any(s.get("animated_3d") for s in shots), "No genuine animation selected"
+              assert studio >= 2, "Studio integration failed"
           assert len(shots) >= 10, "Insufficient shot variety"
           print(result)
           audio = inspect_audio(p)
