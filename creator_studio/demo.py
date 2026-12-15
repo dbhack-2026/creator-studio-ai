@@ -14,6 +14,7 @@ def main():
     parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
     parser.add_argument("--voice", choices=("af_heart", "bm_george"), default="af_heart")
     parser.add_argument("--prepare-originals", action="store_true", help="Generate original studio and concept assets locally before rendering")
+    parser.add_argument("--original-score", action="store_true", help="Mix an original ambient score under narration")
     args = parser.parse_args()
     if cloud_mode() or compact_mode():
         parser.error("Demo requires a non-cloud, non-compact local CPU environment")
@@ -32,6 +33,18 @@ def main():
     if args.multi_shot:
         from .documentary import beats
         rows = beats()
+    from contextlib import ExitStack
+    import tempfile
+    with ExitStack() as stack:
+        if args.original_score:
+            from .original_score import generate
+            from unittest.mock import patch
+            music = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix="creator-score-")))
+            generate(music)
+            stack.enter_context(patch.dict(os.environ, {"CREATOR_LOCAL_MUSIC": str(music)}))
+        return prepare_and_render(args, rows)
+
+def prepare_and_render(args, rows):
     if args.prepare_originals:
         import tempfile
         with tempfile.TemporaryDirectory(prefix="creator-originals-") as temp:
