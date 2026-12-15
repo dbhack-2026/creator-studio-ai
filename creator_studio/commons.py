@@ -70,6 +70,9 @@ def discover_once(query):
                 rejected["dimensions"] += 1
                 continue
             score = relevance(query, page.get("title", ""))
+            if score < 0.67:
+                rejected["relevance"] += 1
+                continue
             results.append({"relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
                             "license_url":license_url,"kind":"image","provider":"commons"})
     log.warning('Commons search: %d accepted, rejected=%s', len(results), dict(rejected))
@@ -81,11 +84,8 @@ def discover(query):
 
 def discover_broad(query):
     """Bounded fallback, retaining the same license and host policy."""
-    words = query.split()
-    queries = list(dict.fromkeys([query, " ".join(words[:2])]))
-    for candidate in queries:
-        if candidate:
-            yield from discover_once(candidate)
+    # Never weaken the subject constraint to a generic two-word query.
+    yield from discover_once(query)
 
 
 def download(url, target: Path):
