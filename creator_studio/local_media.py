@@ -25,5 +25,8 @@ def local_candidates(root: Path, query: str) -> list[dict]:
         tags = set(re.findall(r"[a-z0-9]+", str(item.get("tags", "")).lower()))
         score = len(words & tags)
         if score:
-            ranked.append((score, {**item, "url": str(path), "kind": "video" if path.suffix.lower() == ".mp4" else "image"}))
+            subject = item.get("subject") or item.get("tags") or ""
+            if isinstance(subject, list):
+                subject = " ".join(str(tag) for tag in subject)
+            ranked.append((score, {**item, "subject": subject if isinstance(subject, str) else "", "url": str(path), "kind": "video" if path.suffix.lower() == ".mp4" else "image"}))
     return [item for _, item in sorted(ranked, key=lambda pair: -pair[0])]

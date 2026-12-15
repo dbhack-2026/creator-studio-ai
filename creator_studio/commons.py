@@ -73,7 +73,7 @@ def discover_once(query):
             if score < 0.67:
                 rejected["relevance"] += 1
                 continue
-            results.append({"relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
+            results.append({"title":page.get("title", ""), "relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
                             "license_url":license_url,"kind":"image","provider":"commons"})
     log.warning('Commons search: %d accepted, rejected=%s', len(results), dict(rejected))
     return sorted(results, key=lambda item: -item['relevance'])

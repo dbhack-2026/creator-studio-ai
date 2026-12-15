@@ -77,3 +77,5 @@ Dec 14: d16932e standard CI green; Blender job cancelled by runner after package
 2026-12-15: e92c542 standard CI #73 success; documentary #29 in progress at check. Next optimization: invoke Blender once with conditional --animate rather than twice, and move frame count/hash/decode validation into asset preparation so CI need not repeat animation. Avoid cancelling active documentary. Private delivery remains unresolved.
 
 2026-12-15: Added metadata-only editorial diagnostics for missing/mismatched subject evidence and repeated asset identities, with technology/science/travel negative fixtures. Diagnostic only; no pixel semantic certification or new media delivery. CI pending. Previous documentary 49510776542 passed technical gates with 1/11 photos, 6 original 3D, 40.869s.
+
+2026-12-15: a7bfcfd standard 106 passed/5 skipped, neural 5 passed, documentary 49530081234 passed (40.869s, 6446239 bytes, 1 photo and 6 original 3D). Preserve provider titles and curated subject/tags through selection for editorial diagnostics; extend three-topic provider tests. No semantic pixel verification, new artifact or deployment. New CI pending.

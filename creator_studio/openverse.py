@@ -39,7 +39,7 @@ def discover(query):
         if score < 0.67:
             rejected['relevance'] += 1
             continue
-        out.append(dict(url=url,source=source,photographer=author,license=LICENSES[lic],license_url=lic,kind="image",provider="openverse",relevance=score))
+        out.append(dict(title=item.get("title") or "",url=url,source=source,photographer=author,license=LICENSES[lic],license_url=lic,kind="image",provider="openverse",relevance=score))
     log.warning('Openverse accepted=%d rejected=%s', len(out), dict(rejected))
     return sorted(out,key=lambda x:-x["relevance"])
 

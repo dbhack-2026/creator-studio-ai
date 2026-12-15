@@ -9,6 +9,7 @@ def test_curated_media_license_and_path(tmp_path):
         {"file":"../escape.mp4","license":"CC0","source":"x","photographer":"x","tags":"smart glasses"}
     ]))
     assert len(local_candidates(tmp_path,"smart glasses")) == 1
+    assert local_candidates(tmp_path,"smart glasses")[0]["subject"] == "smart glasses"
     assert local_candidates(tmp_path,"ocean") == []
 
 

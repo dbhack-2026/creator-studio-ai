@@ -66,6 +66,7 @@ def test_reject_unrelated_titles_and_partial_subjects():
             assert discover(query) == []
             r.json.return_value = {"query":{"pages":{"1":{"title":good,"imageinfo":[info]}}}}
             assert len(discover(query)) == 1
+            assert discover(query)[0]["title"] == good
 
 def test_fallback_preserves_full_subject():
     from creator_studio.commons import discover_broad

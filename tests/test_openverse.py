@@ -33,3 +33,4 @@ def test_partial_subject_matches_rejected_across_topics(monkeypatch):
         results = openverse.discover(query)
         assert len(results) == 1
         assert results[0]["relevance"] == 1.0
+        assert results[0]["title"] == query
