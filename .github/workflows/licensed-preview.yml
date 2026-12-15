@@ -2,7 +2,7 @@ name: Licensed documentary preview
 "on":
   push:
     branches: [main]
-    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/concept_media.py', 'creator_studio/demo.py', 'creator_studio/demo_acceptance.py']
+    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/concept_media.py', 'creator_studio/demo.py', 'creator_studio/demo_acceptance.py', 'creator_studio/local_originals.py']
   workflow_dispatch:
 concurrency:
   group: documentary-preview
@@ -33,16 +33,10 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core blender
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
-      - name: Render original studio compositions
-        run: blender -b --factory-startup --python-exit-code 1 --python tools/studio_render.py -- "$RUNNER_TEMP/studio"
-      - name: Generate original concept visuals
-        run: python -c 'import os; from pathlib import Path; from creator_studio.concept_media import generate; generate(Path(os.environ["RUNNER_TEMP"]) / "concept-media")'
-      - name: Render documentary with source-filtered photographic search
+      - name: Render documentary using local original asset preparation
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
-          CREATOR_STUDIO_MEDIA: ${{ runner.temp }}/studio
-          CREATOR_LOCAL_MEDIA: ${{ runner.temp }}/concept-media
-        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot
+        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals
       - name: Verify native export, photographic coverage and complete decode
         run: |
           python - <<'PY'

@@ -13,6 +13,7 @@ def main():
     parser.add_argument("--multi-shot", action="store_true", help="Use shorter documentary beats")
     parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
     parser.add_argument("--voice", choices=("af_heart", "bm_george"), default="af_heart")
+    parser.add_argument("--prepare-originals", action="store_true", help="Generate original studio and concept assets locally before rendering")
     args = parser.parse_args()
     if cloud_mode() or compact_mode():
         parser.error("Demo requires a non-cloud, non-compact local CPU environment")
@@ -31,6 +32,17 @@ def main():
     if args.multi_shot:
         from .documentary import beats
         rows = beats()
+    if args.prepare_originals:
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="creator-originals-") as temp:
+            from .local_originals import prepare_originals
+            with prepare_originals(Path(temp)):
+                result = render_demo(args, rows)
+    else:
+        result = render_demo(args, rows)
+    return result
+
+def render_demo(args, rows):
     result = render({"title":"Could glasses replace your phone?", "format":"vertical",
         "tts":"kokoro","voice":args.voice,"stock":True,
         "scenes":[{"heading":h,"narration":n,"query":q} for h,n,q in rows]},
