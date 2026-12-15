@@ -38,3 +38,13 @@ def assess_image(image, query, verifier, threshold=0.24):
 def requires_pixel_gate(candidate):
     """Original authored illustrations use manifest provenance, not photo scoring."""
     return candidate.get("license") != "original" or candidate.get("provider") in ("commons", "openverse")
+
+
+def assess_editorial_image(image, query, narration, verifier, threshold=0.24, context_threshold=0.20):
+    """Require both visual subject and narration context; never average away a failure."""
+    subject = assess_image(image, query, verifier, threshold)
+    if not subject["accepted"]:
+        return subject
+    context = assess_image(image, narration, verifier, context_threshold)
+    return {**subject, "accepted": context["accepted"], "context": context,
+            "method": "clip_subject_and_narration"}

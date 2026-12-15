@@ -26,3 +26,21 @@ def test_original_assets_use_manifest_not_photo_gate():
     assert requires_pixel_gate({"license": "cc0", "provider": "local"})
     assert requires_pixel_gate({"license": "original", "provider": "commons"})
     assert requires_pixel_gate({})
+
+
+@pytest.mark.parametrize("query,narration", [
+    ("smart glasses", "Wearable displays overlay directions in the field of view"),
+    ("volcano", "Molten lava flows from an active volcanic vent"),
+    ("Kyoto", "Visitors walk through a historic temple garden"),
+])
+def test_editorial_gate_rejects_keyword_only_matches(query, narration):
+    from creator_studio.semantic import assess_editorial_image
+    class ContextVerifier:
+        def score(self, image, text):
+            return .35 if text == query else .12
+    assert not assess_editorial_image(None, query, narration, ContextVerifier())["accepted"]
+    assert assess_editorial_image(None, query, narration, FakeVerifier(.35))["accepted"]
+
+def test_editorial_gate_missing_context_fails_closed():
+    from creator_studio.semantic import assess_editorial_image
+    assert not assess_editorial_image(None, "subject", "", FakeVerifier(.35))["accepted"]
