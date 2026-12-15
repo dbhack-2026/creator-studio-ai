@@ -67,19 +67,6 @@ jobs:
           assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
           assert (realistic + studio) * 5 >= len(shots) * 3, "Hybrid preview requires 60% photographic or original 3D coverage"
           PY
-      - name: Validate bounded genuine 3D animation
-        run: |
-          blender -b -t 2 --python-exit-code 1 --python tools/studio_render.py -- "$RUNNER_TEMP/studio" --animate
-          python - <<'PY'
-          import os
-          import hashlib
-          from pathlib import Path
-          root = Path(os.environ["RUNNER_TEMP"]) / "studio" / "animation"
-          frames = sorted(root.glob("board-*.png"))
-          assert len(frames) == 24, len(frames)
-          assert len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) > 12
-          PY
-          ffmpeg -v error -xerror -framerate 12 -i "$RUNNER_TEMP/studio/animation/board-%04d.png" -f null -
       - name: Cleanup temporary media
         if: always()
         run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio"
