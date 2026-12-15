@@ -20,7 +20,7 @@ def local_candidates(root: Path, query: str) -> list[dict]:
         path = (root / item["file"]).resolve()
         if not path.is_relative_to(root) or path.suffix.lower() not in {".mp4", ".jpg", ".jpeg", ".png"} or not path.is_file():
             continue
-        if item.get("visual_type") == "studio_3d" and (item["license"] != "original" or path.suffix.lower() != ".png"):
+        if item.get("visual_type") == "studio_3d" and (item["license"] != "original" or path.suffix.lower() not in {".png", ".mp4"}):
             continue
         tags = set(re.findall(r"[a-z0-9]+", str(item.get("tags", "")).lower()))
         score = len(words & tags)
