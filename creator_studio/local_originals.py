@@ -10,13 +10,16 @@ def prepare_originals(root: Path):
     studio = root / "studio"
     concepts = root / "concepts"
     script = Path(__file__).resolve().parents[1] / "tools" / "studio_render.py"
-    subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1",
-                    "--python", str(script), "--", str(studio)], check=True, timeout=900)
-    if os.getenv("CREATOR_STUDIO_ANIMATE") == "1":
+    animate = os.getenv("CREATOR_STUDIO_ANIMATE") == "1"
+    command = ["blender", "-b", "--factory-startup", "--python-exit-code", "1",
+               "--python", str(script), "--", str(studio)]
+    subprocess.run(command + (["--animate"] if animate else []), check=True, timeout=900)
+    if animate:
         import json
-        subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1",
-                        "--python", str(script), "--", str(studio), "--animate"],
-                       check=True, timeout=900)
+        import hashlib
+        frames = sorted((studio / "animation").glob("board-*.png"))
+        if len(frames) != 24 or len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= 12:
+            raise RuntimeError("Invalid original animation frame sequence")
         clip = studio / "board-motion.mp4"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", "12",
                         "-i", str(studio / "animation" / "board-%04d.png"),
