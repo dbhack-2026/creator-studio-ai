@@ -20,3 +20,17 @@ def test_no_key(monkeypatch):
 @pytest.mark.parametrize("url",["http://images.pexels.com/a","https://images.pexels.com.evil.test/a","https://user@images.pexels.com/a"])
 def test_reject_host(url):
     assert not pexels.allowed(url)
+
+@pytest.mark.parametrize("query",["smart glasses","volcanic eruption","mountain railway"])
+def test_video_provenance(query,monkeypatch):
+    from creator_studio import engine
+    monkeypatch.setenv("PEXELS_API_KEY","test")
+    monkeypatch.setattr(engine,"stock_admit",lambda root:None)
+    item={"url":"https://www.pexels.com/video/example-1/","user":{"name":"Example"},"duration":12,"video_files":[{"file_type":"video/mp4","width":1080,"height":1920,"link":"https://videos.pexels.com/video-files/1/a.mp4"}]}
+    response=Mock()
+    response.json.return_value={"videos":[item,{**item,"user":{}},{**item,"url":"https://example.org/video/1"}]}
+    monkeypatch.setattr(engine.requests,"get",Mock(return_value=response))
+    result=engine.search_stock(query)
+    assert len(result)==1
+    assert result[0]["provider"]=="pexels"
+    assert result[0]["license_url"]=="https://www.pexels.com/license/"

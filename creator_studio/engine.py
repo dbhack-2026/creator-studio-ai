@@ -136,8 +136,14 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
         if not variants:
             continue
         pick = min(variants, key=lambda f: abs(min(f["width"], f["height"]) - 1080))
-        found.append({"url": pick["link"], "source": video.get("url"),
-                      "photographer": video.get("user", {}).get("name"),
+        source = video.get("url") or ""
+        author = video.get("user", {}).get("name")
+        if not source.startswith("https://www.pexels.com/video/") or not author:
+            continue
+        found.append({"url": pick["link"], "source": source,
+                      "photographer": author, "provider": "pexels",
+                      "kind": "video", "license": "Pexels License",
+                      "license_url": "https://www.pexels.com/license/",
                       "duration": video.get("duration")})
     return found
 
@@ -376,7 +382,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                         raise ValueError("Image failed semantic verification")
                                     semantic_evidence = evidence
                                 photo.convert("RGB").save(visual)
-                        elif match.get("license") and (local_root or studio_root) and not cloud_mode():
+                        elif not match.get("provider") and match.get("license") and (local_root or studio_root) and not cloud_mode():
                             source = Path(match["url"])
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local clip exceeds size limit")
