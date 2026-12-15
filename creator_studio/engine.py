@@ -124,7 +124,7 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
     stock_admit(ROOT)
     response = requests.get("https://api.pexels.com/videos/search",
                             params={"query": query, "orientation": orientation, "per_page": max(1,min(limit,10))},
-                            headers={"Authorization": key}, timeout=20)
+                            headers={"Authorization": key}, timeout=20, allow_redirects=False)
     response.raise_for_status()
     found = []
     for video in response.json().get("videos", []):
@@ -328,11 +328,12 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
                 providers = []
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
-                if studio_root and not cloud_mode():
-                    providers.append(lambda: local_candidates(Path(studio_root), scene["query"]))
+                from . import pexels
+                providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
+                if not cloud_mode():
+                    providers.append(lambda: pexels.discover(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_OPENVERSE") == "1":
                     providers.append(lambda: openverse.discover(scene["query"]))
-                providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
                     providers.append(lambda: commons.discover(scene["query"]))
                     if verifier is not None:
@@ -340,6 +341,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             providers.append(lambda q=alternative: commons.discover(q))
                             if os.getenv("CREATOR_OPENVERSE") == "1":
                                 providers.append(lambda q=alternative: openverse.discover(q))
+                if studio_root and not cloud_mode():
+                    providers.append(lambda: local_candidates(Path(studio_root), scene["query"]))
                 if local_root and not cloud_mode():
                     providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
                 for match in iter_stock_candidates(providers, used_stock, length):
@@ -352,6 +355,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             elif match.get("provider") == "openverse":
                                 source = folder/f"download-{i:02}.img"
                                 openverse.download(match["url"], source)
+                            elif match.get("provider") == "pexels":
+                                source = folder/f"download-{i:02}.img"
+                                pexels.download(match["url"], source)
                             elif local_root or studio_root:
                                 source = Path(match["url"])
                             else:
@@ -377,7 +383,18 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         else:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
-                            duration(visual)
+                            clip_seconds = duration(visual)
+                            if verifier is not None and requires_pixel_gate(match):
+                                frame = folder/f"verify-{i:02}.png"
+                                try:
+                                    run(["ffmpeg","-y","-v","error","-ss",str(clip_seconds/2),"-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
+                                    with Image.open(frame) as photo:
+                                        evidence = assess_editorial_image(photo, scene["query"], scene["narration"], verifier)
+                                    if not evidence["accepted"]:
+                                        raise ValueError("Video midpoint failed semantic verification")
+                                    semantic_evidence = evidence
+                                finally:
+                                    frame.unlink(missing_ok=True)
                     except Exception as exc:
                         __import__('logging').getLogger(__name__).warning('Visual candidate rejected: %s', type(exc).__name__)
                         visual.unlink(missing_ok=True)
