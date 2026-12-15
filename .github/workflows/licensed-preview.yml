@@ -2,7 +2,7 @@ name: Licensed documentary preview
 "on":
   push:
     branches: [main]
-    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/concept_media.py', 'creator_studio/demo.py', 'creator_studio/demo_acceptance.py', 'creator_studio/local_originals.py']
+    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/*.py', 'requirements-kokoro.txt']
   workflow_dispatch:
 concurrency:
   group: documentary-preview
@@ -36,14 +36,16 @@ jobs:
       - name: Render documentary using local original asset preparation
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
-        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals
+        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals --original-score
       - name: Verify native export, photographic coverage and complete decode
         run: |
           python - <<'PY'
           import os
+          from creator_studio.verify_demo import verify
           from pathlib import Path
           from creator_studio.quality import inspect_export, inspect_audio
           p = Path(os.environ["RUNNER_TEMP"]) / "documentary" / "final.mp4"
+          assert verify(p.parent) == p
           result = inspect_export(p, 1080, 1920)
           assert 30 <= result["duration"] <= 60
           import json
