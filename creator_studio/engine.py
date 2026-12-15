@@ -336,6 +336,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
                 from . import pexels
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
+                if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
+                    providers.append(lambda: commons.discover_video(scene["query"]))
                 if not cloud_mode():
                     providers.append(lambda: pexels.discover(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_OPENVERSE") == "1":
@@ -387,6 +389,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local clip exceeds size limit")
                             shutil.copyfile(source, visual)
+                        elif match.get("provider") == "commons" and not cloud_mode():
+                            commons.download(match["url"], visual, video=True)
                         else:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
