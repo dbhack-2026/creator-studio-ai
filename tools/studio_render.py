@@ -116,8 +116,8 @@ import json
 
 # Opt-in bounded camera animation prototype; stills remain the default.
 if "--animate" in sys.argv[sys.argv.index("--")+2:]:
-    scene.cycles.samples=4
-    scene.render.resolution_percentage=50
+    scene.cycles.samples=12
+    scene.render.resolution_percentage=100
     scene.render.fps=12
     scene.frame_start=1
     scene.frame_end=24
