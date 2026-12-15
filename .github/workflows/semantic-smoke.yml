@@ -1,0 +1,30 @@
+name: Optional semantic model smoke
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Immutable Hugging Face model commit SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  semantic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PIP_NO_CACHE_DIR: "1"
+      HF_HOME: ${{ runner.temp }}/semantic-model
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      MODEL_REVISION: ${{ inputs.revision }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install transformers==4.49.0 huggingface-hub==0.29.3 pillow==11.1.0
+      - run: python -m tools.semantic_smoke
+      - if: always()
+        run: rm -rf -- "$HF_HOME"
