@@ -15,6 +15,7 @@ jobs:
     timeout-minutes: 25
     env:
       CREATOR_CLOUD: '0'
+      CREATOR_STUDIO_ANIMATE: '1'
       CREATOR_COMMONS: '1'
       CREATOR_OPENVERSE: '1'
       CREATOR_REMOTION_FREE_LICENSE: '1'
@@ -54,6 +55,7 @@ jobs:
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           studio = sum(s["kind"] == "original_3d" for s in shots)
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
+          assert any(s.get("animated_3d") for s in shots), "No genuine animation selected"
           assert studio >= 2, "Studio integration failed"
           assert len(shots) >= 10, "Insufficient shot variety"
           print(result)
