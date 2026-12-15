@@ -326,10 +326,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
                     providers.append(lambda: commons.discover(scene["query"]))
-                    providers.append(lambda: commons.discover(scene["query"] + " incategory:\"CC-BY-4.0\""))
-                    if len(scene["query"].split()) > 2:
-                        providers.append(lambda: commons.discover(" ".join(scene["query"].split()[:2])))
-                    providers.append(lambda: commons.discover(" ".join(scene["query"].split()[:2]) + " incategory:\"CC-BY-4.0\""))
+                    # Preserve the full subject; never retry with generic prefixes.
                 if local_root and not cloud_mode():
                     providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
                 for match in iter_stock_candidates(providers, used_stock, length):
