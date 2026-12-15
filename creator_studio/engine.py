@@ -14,7 +14,7 @@ import requests
 from PIL import Image, ImageDraw, ImageFont
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
-from .storycraft import caption_blocks, caption_text, scene_palette
+from .storycraft import caption_blocks, caption_text, scene_palette, visual_query_variants
 from .editorial import review_shots
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate
 from .visuals import VISUALS, draw_illustration
@@ -335,7 +335,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
                 if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
                     providers.append(lambda: commons.discover(scene["query"]))
-                    # Preserve the full subject; never retry with generic prefixes.
+                    if verifier is not None:
+                        for alternative in visual_query_variants(scene["query"]):
+                            providers.append(lambda q=alternative: commons.discover(q))
+                            if os.getenv("CREATOR_OPENVERSE") == "1":
+                                providers.append(lambda q=alternative: openverse.discover(q))
                 if local_root and not cloud_mode():
                     providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
                 for match in iter_stock_candidates(providers, used_stock, length):

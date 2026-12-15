@@ -38,3 +38,12 @@ def test_motion_and_palettes_are_deterministic():
 def test_invalid_limits(words, chars):
     with pytest.raises(ValueError):
         caption_blocks("test", words, chars)
+
+
+@pytest.mark.parametrize("query", ["smart glasses display", "volcanic lava flow", "Kyoto temple garden"])
+def test_visual_query_variants_preserve_subject(query):
+    from creator_studio.storycraft import visual_query_variants
+    variants = visual_query_variants(query)
+    assert len(variants) == 2
+    assert all(query in variant for variant in variants)
+    assert visual_query_variants("") == []

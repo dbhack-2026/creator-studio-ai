@@ -42,3 +42,17 @@ PALETTES = (
 
 def scene_palette(number: int):
     return PALETTES[(number - 1) % len(PALETTES)]
+
+
+def visual_query_variants(query: str) -> list[str]:
+    """Bounded search alternatives preserving every subject word.
+
+    Search syntax changes, never subject truncation. The original query remains
+    the semantic acceptance target.
+    """
+    words = query.split()
+    if not words or len(words) > 12:
+        return []
+    normalized = " ".join(words)
+    alternatives = [f'"{normalized}"', f"{normalized} photograph"]
+    return [value for value in dict.fromkeys(alternatives) if len(value) <= 120 and value != query]
