@@ -16,7 +16,9 @@ def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seco
     if animated:
         # Oversample before zooming to reduce integer-position jitter.
         frames = max(1, round(frame_duration(seconds) * 30) - 1)
-        p = f"min(1,on/{frames})"
+        # Smoothstep gives camera motion zero velocity at both ends.
+        t = f"min(1,on/{frames})"
+        p = f"(({t})*({t})*(3-2*({t})))"
         center = "iw/2-iw/zoom/2"
         zoom, x = (
             (f"1.02+0.06*{p}", center),
