@@ -11,7 +11,7 @@ name: Licensed documentary preview
         default: false
 concurrency:
   group: documentary-preview
-  cancel-in-progress: true
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:
@@ -39,6 +39,18 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core blender
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
+      - name: Provision pinned semantic checkpoint for milestone render
+        env:
+          HF_HOME: ${{ runner.temp }}/semantic-model
+        run: |
+          python -m pip install --no-cache-dir transformers==4.49.0 huggingface-hub==0.29.3
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          root = snapshot_download('laion/CLIP-ViT-B-32-laion2B-s34B-b79K', revision='1a25a446712ba5ee05982a381eed697ef9b435cf', allow_patterns=['*.json','*.txt','*.safetensors'], max_workers=2)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('CREATOR_SEMANTIC_MODEL=' + root + '\n')
+          PY
       - name: Render documentary using local original asset preparation
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
@@ -59,6 +71,8 @@ jobs:
           shots = report["visual_sources"]
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           studio = sum(s["kind"] == "original_3d" for s in shots)
+          print("Semantic evidence:", [s.get("semantic_evidence") for s in shots if s.get("semantic_evidence")])
+          assert all(s.get("semantic_evidence", {}) and s["semantic_evidence"]["accepted"] for s in shots if s["kind"] == "licensed_photo"), "Unverified licensed photograph"
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
           assert any(s.get("animated_3d") for s in shots), "No genuine animation selected"
           assert studio >= 2, "Studio integration failed"
@@ -87,4 +101,4 @@ jobs:
           if-no-files-found: error
       - name: Cleanup temporary media
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio"
+        run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/semantic-model"
