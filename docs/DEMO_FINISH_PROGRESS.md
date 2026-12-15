@@ -85,3 +85,5 @@ Dec 14: d16932e standard CI green; Blender job cancelled by runner after package
 2026-12-15: 0d562cd CI 113 passed/5 skipped; neural 5 passed; documentary 49533279731 passed (40.869s, 6574150 bytes). Added manually dispatched 15-minute CPU semantic smoke with immutable model revision, safetensors-only weights, original geometric pixel fixtures and cleanup. Not yet dispatched; geometric ranking is not cross-topic calibration. No artifact or deployment.
 
 2026-12-15: 9a4edec CI 113 passed/5 skipped; semantic workflow push 49535441718 failed before jobs, exact annotation unavailable. Add narrowly scoped push trigger, move runner temp expression to step env, resolve and log immutable model revision for push (manual dispatch still requires explicit revision). No routine model downloads, artifact or deployment. Validation pending.
+
+2026-12-15: 9b54e53 standard CI 113 passed/5 skipped; semantic 49536688381 started but official B/32 snapshot lacked allowed weights. Add bounded candidate checkpoint discovery, explicit safetensors preflight and loader enforcement; trigger on smoke script edits. Candidate compatibility not yet verified. No artifact/deployment.

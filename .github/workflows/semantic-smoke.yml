@@ -3,10 +3,11 @@ on:
   push:
     paths:
       - '.github/workflows/semantic-smoke.yml'
+      - 'tools/semantic_smoke.py'
   workflow_dispatch:
     inputs:
       revision:
-        description: Immutable Hugging Face model commit SHA
+        description: Immutable official OpenAI ViT-B/32 model commit SHA
         required: true
         type: string
 permissions:

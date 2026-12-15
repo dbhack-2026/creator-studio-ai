@@ -9,7 +9,7 @@ class SemanticVerifier:
         root = Path(model_dir).resolve(strict=True)
         if not root.is_dir():
             raise ValueError("Expected local model directory")
-        self.model = CLIPModel.from_pretrained(str(root), local_files_only=True, trust_remote_code=False).eval()
+        self.model = CLIPModel.from_pretrained(str(root), local_files_only=True, trust_remote_code=False, use_safetensors=True).eval()
         self.processor = CLIPProcessor.from_pretrained(str(root), local_files_only=True, trust_remote_code=False)
         self.torch = torch
 

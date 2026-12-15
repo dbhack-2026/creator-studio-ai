@@ -7,11 +7,26 @@ from PIL import Image, ImageDraw
 from creator_studio.semantic import SemanticVerifier
 
 def main():
-    revision = os.environ.get("MODEL_REVISION") or HfApi().model_info("openai/clip-vit-base-patch32", timeout=15).sha
+    api = HfApi()
+    repo = "openai/clip-vit-base-patch32"
+    requested = os.environ.get("MODEL_REVISION")
+    if requested:
+        revision = requested
+    else:
+        # Use a Transformers-compatible checkpoint published with safetensors.
+        repo = "openai/clip-vit-base-patch16"
+        revision = api.model_info(repo, timeout=15).sha
+        if "model.safetensors" not in api.list_repo_files(repo, revision=revision):
+            repo = "laion/CLIP-ViT-B-32-laion2B-s34B-b79K"
+            revision = api.model_info(repo, timeout=15).sha
     print("Resolved model revision:", revision)
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
         raise ValueError("Immutable model revision required")
-    root = snapshot_download("openai/clip-vit-base-patch32", revision=revision,
+    files = api.list_repo_files(repo, revision=revision)
+    if "model.safetensors" not in files:
+        raise RuntimeError(f"No Transformers safetensors checkpoint: {repo}@{revision}")
+    print("Selected model:", repo)
+    root = snapshot_download(repo, revision=revision,
                              allow_patterns=["*.json", "*.txt", "*.safetensors"],
                              max_workers=2)
     verifier = SemanticVerifier(root)
