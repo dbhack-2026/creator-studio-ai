@@ -18,3 +18,11 @@ def test_invalid_score(value):
 
 def test_missing_query():
     assert not assess_image(None, "", FakeVerifier(.9))["accepted"]
+
+
+def test_original_assets_use_manifest_not_photo_gate():
+    from creator_studio.semantic import requires_pixel_gate
+    assert not requires_pixel_gate({"license": "original", "provider": "local"})
+    assert requires_pixel_gate({"license": "cc0", "provider": "local"})
+    assert requires_pixel_gate({"license": "original", "provider": "commons"})
+    assert requires_pixel_gate({})

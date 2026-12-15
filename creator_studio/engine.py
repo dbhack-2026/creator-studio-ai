@@ -16,7 +16,7 @@ from .quality import frame_duration, scene_filter, caption_filter, inspect_expor
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .editorial import review_shots
-from .semantic import SemanticVerifier, assess_image
+from .semantic import SemanticVerifier, assess_image, requires_pixel_gate
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -358,9 +358,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             with Image.open(source) as photo:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
-                                if verifier is not None:
+                                if verifier is not None and requires_pixel_gate(match):
                                     evidence = assess_image(photo, scene["query"], verifier)
                                     if not evidence["accepted"]:
+                                        __import__("logging").getLogger(__name__).warning("Semantic image rejection: %s", evidence)
                                         raise ValueError("Image failed semantic verification")
                                     semantic_evidence = evidence
                                 photo.convert("RGB").save(visual)

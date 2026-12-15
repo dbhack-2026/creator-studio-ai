@@ -33,3 +33,8 @@ def assess_image(image, query, verifier, threshold=0.24):
                 "method": "clip_cosine"}
     except Exception:
         return {"accepted": False, "reason": "verification_failed"}
+
+
+def requires_pixel_gate(candidate):
+    """Original authored illustrations use manifest provenance, not photo scoring."""
+    return candidate.get("license") != "original" or candidate.get("provider") in ("commons", "openverse")
