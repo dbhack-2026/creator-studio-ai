@@ -113,3 +113,22 @@ for i,loc,target,focal in [(4,(3,-4,4),(0,0,.55),58),(5,(1,-2,2),(.8,0,.69),75)]
     bpy.ops.render.render(write_still=True)
 import json
 (out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-composition-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset","printed circuit board","microchip"))]))
+
+# Opt-in bounded camera animation prototype; stills remain the default.
+if "--animate" in sys.argv[sys.argv.index("--")+2:]:
+    scene.cycles.samples=4
+    scene.render.resolution_percentage=50
+    scene.render.fps=12
+    scene.frame_start=1
+    scene.frame_end=24
+    cam.data.lens=58
+    for frame_number, loc in [(1,(3,-4,4)),(12,(2.5,-4.3,3.7)),(24,(1.8,-4.5,3.4))]:
+        scene.frame_set(frame_number)
+        cam.location=loc
+        aim(cam,(0,0,.55))
+        cam.keyframe_insert(data_path="location",frame=frame_number)
+        cam.keyframe_insert(data_path="rotation_euler",frame=frame_number)
+    animation_dir=out/"animation"
+    animation_dir.mkdir(exist_ok=True)
+    scene.render.filepath=str(animation_dir/"board-")
+    bpy.ops.render.render(animation=True)
