@@ -1,0 +1,35 @@
+"""Optional offline image/text verification. No implicit model downloads."""
+import math
+from pathlib import Path
+
+class SemanticVerifier:
+    def __init__(self, model_dir):
+        from transformers import CLIPModel, CLIPProcessor
+        import torch
+        root = Path(model_dir).resolve(strict=True)
+        if not root.is_dir():
+            raise ValueError("Expected local model directory")
+        self.model = CLIPModel.from_pretrained(str(root), local_files_only=True, trust_remote_code=False).eval()
+        self.processor = CLIPProcessor.from_pretrained(str(root), local_files_only=True, trust_remote_code=False)
+        self.torch = torch
+
+    def score(self, image, query):
+        inputs = self.processor(text=[query], images=image.convert("RGB"), return_tensors="pt", padding=True)
+        with self.torch.inference_mode():
+            output = self.model(**inputs)
+            a = output.image_embeds
+            b = output.text_embeds
+            return float(self.torch.nn.functional.cosine_similarity(a, b).item())
+
+def assess_image(image, query, verifier, threshold=0.24):
+    """Fail closed when verification is explicitly enabled; scores are not probabilities."""
+    if not query.strip():
+        return {"accepted": False, "reason": "missing_query"}
+    try:
+        score = float(verifier.score(image, query))
+        if not math.isfinite(score) or not -1 <= score <= 1:
+            raise ValueError("Invalid cosine similarity")
+        return {"accepted": score >= threshold, "score": score, "threshold": threshold,
+                "method": "clip_cosine"}
+    except Exception:
+        return {"accepted": False, "reason": "verification_failed"}

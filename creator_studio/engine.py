@@ -16,6 +16,7 @@ from .quality import frame_duration, scene_filter, caption_filter, inspect_expor
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .editorial import review_shots
+from .semantic import SemanticVerifier, assess_image
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -294,6 +295,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     used_stock = set()
     measured_caption_scenes = 0
     pipeline = None
+    verifier = None
+    model_dir = os.getenv('CREATOR_SEMANTIC_MODEL')
+    if model_dir and not cloud_mode():
+        verifier = SemanticVerifier(model_dir)
     if spec['tts'] == 'kokoro':
         from kokoro import KPipeline
         pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
@@ -316,6 +321,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         selected_original = False
         selected_studio = False
         asset_subject = None
+        semantic_evidence = None
         asset_identity = None
         if spec["stock"] and scene["query"]:
             try:
@@ -352,6 +358,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             with Image.open(source) as photo:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
+                                if verifier is not None:
+                                    evidence = assess_image(photo, scene["query"], verifier)
+                                    if not evidence["accepted"]:
+                                        raise ValueError("Image failed semantic verification")
+                                    semantic_evidence = evidence
                                 photo.convert("RGB").save(visual)
                         elif match.get("license") and (local_root or studio_root) and not cloud_mode():
                             source = Path(match["url"])
@@ -382,7 +393,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({"semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
