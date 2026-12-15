@@ -16,3 +16,12 @@ def test_originals_restore_environment(tmp_path, monkeypatch):
         generate.assert_called_once_with(tmp_path / "concepts")
     assert os.environ["CREATOR_STUDIO_MEDIA"] == "previous"
     assert "CREATOR_LOCAL_MEDIA" not in os.environ
+
+
+def test_bounded_animation_profiles():
+    from creator_studio.local_originals import animation_settings
+    import pytest
+    assert animation_settings("draft") == (540, 960, 12)
+    assert animation_settings("editorial") == (720, 1280, 18)
+    with pytest.raises(ValueError):
+        animation_settings("unbounded")

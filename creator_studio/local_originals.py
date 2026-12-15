@@ -4,6 +4,14 @@ import subprocess
 from contextlib import contextmanager
 from pathlib import Path
 
+def animation_settings(preset):
+    """Bounded native render profiles; duration remains two seconds."""
+    profiles = {"draft": (540, 960, 12), "editorial": (720, 1280, 18)}
+    if preset not in profiles:
+        raise ValueError("Unknown animation profile")
+    return profiles[preset]
+
+
 def replace_animated_asset(items, asset_id, filename, duration, source):
     """Replace exactly one identified asset, preserving order and attribution."""
     matches = [i for i, item in enumerate(items) if item.get("source") == asset_id]
@@ -21,17 +29,18 @@ def prepare_originals(root: Path):
     concepts = root / "concepts"
     script = Path(__file__).resolve().parents[1] / "tools" / "studio_render.py"
     animate = os.getenv("CREATOR_STUDIO_ANIMATE") == "1"
+    width, height, fps = animation_settings(os.getenv("CREATOR_ANIMATION_PROFILE", "editorial"))
     command = ["blender", "-b", "--factory-startup", "--python-exit-code", "1",
                "--python", str(script), "--", str(studio)]
-    subprocess.run(command + (["--animate"] if animate else []), check=True, timeout=900)
+    subprocess.run(command + (["--animate", str(width), str(height), str(fps)] if animate else []), check=True, timeout=900)
     if animate:
         import json
         import hashlib
         frames = sorted((studio / "animation").glob("board-*.png"))
-        if len(frames) != 24 or len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= 12:
+        if len(frames) != 2 * fps or len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= fps:
             raise RuntimeError("Invalid original animation frame sequence")
         clip = studio / "board-motion.mp4"
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", "12",
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", str(fps),
                         "-i", str(studio / "animation" / "board-%04d.png"),
                         "-vf", "fps=30,format=yuv420p", "-c:v", "libx264",
                         "-threads", "2", "-t", "2", str(clip)], check=True, timeout=60)

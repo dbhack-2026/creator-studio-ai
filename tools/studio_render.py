@@ -117,12 +117,18 @@ import json
 # Opt-in bounded camera animation prototype; stills remain the default.
 if "--animate" in sys.argv[sys.argv.index("--")+2:]:
     scene.cycles.samples=12
+    args = sys.argv[sys.argv.index("--animate")+1:]
+    width, height, fps = map(int, args[:3]) if args else (540, 960, 12)
+    if (width, height, fps) not in ((540, 960, 12), (720, 1280, 18)):
+        raise ValueError("Unsupported bounded animation profile")
+    scene.render.resolution_x=width
+    scene.render.resolution_y=height
     scene.render.resolution_percentage=100
-    scene.render.fps=12
+    scene.render.fps=fps
     scene.frame_start=1
-    scene.frame_end=24
+    scene.frame_end=2*fps
     cam.data.lens=58
-    for frame_number, loc in [(1,(3,-4,4)),(12,(2.5,-4.3,3.7)),(24,(1.8,-4.5,3.4))]:
+    for frame_number, loc in [(1,(3,-4,4)),(fps,(2.5,-4.3,3.7)),(2*fps,(1.8,-4.5,3.4))]:
         scene.frame_set(frame_number)
         cam.location=loc
         aim(cam,(0,0,.55))
