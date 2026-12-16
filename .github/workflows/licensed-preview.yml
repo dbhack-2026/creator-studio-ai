@@ -87,6 +87,7 @@ jobs:
           assert all(s.get("semantic_evidence", {}) and s["semantic_evidence"]["accepted"] for s in shots if s["kind"] in ("licensed_photo", "stock_footage")), "Unverified external media"
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
           print("Presentation review:", report.get("presentation_review"))
+          print("Decoded frame motion:", {k:v for k,v in report.get("frame_motion_review", {}).items() if k != "shots"})
           if os.environ.get("REQUIRE_INTERNET_MEDIA") == "true":
               assert report.get("presentation_review", {}).get("status") == "candidate_pending_human_review", "Presentation screen-time gate failed"
               assert realistic * 2 > len(shots), "Editorial candidate requires majority verified real-world media"

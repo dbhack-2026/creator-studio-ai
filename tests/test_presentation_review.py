@@ -26,7 +26,7 @@ class PresentationReviewTests(unittest.TestCase):
         clips=[{"kind":"stock_footage","duration_seconds":2,"semantic_evidence":{"accepted":True}}]*5
         slides=[{"kind":"original_motion_graphic","duration_seconds":20}]
         self.assertIn("standalone_slide_dominance",assess_presentation(clips+slides,narration_engine="kokoro")["blockers"])
-        candidate=assess_presentation(clips+[{"kind":"original_motion_graphic","duration_seconds":2}],narration_engine="kokoro")
+        candidate=assess_presentation(clips+[{"kind":"original_motion_graphic","duration_seconds":1}],narration_engine="kokoro", frame_motion={"status":"sampled","candidate_screen_fraction":.8})
         self.assertEqual(candidate["status"],"candidate_pending_human_review")
         self.assertTrue(candidate["requires_human_review"])
         self.assertEqual(assess_presentation([{"kind":"stock_footage"}],narration_engine="kokoro")["status"],"insufficient_evidence")
@@ -60,6 +60,9 @@ class PresentationReviewTests(unittest.TestCase):
             self.assertEqual(result["visual_sources"][0]["kind"],"stock_footage")
             self.assertEqual(result["visual_sources"][0]["annotation_status"],"rendered")
             self.assertEqual(result["presentation_review"]["slide_screen_fraction"],0)
+            self.assertEqual(result["frame_motion_review"]["status"],"sampled")
+            self.assertFalse(result["frame_motion_review"]["purposeful_motion_verified"])
+            self.assertEqual(result["presentation_review"]["frame_motion_candidate_fraction"],result["frame_motion_review"]["candidate_screen_fraction"])
             self.assertTrue(result["visual_sources"][0]["duration_seconds"]>0)
             for media,name in ((source,"source"),(root/"with"/"segment-01.mp4","overlay")):
                 subprocess.run(["ffmpeg","-v","error","-y","-ss","0.4","-i",str(media),"-frames:v","1",str(root/(name+".png"))],check=True)

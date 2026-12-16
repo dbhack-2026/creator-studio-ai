@@ -17,6 +17,7 @@ from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
+from .frame_motion import review_export_motion
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
@@ -514,6 +515,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["visual_sources"] = visual_sources
     result["editorial_review"] = review_shots(visual_sources)
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
-    result["presentation_review"] = assess_presentation(visual_sources, narration_engine=spec["tts"])
+    result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"])
+        if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
+    result["presentation_review"] = assess_presentation(visual_sources, narration_engine=spec["tts"],
+                                                        frame_motion=result["frame_motion_review"])
     atomic_json(folder/"result.json",result)
     return result
