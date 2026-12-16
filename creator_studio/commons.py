@@ -1,4 +1,4 @@
-"""Opt-in Wikimedia photo acquisition for local rendering only."""
+"""Opt-in Wikimedia photo and footage acquisition for local rendering only."""
 import requests
 from urllib.parse import urlsplit
 from pathlib import Path
@@ -6,6 +6,7 @@ from html import unescape
 import re
 import logging
 from collections import Counter
+from itertools import islice
 
 log = logging.getLogger(__name__)
 
@@ -25,35 +26,69 @@ def relevance(query, title):
     """Prefer subject matches; ignore generic file extensions and filler words."""
     stop = {"file", "jpg", "jpeg", "png", "the", "a", "of", "in", "and", "with"}
     def tokens(value):
-        return set(re.findall(r"[a-z0-9]+", value.lower())) - stop
+        return set(re.findall(r"[^\W_]+", value.casefold())) - stop
     wanted = tokens(query)
     return len(wanted & tokens(title)) / max(1, len(wanted))
 
 
-def discover_once(query, video=False):
+LICENSE_CATEGORIES = ("CC-BY-4.0", "CC-Zero")
+MAX_LICENSE_RESULTS = 8
+
+
+def canonical_license_url(value):
+    """Accept canonical and localized deed URLs only for already approved rights."""
+    if not isinstance(value, str):
+        return ""
+    try:
+        p = urlsplit(value.strip())
+        if p.scheme not in ("http", "https") or p.netloc != "creativecommons.org" or p.query or p.fragment:
+            return ""
+        path = p.path.rstrip("/")
+        path = re.sub(r"/deed\.[a-z]{2,3}(?:[-_][a-zA-Z0-9]{2,8})?$", "", path)
+        canonical = "https://creativecommons.org" + path + "/"
+        return canonical if canonical in LICENSES else ""
+    except ValueError:
+        return ""
+
+
+def metadata_text(value):
+    if not isinstance(value, str):
+        return ""
+    return unescape(re.sub("<[^>]*>", " ", value[:4000])).strip()
+
+
+def discover_once(query, video=False, *, license_category=None):
+    if license_category is not None and license_category not in LICENSE_CATEGORIES:
+        raise ValueError("Unsupported discovery category")
+    # Do not let a user-provided subject inject Commons search operators.
+    expression = query[:90] if license_category is None else " ".join(re.findall(r"[^\W_]+", query[:90]))
+    if not expression.strip():
+        return []
+    if license_category is not None:
+        expression += f' incategory:"{license_category}"'
     response = requests.get("https://commons.wikimedia.org/w/api.php", params={
-        "action":"query","format":"json","generator":"search","gsrsearch":query[:90] + (" filetype:video" if video else " filetype:bitmap"),
-        "gsrnamespace":6,"gsrlimit":16,"prop":"imageinfo",
-        "iiprop":"url|mime|size|extmetadata","iiextmetadatafilter":"Artist|LicenseUrl|Restrictions",
-        "iiurlwidth":1920}, headers=HEADERS, timeout=15, allow_redirects=False)
+        "action":"query","format":"json","generator":"search","gsrsearch":expression + (" filetype:video" if video else " filetype:bitmap"),
+        "gsrnamespace":6,"gsrlimit":MAX_LICENSE_RESULTS if license_category else 16,"prop":"imageinfo",
+        "iiprop":"url|mime|size|extmetadata","iiextmetadatafilter":"Artist|LicenseUrl|Restrictions|ImageDescription" if license_category else "Artist|LicenseUrl|Restrictions",
+        "iiurlwidth":1920}, headers=HEADERS, timeout=8 if license_category else 15, allow_redirects=False)
     if response.status_code != 200:
         log.warning('Commons search HTTP status %s', response.status_code)
         return []
     results = []
     rejected = Counter()
-    for page in response.json().get("query",{}).get("pages",{}).values():
-        for info in page.get("imageinfo",[]):
+    for page in islice(response.json().get("query",{}).get("pages",{}).values(),
+                        MAX_LICENSE_RESULTS if license_category else 16):
+        for info in islice(page.get("imageinfo",[]), 1):
             meta = info.get("extmetadata",{})
-            license_url = meta.get("LicenseUrl",{}).get("value","").replace("http://","https://",1)
-            artist = unescape(re.sub("<[^>]*>","",meta.get("Artist",{}).get("value",""))).strip()
+            raw_license = meta.get("LicenseUrl",{}).get("value","")
+            license_url = canonical_license_url(raw_license)
+            artist = metadata_text(meta.get("Artist",{}).get("value",""))
             url = info.get("url","") if video else info.get("thumburl",info.get("url",""))
             source = info.get("descriptionurl","")
-            # Wikimedia sometimes omits the trailing slash in canonical license URLs.
-            license_url = license_url.strip().rstrip("/") + "/"
             if license_url not in LICENSES:
                 rejected["unsupported_license"] += 1
                 # Log only a bounded, sanitized license identifier, not arbitrary metadata.
-                log.warning("Unsupported Commons license: %s", re.sub(r"[^a-zA-Z0-9:/._-]", "?", license_url[:120]))
+                log.warning("Unsupported Commons license: %s", re.sub(r"[^a-zA-Z0-9:/._-]", "?", str(raw_license)[:120]))
                 continue
             if not artist:
                 rejected["missing_artist"] += 1
@@ -72,13 +107,44 @@ def discover_once(query, video=False):
             if video and (not isinstance(info.get("size"), int) or not 0 < info["size"] <= 80*1024*1024):
                 continue
             score = relevance(query, page.get("title", ""))
-            if score < 0.67:
+            description = metadata_text(meta.get("ImageDescription",{}).get("value",""))
+            if license_category:
+                # Search metadata is a retrieval hint, never visual certification.
+                # All query words must appear across title and description, with
+                # at least one specific word in title. Pixel gate is still mandatory.
+                combined = relevance(query, page.get("title", "") + " " + description)
+                if score <= 0 or combined < 1.0:
+                    rejected["relevance"] += 1
+                    continue
+            elif score < 0.67:
                 rejected["relevance"] += 1
                 continue
             results.append({"title":page.get("title", ""), "relevance":score,"url":url,"source":source,"photographer":artist,"license":LICENSES[license_url],
                             "license_url":license_url,"kind":"video" if video else "image","provider":"commons"})
+            if license_category:
+                results[-1].update(description=description, discovery_category=license_category)
     log.warning('Commons search: %d accepted, rejected=%s', len(results), dict(rejected))
     return sorted(results, key=lambda item: -item['relevance'])
+
+def discover_licensed(query, video=False):
+    """Two bounded category buckets; never infer license from category membership."""
+    unique = {}
+    for category in LICENSE_CATEGORIES:
+        try:
+            items = discover_once(query, video, license_category=category)
+        except (requests.RequestException, ValueError) as exc:
+            log.warning("Commons category discovery failed: %s", type(exc).__name__)
+            continue
+        for item in items[:MAX_LICENSE_RESULTS]:
+            unique.setdefault(item["source"], item)
+    log.warning("Commons license-first %s: %d eligible subjects",
+                "video" if video else "photo", len(unique))
+    return sorted(unique.values(), key=lambda item: -item["relevance"])
+
+
+def discover_licensed_video(query):
+    return discover_licensed(query, video=True)
+
 
 def discover(query):
     return discover_once(query)

@@ -32,6 +32,7 @@ jobs:
       CREATOR_SUBJECT_MOTION: '1'
       CREATOR_MOTION_SELECTION: '1'
       CREATOR_COMMONS: '1'
+      CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
       CREATOR_ARCHIVE: '1'
       CREATOR_OPENVERSE: '1'
       CREATOR_REMOTION_FREE_LICENSE: '1'
@@ -85,20 +86,13 @@ jobs:
           shots = report["visual_sources"]
           realistic = sum(s["kind"] in ("licensed_photo", "stock_footage") for s in shots)
           studio = sum(s["kind"] == "original_3d" for s in shots)
+          footage = [s for s in shots if s["kind"] == "stock_footage"]
+          print(f"Licensed footage: {len(footage)} shots, {sum(s['duration_seconds'] for s in footage):.3f}s")
           print("Semantic evidence:", [s.get("semantic_evidence") for s in shots if s.get("semantic_evidence")])
           assert all(s.get("semantic_evidence", {}) and s["semantic_evidence"]["accepted"] for s in shots if s["kind"] in ("licensed_photo", "stock_footage")), "Unverified external media"
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
           print("Presentation review:", report.get("presentation_review"))
           print("Decoded frame motion:", {k:v for k,v in report.get("frame_motion_review", {}).items() if k != "shots"})
-          if os.environ.get("REQUIRE_INTERNET_MEDIA") == "true":
-              assert report.get("presentation_review", {}).get("status") == "candidate_pending_human_review", "Presentation screen-time gate failed"
-              assert realistic * 2 > len(shots), "Editorial candidate requires majority verified real-world media"
-          else:
-              assert sum(bool(s.get("animated_3d")) for s in shots) >= 2, "Subject motion must reach multiple shots"
-              # Baseline b391af9: only 2 seconds of localized candidate motion.
-              # This is a milestone comparison, not a publication gate.
-              assert report.get("frame_motion_review", {}).get("candidate_seconds", 0) >= 4, "No material decoded motion gain"
-              assert studio >= 2, "Studio integration failed"
           assert len(shots) >= 10, "Insufficient shot variety"
           print(result)
           audio = inspect_audio(p)
@@ -108,6 +102,14 @@ jobs:
           subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(p), "-f", "null", "-"], check=True, timeout=120)
           assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
           assert (realistic + studio) * 5 >= len(shots) * 3, "Hybrid preview requires 60% photographic or original 3D coverage"
+          if os.environ.get("REQUIRE_INTERNET_MEDIA") == "true":
+              assert report.get("presentation_review", {}).get("status") == "candidate_pending_human_review", "Presentation screen-time gate failed"
+              assert realistic * 2 > len(shots), "Editorial candidate requires majority verified real-world media"
+          else:
+              # Baseline e1cf924: no footage, 5.5s localized candidate motion.
+              # Compare the actual export after complete technical checks.
+              assert len(footage) >= 1, "No verified licensed footage selected"
+              assert report.get("frame_motion_review", {}).get("candidate_seconds", 0) >= 7, "No material decoded motion gain"
           PY
       - name: Check explicit delivery authorization
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo

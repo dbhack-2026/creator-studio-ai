@@ -54,7 +54,7 @@ def contextual_rank(items, subject, narration):
 
 def capabilities(*, subject, narration, orientation, cloud, semantic,
                  enabled, pexels_video, pexels_photo, commons_video, commons_photo,
-                 archive_video, openverse_photo, studio, local):
+                 archive_video, openverse_photo, studio, local, license_first=False):
     """Ordered provider registry; cloud keeps its existing Pexels-only policy."""
     queries = discovery_queries(subject, narration)
     if not queries:
@@ -76,11 +76,11 @@ def capabilities(*, subject, narration, orientation, cloud, semantic,
         result.append(entry("commons", "image", commons_photo, main))
     # At most one contextual search per provider, after the primary attempts.
     # Only extend discovery when actual pixel verification is enabled.
-    if semantic and "commons" in enabled and len(main) <= 118 and '"' not in main:
+    if semantic and not license_first and "commons" in enabled and len(main) <= 118 and '"' not in main:
         result.append(entry("commons", "image", commons_photo, '"' + main + '"'))
     if semantic and len(queries) > 1:
         extra = queries[1]
-        if "commons" in enabled:
+        if "commons" in enabled and not license_first:
             result.append(entry("commons", "image", commons_photo, extra))
         if "openverse" in enabled:
             result.append(entry("openverse", "image", openverse_photo, extra))
@@ -103,5 +103,6 @@ def selection_evidence(match, *, fallback_style=None):
     return {"asset_provider": match.get("provider") or "curated_local",
             "asset_license": match.get("license"), "asset_source": match.get("source"),
             "asset_creator": match.get("photographer"), "asset_license_url": match.get("license_url"),
+            "discovery_category": match.get("discovery_category"),
             "composition_id": composition,
             "composition_method": "declared_asset_metadata" if composition else "unknown"}

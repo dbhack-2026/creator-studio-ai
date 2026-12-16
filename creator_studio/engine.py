@@ -358,12 +358,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
                 enabled = {provider for provider in ("commons", "openverse", "archive")
                            if os.getenv("CREATOR_" + provider.upper()) == "1"}
+                license_discovery = verifier is not None and not cloud_mode() and os.getenv("CREATOR_COMMONS_LICENSE_DISCOVERY") == "1"
                 plan = capabilities(
                     subject=scene["query"], narration=scene["narration"],
                     orientation="portrait" if h > w else "landscape",
                     cloud=cloud_mode(), semantic=verifier is not None, enabled=enabled,
                     pexels_video=search_stock, pexels_photo=pexels.discover,
-                    commons_video=commons.discover_video, commons_photo=commons.discover,
+                    commons_video=commons.discover_licensed_video if license_discovery else commons.discover_video,
+                    commons_photo=commons.discover_licensed if license_discovery else commons.discover,
+                    license_first=license_discovery,
                     archive_video=archive_media.discover, openverse_photo=openverse.discover,
                     studio=(lambda q: local_candidates(Path(studio_root), q)) if studio_root else None,
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
