@@ -175,3 +175,19 @@ class ArchiveSecurityTests(TestCase):
                 data["metadata"]["licenseurl"] = "https://example.org/unknown"
                 with patch.object(archive_media.requests, "get", side_effect=[search, metadata]):
                     self.assertEqual(archive_media.discover(subject), [])
+
+
+class ContextRankingTests(TestCase):
+    def test_narration_specific_ranking(self):
+        from creator_studio.visual_plan import contextual_rank
+        for subject, context, wrong in [
+            ("smart glasses", "navigation display", "drinking glasses"),
+            ("volcanic eruption", "lava flows", "volcanic resort"),
+            ("mountain railway", "curved tracks", "mountain hotel"),
+        ]:
+            with self.subTest(subject=subject):
+                good = {"title": subject + " " + context}
+                generic = {"title": subject}
+                bad = {"title": wrong}
+                self.assertEqual(contextual_rank([bad, generic, good], subject, context),
+                                 [good, generic, bad])
