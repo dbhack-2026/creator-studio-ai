@@ -111,3 +111,7 @@ and verifies the original filename's storage shard. Content byte count and
 SHA-1/SHA-256 checks, media probes and actual semantic gates remain unchanged.
 The captured public response metadata fixture covers both original videos;
 no source footage is stored in the repository.
+
+### Experimental fixed composition for portrait footage
+
+Local development only: `CREATOR_REFRAME_SELECTION=1` requires the existing motion and interval selection opt-ins. For sufficiently wide approved local handoff or exact Commons video, three failed visual-subject checks on the centered opening can trigger a fixed left or right crop of that same opening. Both subject and full narration must pass on every sampled frame. Context-only failures still use the original temporal search; a decode failure is not evidence of a missing subject. The alternative crops replace, rather than add to, the existing allowance of two alternate windows per clip and four per render. The selected anchor is shared by verification, source motion probing and FFmpeg export, and recorded as `source_crop_anchor` and in semantic/interval evidence. This is not a moving-camera effect or a guarantee of relevance. No additional downloads, rights exemptions, model threshold changes or cloud capabilities.

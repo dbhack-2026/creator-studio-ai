@@ -19,7 +19,7 @@ from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
-from .motion_selection import MotionSelectionBudget, select_verified_interval
+from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
@@ -293,12 +293,13 @@ def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> list
              "-s", "155", "-w", str(path), "--", text])
         return []
 
-def verification_crop(image, width, height):
+def verification_crop(image, width, height, crop_anchor=.5):
     """Score the visible output-aspect content, not discarded landscape edges."""
     # Bound the verifier input while preserving the exact target aspect.
     scale = 640 / max(width, height)
     return ImageOps.fit(image.convert("RGB"),
-                        (max(1, round(width * scale)), max(1, round(height * scale))))
+                        (max(1, round(width * scale)), max(1, round(height * scale))),
+                        centering=(crop_anchor,.5))
 
 
 def preferred_studio_motion(root, query, length, size, budget):
@@ -343,6 +344,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     used_stock = set()
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
+    reframe_selection = interval_selection and os.getenv("CREATOR_REFRAME_SELECTION") == "1"
     prefer_studio_motion = motion_budget.enabled and os.getenv("CREATOR_PREFER_STUDIO_MOTION") == "1"
     continuous_original_motion = not cloud_mode() and os.getenv("CREATOR_CONTINUOUS_ORIGINAL_MOTION") == "1"
     measured_caption_scenes = 0
@@ -424,6 +426,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     semantic_evidence = None
                     candidate_motion = match.get("_preflight_motion") if match.get("license") == "original" and match.get("visual_type") == "studio_3d" and not match.get("provider") else None
                     candidate_start = 0.0
+                    wide_reference = False
                     candidate_intervals = None
                     stage = "acquisition"
                     try:
@@ -484,6 +487,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                 clip_seconds=float(info["format"]["duration"])
                                 if len(dims)!=1 or dims[0]["codec_name"] not in (("h264","hevc","vp8","vp9","av1","theora") if match.get("acquisition") == "commons_exact_reference" else ("h264","hevc","vp8","vp9","av1")) or not 480<=min(dims[0]["width"],dims[0]["height"])<=max(dims[0]["width"],dims[0]["height"])<=3840 or not length<=clip_seconds<600:
                                     raise ValueError("Web handoff requires a complete sufficiently sized edit")
+                                wide_reference = h>w and dims[0]["width"]/dims[0]["height"] > (w/h)*1.5
                             else:
                                 clip_seconds = duration(visual)
                             if verifier is not None and requires_pixel_gate(match):
@@ -492,7 +496,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                     raise ValueError("External footage too short for edit")
                                 frame = folder/f"verify-{i:02}.png"
                                 stage = "clip_semantics"
-                                def verify_at(offset):
+                                def verify_at(offset, crop_anchor=.5):
                                     frames = []
                                     try:
                                         for fraction in (.15, .5, .85):
@@ -500,16 +504,20 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                             at = offset + min(clip_seconds-offset, length)*fraction
                                             run(["ffmpeg","-y","-v","error","-ss",f"{at:.6f}","-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
                                             with Image.open(frame) as photo:
-                                                frames.append(verification_crop(photo, w, h))
+                                                frames.append(verification_crop(photo, w, h, crop_anchor))
                                         return assess_editorial_clip(frames, scene["query"], scene["narration"], verifier)
                                     except (OSError, RuntimeError, subprocess.SubprocessError):
                                         return {"accepted": False, "reason": "sample_decode_failed"}
                                     finally:
                                         frame.unlink(missing_ok=True)
                                 if interval_selection:
-                                    chosen, candidate_intervals = select_verified_interval(
-                                        visual, clip_seconds, length, (w,h), motion_budget,
-                                        verify_at, allow_alternates=True)
+                                    if reframe_selection and wide_reference:
+                                        chosen, candidate_intervals = select_verified_reframe(
+                                            visual, clip_seconds, length, (w,h), motion_budget, verify_at)
+                                    else:
+                                        chosen, candidate_intervals = select_verified_interval(
+                                            visual, clip_seconds, length, (w,h), motion_budget,
+                                            verify_at, allow_alternates=True)
                                     __import__("logging").getLogger(__name__).warning(
                                         "Verified interval attempts for scene %d: %s", i, candidate_intervals)
                                     if chosen is None:
@@ -587,6 +595,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
+        crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
+        if crop_anchor != .5:
+            visual_sources[-1]["source_crop_anchor"]=crop_anchor
         if interval_evidence is not None:
             visual_sources[-1].update(source_start_seconds=source_start,
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
@@ -614,7 +625,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             inputs = ["-stream_loop","-1","-i",str(visual)]
         else:
             inputs = ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = (playback_filter + "," if playback_filter else "") + scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length) + reveal
+        vf = (playback_filter + "," if playback_filter else "") + scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length, crop_anchor=crop_anchor) + reveal
         annotation_inputs = [arg for path, *_ in annotations for arg in ("-i", str(path))]
         video_args = (["-filter_complex_threads","1","-filter_complex",overlay_graph(vf,annotations),"-map","[vout]"]
                       if annotations else ["-map","0:v:0","-vf",vf])

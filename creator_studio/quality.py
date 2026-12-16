@@ -11,8 +11,12 @@ def frame_duration(seconds: float, fps: int = 30) -> float:
     return max(1.0, math.ceil(seconds * fps) / fps)
 
 
-def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seconds: float = 6.0) -> str:
+def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seconds: float = 6.0, *, crop_anchor: float = .5) -> str:
     base = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
+    if crop_anchor not in (0., .5, 1.) or isinstance(crop_anchor, bool):
+        raise ValueError("Unsupported horizontal frame composition")
+    if crop_anchor != .5:
+        base += f":x=(iw-ow)*{crop_anchor:.1f}:y=(ih-oh)/2"
     if animated:
         # Oversample before zooming to reduce integer-position jitter.
         frames = max(1, round(frame_duration(seconds) * 30) - 1)

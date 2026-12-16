@@ -79,7 +79,7 @@ def compare_frames(left, right):
             "changed_fraction":round(changed,4)}
 
 
-def sample_shot(video, start, duration, *, deadline=None, output_size=None):
+def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop_anchor=.5):
     """Decode <=12 small gray samples from the actual final export."""
     if duration <= .8:
         return {"status":"insufficient_duration","sample_count":0,"candidate_seconds":0.0}
@@ -94,7 +94,9 @@ def sample_shot(video, start, duration, *, deadline=None, output_size=None):
         # Center crop matching the actual edit before resizing the sample.
         # The numeric ratio is generated internally, never user filter text.
         ratio=w/h
-        crop=f"crop=w='min(iw,ih*{ratio:.8f})':h='min(ih,iw/{ratio:.8f})',"
+        if crop_anchor not in (0., .5, 1.) or isinstance(crop_anchor,bool):
+            raise ValueError("Unsupported horizontal frame composition")
+        crop=f"crop=w='min(iw,ih*{ratio:.8f})':h='min(ih,iw/{ratio:.8f})':x='(iw-ow)*{crop_anchor:.1f}':y='(ih-oh)/2',"
     cmd = ["ffmpeg","-nostdin","-v","error","-threads","1","-ss",f"{start+edge:.6f}",
            "-i",str(video),"-t",f"{span:.6f}","-an","-sn","-dn","-filter_threads","1",
            "-vf",f"fps={fps:.8f},{crop}scale={SIZE[0]}:{SIZE[1]}:flags=area,format=gray",
