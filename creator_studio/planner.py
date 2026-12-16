@@ -4,6 +4,33 @@ from urllib.parse import urlsplit
 from .engine import validate
 from .visual_plan import discovery_queries
 
+
+# Renderer-independent draft direction. Timing is provisional until narration
+# is synthesized; this contract does not claim that a renderer executed it.
+def direct_shots(scenes):
+    profiles = (
+        ("hook", "wide", "slow_push", "high_contrast", "footage", "headline", "impact", "cut"),
+        ("explain", "detail", "lateral_track", "soft_directional", "footage", "keyword", "subtle", "match_cut"),
+        ("context", "medium", "parallax", "natural", "motion_graphics", "annotation", "ambient", "cut"),
+        ("close", "wide", "slow_pull", "soft_directional", "original_3d", "takeaway", "resolve", "fade"),
+    )
+    shots = []
+    start = 0.0
+    for index, scene in enumerate(scenes):
+        purpose, composition, camera, lighting, provider, typography, audio, transition = profiles[min(index, len(profiles)-1)]
+        duration = round(max(2.0, len(scene["narration"].split()) / 2.5 + 0.4), 2)
+        shots.append(dict(scene_index=index, purpose=purpose, composition=composition,
+                          camera=camera, lighting=lighting, preferred_provider=provider,
+                          typography=typography, audio_cue=audio, transition=transition,
+                          query=scene.get("query", ""), narration=scene["narration"],
+                          source_url=scene.get("source_url"), start_seconds=round(start, 2),
+                          duration_seconds=duration))
+        start += duration
+    return {"schema_version": 1, "timing": "estimated_pending_narration",
+            "style": {"palette": "coherent_neutral", "caption_safe_area": 0.12},
+            "duration_seconds": round(start, 2), "shots": shots,
+            "execution_status": "draft_not_rendered"}
+
 def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str] | None = None) -> dict:
     topic = " ".join(topic.split())
     if not 1 <= len(topic) <= 80:
@@ -50,7 +77,7 @@ def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str
                 item["source_url"] = source_urls[index - 1]
         item["query"] = query[:120]
     spec=validate({"title":topic,"scenes":items})
-    return {"project":spec,"metadata":{"title":topic,
+    return {"project":spec,"direction":direct_shots(items),"metadata":{"title":topic,
         "description":"A short exploration of "+topic+". Review all factual claims before publishing.",
         "keywords":list(dict.fromkeys(re.findall(r"[a-zA-Z0-9]+",topic.lower())))[:8],
         "provenance":provenance,"review_required":True,"research_verified":False,
