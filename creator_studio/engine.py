@@ -355,6 +355,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         verifier = SemanticVerifier(model_dir)
     handoff_entries = []
     exact_references = None
+    verified_search = (commons_reference.VerifiedVideoSearch() if verifier is not None and not cloud_mode()
+                       and os.getenv("CREATOR_COMMONS_VERIFIED_SEARCH")=="1" else None)
     handoff_manifest = os.getenv('CREATOR_WEB_HANDOFF')
     if handoff_manifest and not cloud_mode() and not compact_mode() and verifier is not None:
         handoff_entries = web_handoff.load_handoff(handoff_manifest)
@@ -404,7 +406,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     orientation="portrait" if h > w else "landscape",
                     cloud=cloud_mode(), semantic=verifier is not None, enabled=enabled,
                     pexels_video=search_stock, pexels_photo=pexels.discover,
-                    commons_video=commons.discover_licensed_video if license_discovery else commons.discover_video,
+                    commons_video=(lambda q: verified_search.discover(q,scene["narration"])) if verified_search is not None else (commons.discover_licensed_video if license_discovery else commons.discover_video),
                     commons_photo=commons.discover_licensed if license_discovery else commons.discover,
                     license_first=license_discovery,
                     archive_video=archive_media.discover, openverse_photo=openverse.discover,

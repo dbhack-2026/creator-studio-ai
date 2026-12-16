@@ -161,7 +161,7 @@ def discover_video(query):
     return discover_once(query, video=True)
 
 
-def download(url, target: Path, video=False):
+def download(url, target: Path, video=False, *, expected_bytes=None):
     if not allowed(url):
         raise ValueError("Unapproved media host")
     try:
@@ -172,10 +172,16 @@ def download(url, target: Path, video=False):
                 log.warning("Commons download rejected: HTTP %d, allowed MIME=%s", r.status_code, mime_ok)
                 raise ValueError("Invalid Commons media response")
             limit = (80 if video else 15)*1024*1024
+            if expected_bytes is not None:
+                if type(expected_bytes) is not int or not 0 < expected_bytes <= limit:
+                    raise ValueError("Invalid expected media size")
+                limit = expected_bytes
             announced = r.headers.get("Content-Length")
             if announced is not None and (not announced.isascii() or not announced.isdigit() or len(announced)>10 or not 0 < int(announced) <= limit):
                 log.warning("Commons download rejected: invalid or oversized content length")
                 raise ValueError("Invalid Commons content length")
+            if expected_bytes is not None and announced is not None and int(announced) != expected_bytes:
+                raise ValueError("Media size differs from verified metadata")
             total = 0
             with target.open("wb") as f:
                 for chunk in r.iter_content(65536):
@@ -183,9 +189,10 @@ def download(url, target: Path, video=False):
                     if total > limit:
                         raise ValueError("Media too large")
                     f.write(chunk)
-            if total == 0 or (announced is not None and not r.headers.get("Content-Encoding") and total != int(announced)):
+            if total == 0 or (expected_bytes is not None and total != expected_bytes) or (announced is not None and not r.headers.get("Content-Encoding") and total != int(announced)):
                 log.warning("Commons download rejected: empty or incomplete response")
                 raise ValueError("Incomplete Commons download")
     except Exception:
         target.unlink(missing_ok=True)
         raise
+

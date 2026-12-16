@@ -7,6 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 from . import commons, web_handoff
+from .visual_plan import contextual_rank
 
 log = logging.getLogger(__name__)
 API = "https://commons.wikimedia.org/w/api.php"
@@ -98,7 +99,11 @@ def resolve(source):
     pages=json.loads(payload).get("query",{}).get("pages",[])
     if len(pages)!=1:
         return reject("page_count")
-    page=pages[0]
+    return verified_page(pages[0],title)
+
+
+def verified_page(page,title):
+    """Strict identity/rights checks shared with fresh official search responses."""
     if page.get("ns")!=6 or page.get("title","").replace("_"," ")!=title or page.get("missing") or page.get("invalid"):
         return reject("page_identity")
     infos=page.get("imageinfo",[])
@@ -135,7 +140,7 @@ def resolve(source):
 
 def download_verified(match,target):
     """Verify actual bytes before any FFmpeg probe; retain SHA-256 for provenance."""
-    commons.download(match["url"],target,video=True)
+    commons.download(match["url"],target,video=True,expected_bytes=match["asset_bytes"])
     try:
         if target.stat().st_size!=match["asset_bytes"]:
             raise ValueError("Reference size changed")
@@ -183,3 +188,78 @@ class ReferenceDiscovery:
                 log.warning("Commons exact reference failed: %s",type(exc).__name__)
         log.warning("Commons exact references: %d accepted from %d lookups",len(matches),count)
         return matches
+
+
+class VerifiedVideoSearch:
+    """One category-independent official video search per shot, local opt-in.
+
+    Unlike category membership, actual LicenseUrl decides eligibility. Reuse
+    strict original identity, byte hash and probe rules from exact references.
+    A render-wide conservative reservation includes even rejected downloads.
+    """
+    MAX_SEARCHES = 12
+    MAX_RESULTS = 16
+    MAX_PER_SEARCH = 2
+
+    def __init__(self):
+        self.remaining = self.MAX_SEARCHES
+        self.remaining_bytes = MAX_BYTES
+        self.seen = set()
+
+    def discover(self, query, narration):
+        if self.remaining <= 0 or self.remaining_bytes <= 0:
+            return []
+        expression = " ".join(re.findall(r"[^\W_]+", query[:90]))
+        if not expression:
+            return []
+        self.remaining -= 1
+        try:
+            with requests.get(API, params={
+                "action":"query","format":"json","formatversion":2,
+                "generator":"search","gsrsearch":expression+" filetype:video",
+                "gsrnamespace":6,"gsrlimit":self.MAX_RESULTS,"prop":"imageinfo",
+                "iiprop":"url|mime|size|sha1|extmetadata",
+                "iiextmetadatafilter":"Artist|LicenseUrl|Restrictions|ImageDescription"},
+                headers=commons.HEADERS,timeout=(5,8),stream=True,allow_redirects=False) as response:
+                if response.status_code != 200:
+                    return []
+                payload=bytearray()
+                for block in response.iter_content(16384):
+                    payload.extend(block)
+                    if len(payload)>MAX_RESPONSE:
+                        return []
+            pages=json.loads(payload).get("query",{}).get("pages",[])
+            if not isinstance(pages,list):
+                return []
+            eligible=[]
+            for page in pages[:self.MAX_RESULTS]:
+                try:
+                    title=page.get("title","")
+                    if not isinstance(title,str) or title in self.seen:
+                        continue
+                    # No inferred rights or URLs from title/search rank.
+                    match=verified_page(page,title)
+                    if not match:
+                        continue
+                    if commons.relevance(query,title)<=0 or commons.relevance(query,title+" "+match["description"])<1.0:
+                        continue
+                    eligible.append(match)
+                except (ValueError,TypeError,KeyError,AttributeError):
+                    continue
+            accepted=[]
+            for match in contextual_rank(eligible,query,narration):
+                title=match["title"]
+                if title in self.seen or match["asset_bytes"]>self.remaining_bytes:
+                    continue
+                self.seen.add(title)
+                self.remaining_bytes-=match["asset_bytes"]
+                match["shot_key"]=web_handoff.shot_key(query,narration)
+                match["discovery_category"]="all_supported_rights_verified_search"
+                accepted.append(match)
+                if len(accepted)>=self.MAX_PER_SEARCH:
+                    break
+            log.warning("Commons verified search: %d eligible, %d reserved",len(eligible),len(accepted))
+            return accepted
+        except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
+            log.warning("Commons verified search failed")
+            return []
