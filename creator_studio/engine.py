@@ -300,6 +300,31 @@ def verification_crop(image, width, height):
                         (max(1, round(width * scale)), max(1, round(height * scale))))
 
 
+def preferred_studio_motion(root, query, length, size, budget):
+    """Preflight a bounded, subject-matched original clip before static media.
+
+    This is a motion proxy, not human relevance or editorial approval. Weak or
+    unavailable motion is left for the existing normal provider fallback.
+    """
+    accepted = []
+    candidates = [item for item in local_candidates(Path(root), query)
+                  if item.get("kind") == "video" and item.get("license") == "original"
+                  and item.get("visual_type") == "studio_3d"]
+    for item in candidates[:2]:
+        if not budget.available():
+            break
+        try:
+            path = Path(item["url"])
+            if path.stat().st_size > MAX_BYTES:
+                continue
+            evidence = budget.assess(path, duration(path), length, size)
+            if evidence.get("status") == "sampled" and (evidence.get("candidate_fraction") or 0) >= .35:
+                accepted.append({**item, "_preflight_motion": evidence})
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError):
+            continue
+    return accepted
+
+
 def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
@@ -317,6 +342,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     used_stock = set()
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
+    prefer_studio_motion = motion_budget.enabled and os.getenv("CREATOR_PREFER_STUDIO_MOTION") == "1"
     measured_caption_scenes = 0
     pipeline = None
     verifier = None
@@ -372,6 +398,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     license_first=license_discovery,
                     archive_video=archive_media.discover, openverse_photo=openverse.discover,
                     studio=(lambda q: local_candidates(Path(studio_root), q)) if studio_root else None,
+                    studio_motion=(lambda q: preferred_studio_motion(studio_root, q, length, (w,h), motion_budget)) if studio_root and prefer_studio_motion else None,
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
                 providers = [step.discover for step in plan]
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
@@ -382,7 +409,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         alternatives+=1
                     visual = folder/f"stock-{i:02}.mp4"
                     semantic_evidence = None
-                    candidate_motion = None
+                    candidate_motion = match.get("_preflight_motion") if match.get("license") == "original" and match.get("visual_type") == "studio_3d" and not match.get("provider") else None
                     candidate_start = 0.0
                     candidate_intervals = None
                     stage = "acquisition"

@@ -88,10 +88,11 @@ scene.world.color=(.12,.12,.12)
 out.mkdir(parents=True,exist_ok=True)
 batch = "--subject-motion" in sys.argv[sys.argv.index("--")+2:]
 shots = []
+extended = batch and "--extended-motion" in sys.argv[sys.argv.index("--")+2:]
 if batch:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from subject_motion import render_subject_clip
-    from studio_fixture_direction import GLASSES_REVEAL, CHIP_ASSEMBLY, PHONE_REVEAL
+    from studio_fixture_direction import GLASSES_REVEAL, CHIP_ASSEMBLY, PHONE_REVEAL, LENS_ASSEMBLY
     if "--animate" not in sys.argv or tuple(sys.argv[sys.argv.index("--animate")+1:][:3]) != ("540", "960", "12"):
         raise ValueError("Subject batch requires bounded draft profile")
     (out/"animation").mkdir(exist_ok=True)
@@ -99,7 +100,7 @@ if batch:
 def subject_shot(index, objects, pivot, keyframes):
     if not batch:
         return
-    if len(shots) >= 3:
+    if len(shots) >= (4 if extended else 3):
         raise ValueError("Subject animation budget exceeded")
     prefix = f"shot-{index}-"
     samples = scene.cycles.samples
@@ -123,6 +124,49 @@ if batch:
     cam.data.lens=40
     subject_shot(0, [o for o in bpy.data.objects if o.type=="MESH" and o.name!="Stage"],
                  (0,.35,1.05), GLASSES_REVEAL)
+
+
+if extended:
+    # Independent optical cutaway. Do not reuse the wide glasses mesh as a
+    # macro lens shot. Keep a stationary housing and move only the front
+    # element and its retaining ring along the optical axis.
+    saved = [o for o in bpy.data.objects if o.type == "MESH" and o.name != "Stage"]
+    for obj in saved:
+        obj.hide_render = True
+    before_optics = set(bpy.data.objects)
+    chrome = material("Lens retaining ring", (.26,.33,.38), .83,.24)
+    optical = material("Lens element", (.08,.32,.45), .45,.12)
+    def ring(name, y, radius, thickness, mat):
+        bpy.ops.mesh.primitive_torus_add(major_radius=radius, minor_radius=thickness,
+            location=(0,y,1.05), rotation=(math.pi/2,0,0), major_segments=48, minor_segments=12)
+        obj = bpy.context.object
+        obj.name = name
+        obj.data.materials.append(mat)
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+        return obj
+    for y in (.16,.35,.54):
+        ring("Stationary lens housing", y, .59, .10, frame)
+    ring("Rear retaining ring", .58, .46, .06, chrome)
+    ring("Front retaining ring", .04, .48, .065, chrome)
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=48, ring_count=24, location=(0,.04,1.05))
+    element = bpy.context.object
+    element.name = "Optical element"
+    element.scale = (.46,.10,.46)
+    element.data.materials.append(optical)
+    for poly in element.data.polygons:
+        poly.use_smooth = True
+    moving = [element, bpy.data.objects["Front retaining ring"]]
+    cam.location=(3.6,-5,2.6)
+    aim(cam,(0,-.20,1.05))
+    cam.data.lens=48
+    scene.render.filepath=str(out/"studio-2.png")
+    bpy.ops.render.render(write_still=True)
+    subject_shot(2, moving, (0,.04,1.05), LENS_ASSEMBLY)
+    for obj in set(bpy.data.objects)-before_optics:
+        bpy.data.objects.remove(obj,do_unlink=True)
+    for obj in saved:
+        obj.hide_render = False
 
 # Additional independent engineering compositions, not reused glasses shots.
 board=material("Circuit substrate",(.025,.16,.11),.2,.35)

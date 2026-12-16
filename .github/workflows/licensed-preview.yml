@@ -30,8 +30,10 @@ jobs:
       CREATOR_CLOUD: '0'
       CREATOR_STUDIO_ANIMATE: '1'
       CREATOR_SUBJECT_MOTION: '1'
+      CREATOR_STUDIO_EXTENDED_MOTION: '1'
       CREATOR_MOTION_SELECTION: '1'
       CREATOR_INTERVAL_SELECTION: '1'
+      CREATOR_PREFER_STUDIO_MOTION: ${{ (github.event_name != 'workflow_dispatch' || !inputs.internet_first) && '1' || '0' }}
       CREATOR_COMMONS: '1'
       CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
       CREATOR_ARCHIVE: '1'

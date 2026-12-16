@@ -23,12 +23,12 @@ class SubjectMotionTests(unittest.TestCase):
                 validate_keyframes(bad, 12)
 
     @unittest.skipUnless(shutil.which("ffmpeg") and shutil.which("ffprobe"), "FFmpeg required")
-    def test_three_topic_batch(self):
+    def test_bounded_four_topic_batch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "animation").mkdir()
             items, shots = [], []
-            for topic, color in (("technology", "cyan"), ("science", "orange"), ("travel", "white")):
+            for topic, color in (("technology", "cyan"), ("science", "orange"), ("travel", "white"), ("finance", "yellow")):
                 items.append({"source": topic, "file": topic+".png", "license": "original",
                               "tags": topic, "composition_id": topic})
                 shots.append({"asset_id": topic, "prefix": topic+"-"})
@@ -37,7 +37,15 @@ class SubjectMotionTests(unittest.TestCase):
                     ImageDraw.Draw(image).rectangle((i, 30, i+22, 57), fill=color)
                     image.save(root/"animation"/f"{topic}-{i:04d}.png")
             (root/"manifest.json").write_text(json.dumps(items))
-            package_animations(root, 12, list(reversed(shots)))
+            package_animations(root, 12, shots[:3])
+            (root/"manifest.json").write_text(json.dumps(items))
+            with self.assertRaises(ValueError):
+                package_animations(root, 12, shots)
+            with self.assertRaises(ValueError):
+                package_animations(root, 18, shots, extended=True)
+            with self.assertRaises(ValueError):
+                package_animations(root, 12, shots + [shots[0]], extended=True)
+            package_animations(root, 12, list(reversed(shots)), extended=True)
             actual = json.loads((root/"manifest.json").read_text())
             for old, new in zip(items, actual):
                 self.assertEqual(new["source"], old["source"]+":motion")

@@ -15,6 +15,8 @@ def local_candidates(root: Path, query: str) -> list[dict]:
         return []
     ranked = []
     for item in json.loads(manifest.read_text(encoding="utf-8")):
+        # Only the renderer may attach decoded motion evidence.
+        item = {k: v for k, v in item.items() if k != "_preflight_motion"}
         if item.get("license") not in LICENSES or not item.get("source") or not item.get("photographer"):
             continue
         path = (root / item["file"]).resolve()

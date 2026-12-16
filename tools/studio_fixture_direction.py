@@ -21,3 +21,12 @@ PHONE_REVEAL = (
     (.5, (0., 0., 0.), (0., -.08, 0.)),
     (1., (0., 0., 0.), (0., 0., .55)),
 )
+
+
+# A lens element travels along the optical axis into its housing. The camera
+# remains fixed; this is an assembly cutaway, not a simulated camera zoom.
+LENS_ASSEMBLY = (
+    (0., (0., -.90, 0.), (0., 0., 0.)),
+    (.5, (0., -.48, 0.), (0., 0., 0.)),
+    (1., (0., 0., 0.), (0., 0., 0.)),
+)

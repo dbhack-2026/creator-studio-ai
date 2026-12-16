@@ -7,7 +7,8 @@ def test_native_demo_does_not_require_optional_finisher():
     assert '--finish --multi-shot' not in workflow
     assert ' / "final.mp4"' in workflow
     assert 'inspect_audio(p)' in workflow
-    assert 'Hybrid preview requires 60%' in workflow
+    assert 'require_preview_visual_milestone(report' in workflow
+    assert 'No verified licensed footage selected' not in workflow
 
 def test_ubuntu_blender_does_not_require_oidn():
     script = (ROOT / "tools/studio_render.py").read_text()

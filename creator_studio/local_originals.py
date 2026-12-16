@@ -25,9 +25,10 @@ def replace_animated_asset(items, asset_id, filename, duration, source):
     result[index] = {**items[index], "file": filename, "duration": duration, "source": source}
     return result
 
-def package_animations(studio, fps, shots):
+def package_animations(studio, fps, shots, *, extended=False):
     """Encode bounded named clips from a renderer manifest, not fixture indices."""
-    if not 1 <= len(shots) <= 3 or fps not in (12, 18) or len(shots) * fps > 36:
+    if (not 1 <= len(shots) <= (4 if extended else 3) or fps not in (12, 18)
+            or len(shots) * fps > (48 if extended else 36) or (extended and fps != 12)):
         raise ValueError("Animation batch exceeds frame budget")
     manifest = studio / "manifest.json"
     items = json.loads(manifest.read_text(encoding="utf-8"))
@@ -61,6 +62,7 @@ def prepare_originals(root: Path):
     script = Path(__file__).resolve().parents[1] / "tools" / "studio_render.py"
     animate = os.getenv("CREATOR_STUDIO_ANIMATE") == "1"
     batch = animate and os.getenv("CREATOR_SUBJECT_MOTION") == "1"
+    extended = batch and os.getenv("CREATOR_STUDIO_EXTENDED_MOTION") == "1"
     width, height, fps = animation_settings(os.getenv("CREATOR_ANIMATION_PROFILE", "draft" if batch else "editorial"))
     if batch and fps != 12:
         raise ValueError("Subject batch requires draft profile")
@@ -69,12 +71,14 @@ def prepare_originals(root: Path):
     args = ["--animate", str(width), str(height), str(fps)] if animate else []
     if batch:
         args.append("--subject-motion")
+    if extended:
+        args.append("--extended-motion")
     subprocess.run(command + args, check=True, timeout=900)
     if animate:
         shots = json.loads((studio / "animation" / "manifest.json").read_text()) if batch else [
             {"asset_id": "original:studio-composition-4", "prefix": "board-",
              "motion_source": "original:studio-board-motion"}]
-        package_animations(studio, fps, shots)
+        package_animations(studio, fps, shots, extended=extended)
     generate(concepts)
     values = {"CREATOR_STUDIO_MEDIA": str(studio), "CREATOR_LOCAL_MEDIA": str(concepts)}
     previous = {key: os.environ.get(key) for key in values}
