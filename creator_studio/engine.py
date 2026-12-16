@@ -11,16 +11,17 @@ from pathlib import Path
 from urllib.parse import urlparse, urlsplit
 
 import requests
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
-from .storycraft import caption_blocks, caption_text, scene_palette, visual_query_variants
+from .storycraft import caption_blocks, caption_text, scene_palette
+from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
-from . import commons, openverse
+from . import commons, openverse, archive_media, pexels
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -170,7 +171,7 @@ def timed_captions(text, chunks, start, length, index):
     return entries, index, True
 
 
-def select_stock(matches: list[dict], used: set[str], seconds: float) -> list[dict]:
+def select_stock(matches: list[dict], used: set[str], seconds: float, previous_composition=None) -> list[dict]:
     """Prefer unused footage long enough for narration; never repeat a clip."""
     unique = {}
     for item in matches:
@@ -179,15 +180,16 @@ def select_stock(matches: list[dict], used: set[str], seconds: float) -> list[di
             unique.setdefault(identity, item)
     return sorted(unique.values(), key=lambda item: (
         (item.get("duration") or 0) < seconds,
+        bool(previous_composition and item.get("composition_id") == previous_composition),
         -min(item.get("duration") or 0, seconds)))
 
 
-def iter_stock_candidates(providers, used: set[str], seconds: float):
+def iter_stock_candidates(providers, used: set[str], seconds: float, previous_composition=None):
     """Try providers lazily; exhausted or unavailable sources must not block fallback."""
     attempted = set(used)
     for provider in providers:
         try:
-            matches = select_stock(provider(), attempted, seconds)
+            matches = select_stock(provider(), attempted, seconds, previous_composition)
         except Exception as exc:
             __import__('logging').getLogger(__name__).warning('Visual provider failed: %s', type(exc).__name__)
             continue
@@ -231,13 +233,12 @@ def card(path: Path, heading: str, title: str, size: tuple[int, int], number: in
     w, h = size
     im = Image.new("RGB", size, "#101a30")
     draw = ImageDraw.Draw(im)
-    base, gradient, accent, outline = scene_palette(number)
+    # A project retains one visual identity rather than rotating colors every scene.
+    base, gradient, accent, outline = scene_palette(1 + sum(title.encode("utf-8")) % 4)
     for y in range(h):
         draw.line((0,y,w,y), fill=tuple(a+y*b//h for a,b in zip(base, gradient)))
     style = VISUALS[(number-1)%len(VISUALS)] if visual == "auto" else visual
     draw_illustration(im, style, accent, outline, number)
-    draw.text((w*.10,h*.09), "BEYOND TOMORROW", font=font(max(12,w//34)), fill=accent)
-    draw.text((w*.90,h*.09), f"{number:02d}", anchor="ra", font=font(max(12,w//34)), fill=accent)
     lines = textwrap.wrap(heading or title, width=19 if h>w else 34)
     size_px = min(w//10, h//9)
     spacing = max(3, w//100)
@@ -284,6 +285,14 @@ def speak(text: str, path: Path, engine: str, voice: str, pipeline=None) -> list
              "-s", "155", "-w", str(path), "--", text])
         return []
 
+def verification_crop(image, width, height):
+    """Score the visible output-aspect content, not discarded landscape edges."""
+    # Bound the verifier input while preserving the exact target aspect.
+    scale = 640 / max(width, height)
+    return ImageOps.fit(image.convert("RGB"),
+                        (max(1, round(width * scale)), max(1, round(height * scale))))
+
+
 def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
@@ -329,34 +338,25 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         asset_subject = None
         semantic_evidence = None
         asset_identity = None
+        selected_match = None
         if spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
-                providers = []
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
-                from . import pexels
-                providers.append(lambda: search_stock(scene["query"], "portrait" if h>w else "landscape"))
-                if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
-                    providers.append(lambda: commons.discover_video(scene["query"]))
-                if not cloud_mode() and os.getenv("CREATOR_ARCHIVE") == "1":
-                    from . import archive_media
-                    providers.append(lambda: archive_media.discover(scene["query"]))
-                if not cloud_mode():
-                    providers.append(lambda: pexels.discover(scene["query"], "portrait" if h>w else "landscape"))
-                if not cloud_mode() and os.getenv("CREATOR_OPENVERSE") == "1":
-                    providers.append(lambda: openverse.discover(scene["query"]))
-                if not cloud_mode() and os.getenv("CREATOR_COMMONS") == "1":
-                    providers.append(lambda: commons.discover(scene["query"]))
-                    if verifier is not None:
-                        for alternative in visual_query_variants(scene["query"]):
-                            providers.append(lambda q=alternative: commons.discover(q))
-                            if os.getenv("CREATOR_OPENVERSE") == "1":
-                                providers.append(lambda q=alternative: openverse.discover(q))
-                if studio_root and not cloud_mode():
-                    providers.append(lambda: local_candidates(Path(studio_root), scene["query"]))
-                if local_root and not cloud_mode():
-                    providers.append(lambda: local_candidates(Path(local_root), scene["query"]))
-                for match in iter_stock_candidates(providers, used_stock, length):
+                enabled = {provider for provider in ("commons", "openverse", "archive")
+                           if os.getenv("CREATOR_" + provider.upper()) == "1"}
+                plan = capabilities(
+                    subject=scene["query"], narration=scene["narration"],
+                    orientation="portrait" if h > w else "landscape",
+                    cloud=cloud_mode(), semantic=verifier is not None, enabled=enabled,
+                    pexels_video=search_stock, pexels_photo=pexels.discover,
+                    commons_video=commons.discover_video, commons_photo=commons.discover,
+                    archive_video=archive_media.discover, openverse_photo=openverse.discover,
+                    studio=(lambda q: local_candidates(Path(studio_root), q)) if studio_root else None,
+                    local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
+                providers = [step.discover for step in plan]
+                previous = visual_sources[-1].get("composition_id") if visual_sources else None
+                for match in iter_stock_candidates(providers, used_stock, length, previous):
                     visual = folder/f"stock-{i:02}.mp4"
                     semantic_evidence = None
                     try:
@@ -370,7 +370,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             elif match.get("provider") == "pexels":
                                 source = folder/f"download-{i:02}.img"
                                 pexels.download(match["url"], source)
-                            elif local_root or studio_root:
+                            elif not match.get("provider") and (local_root or studio_root):
                                 source = Path(match["url"])
                             else:
                                 raise ValueError("Unapproved image source")
@@ -381,7 +381,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
                                 if verifier is not None and requires_pixel_gate(match):
-                                    evidence = assess_editorial_image(photo, scene["query"], scene["narration"], verifier)
+                                    evidence = assess_editorial_image(verification_crop(photo, w, h), scene["query"], scene["narration"], verifier)
                                     if not evidence["accepted"]:
                                         __import__("logging").getLogger(__name__).warning("Semantic image rejection: %s", evidence)
                                         raise ValueError("Image failed semantic verification")
@@ -401,14 +401,17 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         if match.get("kind") != "image":
                             clip_seconds = duration(visual)
                             if verifier is not None and requires_pixel_gate(match):
+                                if clip_seconds < length * .75:
+                                    raise ValueError("External footage too short for edit")
                                 frame = folder/f"verify-{i:02}.png"
                                 try:
                                     frames = []
                                     # Sample the portion actually used by the edit, not the unused tail.
                                     for fraction in (.15, .5, .85):
+                                        frame.unlink(missing_ok=True)
                                         run(["ffmpeg","-y","-v","error","-ss",str(min(clip_seconds, length)*fraction),"-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
                                         with Image.open(frame) as photo:
-                                            frames.append(photo.convert("RGB"))
+                                            frames.append(verification_crop(photo, w, h))
                                     evidence = assess_editorial_clip(frames, scene["query"], scene["narration"], verifier)
                                     if not evidence["accepted"]:
                                         raise ValueError("Video sampled frames failed semantic verification")
@@ -419,6 +422,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         __import__('logging').getLogger(__name__).warning('Visual candidate rejected: %s', type(exc).__name__)
                         visual.unlink(missing_ok=True)
                         continue
+                    selected_match = match
                     used_stock.add(match.get("source") or match["url"])
                     asset_identity = match.get("source") or match["url"]
                     asset_subject = match.get("title") or match.get("subject")
@@ -435,7 +439,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
-        visual_sources.append({"semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
+        visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)

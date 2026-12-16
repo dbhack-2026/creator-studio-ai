@@ -10,6 +10,9 @@ SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board
 def generate(root: Path):
     root.mkdir(parents=True, exist_ok=False)
     manifest = []
+    compositions = ("centered-product", "centered-product", "engineering-overhead",
+                    "macro-detail", "device-in-city", "device-in-city",
+                    "city-wide", "macro-detail", "human-context", "human-context")
     for i, subject in enumerate(SUBJECTS):
         rng = random.Random(710+i)
         w,h = 1080,1920
@@ -96,5 +99,5 @@ def generate(root: Path):
                 d.rounded_rectangle((390,600+k*105,690,670+k*105),radius=12,fill=(40,100,120))
         name=f"concept-{i}.png"
         im.save(root/name)
-        manifest.append({"file":name,"tags":subject,"source":f"original:creator-studio-concept-{i}","photographer":"Creator Studio AI","license":"original"})
+        manifest.append({"file":name,"tags":subject,"source":f"original:creator-studio-concept-{i}","photographer":"Creator Studio AI","license":"original","composition_id":compositions[i]})
     (root/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")

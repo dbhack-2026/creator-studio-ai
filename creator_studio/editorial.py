@@ -28,7 +28,11 @@ def review_shots(shots):
         if compositions[i] and compositions[i] == compositions[i-1]:
             findings.append({"scene_index": i, "code": "adjacent_composition_repeat"})
     unique = len({c for c in compositions if c})
-    return {"method": "metadata_only", "findings": findings,
+    external = [s for s in shots if s.get("kind") in ("licensed_photo", "stock_footage")]
+    verified = sum((s.get("semantic_evidence") or {}).get("accepted") is True for s in external)
+    return {"verified_external_shots": verified, "external_shots": len(external),
+            "verified_external_coverage": verified / len(shots) if shots else 0.0,
+            "method": "metadata_only", "findings": findings,
             "composition_coverage": declared / len(shots) if shots else 0.0,
             "composition_diversity": unique / declared if declared else None,
             "requires_human_review": True, "semantic_verified": False}

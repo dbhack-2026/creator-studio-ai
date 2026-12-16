@@ -24,7 +24,9 @@ def local_candidates(root: Path, query: str) -> list[dict]:
             continue
         tags = set(re.findall(r"[a-z0-9]+", str(item.get("tags", "")).lower()))
         score = len(words & tags)
-        if score:
+        # Authored visuals bypass pixel verification, so a one-keyword
+        # overlap must never silently substitute a different subject.
+        if score and (item["license"] != "original" or words <= tags):
             subject = item.get("subject") or item.get("tags") or ""
             if isinstance(subject, list):
                 subject = " ".join(str(tag) for tag in subject)

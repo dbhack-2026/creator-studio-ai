@@ -9,6 +9,10 @@ name: Licensed documentary preview
         description: 'Upload non-sensitive demo only after checking free storage and deleting prior demo artifacts'
         type: boolean
         default: false
+      free_storage_verified:
+        description: 'I independently verified free storage and removed older demo artifacts'
+        type: boolean
+        default: false
       internet_first:
         description: 'Require majority verified real-world media for editorial candidate'
         type: boolean
@@ -26,6 +30,7 @@ jobs:
       CREATOR_CLOUD: '0'
       CREATOR_STUDIO_ANIMATE: '1'
       CREATOR_COMMONS: '1'
+      CREATOR_ARCHIVE: '1'
       CREATOR_OPENVERSE: '1'
       CREATOR_REMOTION_FREE_LICENSE: '1'
       PIP_NO_CACHE_DIR: '1'
@@ -96,6 +101,14 @@ jobs:
           assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
           assert (realistic + studio) * 5 >= len(shots) * 3, "Hybrid preview requires 60% photographic or original 3D coverage"
           PY
+      - name: Check explicit delivery authorization
+        if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
+        env:
+          FREE_STORAGE_VERIFIED: ${{ inputs.free_storage_verified }}
+          INTERNET_FIRST: ${{ inputs.internet_first }}
+        run: |
+          test "$FREE_STORAGE_VERIFIED" = true
+          test "$INTERNET_FIRST" = true
       - name: Enforce delivery size limit
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
         run: |

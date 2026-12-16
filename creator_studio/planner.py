@@ -2,6 +2,7 @@
 import re
 from urllib.parse import urlsplit
 from .engine import validate
+from .visual_plan import discovery_queries
 
 def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str] | None = None) -> dict:
     topic = " ".join(topic.split())
@@ -21,27 +22,36 @@ def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str
             raise ValueError("Source URLs must be HTTP(S) without credentials")
     provenance = [{"scene_index": i + 1, "claim": fact, "source_url": source_urls[i] if source_urls else None,
                    "verification": "unverified"} for i, fact in enumerate(facts)]
-    hook = "What could change if " + topic.rstrip("?.!") + " became part of everyday life?"
+    hook = "What should you know about " + topic.rstrip("?.!") + "?"
     # Keep the topic in the headline when a phrase is too long for narration.
     if len(hook.split())>18:
-        hook = "What could this technology change in everyday life?"
+        hook = "What makes this subject worth exploring?"
     items = [
         {"heading":topic,"narration":hook,"visual":"orbit"},
         {"heading":"What we know","narration":facts[0] if facts else "First, separate what already exists from what is still a possibility.","visual":"chip"},
-        {"heading":"The trade-off","narration":facts[1] if len(facts)>1 else "Every new capability brings questions about reliability, access, and trust.","visual":"network"},
-        {"heading":"Beyond tomorrow","narration":"Which change would matter most to you?","visual":"horizon"},
+        {"heading":"Context","narration":facts[1] if len(facts)>1 else "Look at the evidence and consider what remains uncertain.","visual":"network"},
+        {"heading":"Takeaway","narration":"What would you like to understand next?","visual":"horizon"},
     ]
     # Long user facts and a long topic must never bypass compact limits.
     if sum(len(s["narration"].split()) for s in items)>70:
-        items[0]["narration"]="What could this change in everyday life?"
+        items[0]["narration"]="What makes this subject worth exploring?"
     # Keep stock opt-in unchanged; queries are useful when the operator enables it.
     subject = " ".join(re.findall(r"[a-zA-Z0-9]+", topic)[:8])
-    shot_terms = ("wide establishing view", "detail close up", "people using technology", "city future")
-    for item, shot in zip(items, shot_terms):
-        item["query"] = (subject + " " + shot)[:120].strip()
+    # Each reviewed fact is attached to its actual narration scene. Shot cues
+    # remain topic-independent; supplied evidence can narrow the search.
+    shot_terms = ("", "detail", "context", "overview")
+    for index, (item, shot) in enumerate(zip(items, shot_terms)):
+        query = (subject + " " + shot).strip()
+        if 1 <= index <= len(facts):
+            alternatives = discovery_queries(subject, item["narration"])
+            if len(alternatives) > 1:
+                query = alternatives[-1]
+            if source_urls:
+                item["source_url"] = source_urls[index - 1]
+        item["query"] = query[:120]
     spec=validate({"title":topic,"scenes":items})
-    return {"project":spec,"metadata":{"title":topic+" | Beyond Tomorrow",
+    return {"project":spec,"metadata":{"title":topic,
         "description":"A short exploration of "+topic+". Review all factual claims before publishing.",
-        "keywords":list(dict.fromkeys(re.findall(r"[a-zA-Z0-9]+",topic.lower())))[:8]+["future technology","Beyond Tomorrow"],
+        "keywords":list(dict.fromkeys(re.findall(r"[a-zA-Z0-9]+",topic.lower())))[:8],
         "provenance":provenance,"review_required":True,"research_verified":False,
         "method":"offline template; supplied facts are not independently verified"}}

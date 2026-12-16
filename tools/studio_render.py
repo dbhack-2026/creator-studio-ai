@@ -133,7 +133,16 @@ for obj in set(bpy.data.objects)-before_phone:
 for obj in board_objects:
     obj.hide_render=False
 import json
-(out/"manifest.json").write_text(json.dumps([{"file":f"studio-{i}.png","tags":tags,"source":f"original:studio-composition-{i}","photographer":"Creator Studio AI","license":"original","visual_type":"studio_3d"} for i,tags in enumerate(("smart glasses","eyeglasses","camera lens","augmented reality headset","printed circuit board","microchip","mobile phone"))]))
+# Composition labels describe framing, not a unique asset number.
+subjects = ("smart glasses", "eyeglasses", "camera lens", "augmented reality headset",
+            "printed circuit board", "microchip", "mobile phone")
+compositions = ("product-three-quarter", "product-three-quarter", "macro-detail",
+                "front-product", "top-down-engineering", "macro-detail", "product-three-quarter")
+(out/"manifest.json").write_text(json.dumps([
+    {"file": f"studio-{i}.png", "tags": tags, "source": f"original:studio-composition-{i}",
+     "photographer": "Creator Studio AI", "license": "original", "visual_type": "studio_3d",
+     "composition_id": composition}
+    for i, (tags, composition) in enumerate(zip(subjects, compositions))]))
 
 # Opt-in bounded camera animation prototype; stills remain the default.
 if "--animate" in sys.argv[sys.argv.index("--")+2:]:
