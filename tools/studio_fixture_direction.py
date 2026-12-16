@@ -30,3 +30,18 @@ LENS_ASSEMBLY = (
     (.5, (0., -.48, 0.), (0., 0., 0.)),
     (1., (0., 0., 0.), (0., 0., 0.)),
 )
+
+# Authored asset identities and subjects; timing comes from the current script.
+MOTION_ASSETS = {"original:studio-composition-0": "smart glasses",
+                 "original:studio-composition-2": "camera lens",
+                 "original:studio-composition-4": "printed circuit board",
+                 "original:studio-composition-6": "mobile phone"}
+
+# Longer assembly: align the element with the optical axis, then seat it.
+# The fixed housing provides visual context throughout the action.
+LENS_ALIGN_AND_SEAT = (
+    (0., (-.35, -1.25, .35), (0., .18, -.10)),
+    (.38, (0., -.95, 0.), (0., 0., 0.)),
+    (.72, (0., -.42, 0.), (0., 0., 0.)),
+    (1., (0., 0., 0.), (0., 0., 0.)),
+)

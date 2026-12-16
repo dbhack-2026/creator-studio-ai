@@ -54,7 +54,7 @@ def prepare_and_render(args, rows):
         import tempfile
         with tempfile.TemporaryDirectory(prefix="creator-originals-") as temp:
             from .local_originals import prepare_originals
-            with prepare_originals(Path(temp)):
+            with prepare_originals(Path(temp), rows):
                 result = render_demo(args, rows)
     else:
         result = render_demo(args, rows)

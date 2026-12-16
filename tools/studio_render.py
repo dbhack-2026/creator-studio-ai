@@ -92,10 +92,19 @@ extended = batch and "--extended-motion" in sys.argv[sys.argv.index("--")+2:]
 if batch:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from subject_motion import render_subject_clip
-    from studio_fixture_direction import GLASSES_REVEAL, CHIP_ASSEMBLY, PHONE_REVEAL, LENS_ASSEMBLY
+    from studio_fixture_direction import GLASSES_REVEAL, CHIP_ASSEMBLY, PHONE_REVEAL, LENS_ASSEMBLY, LENS_ALIGN_AND_SEAT
     if "--animate" not in sys.argv or tuple(sys.argv[sys.argv.index("--animate")+1:][:3]) != ("540", "960", "12"):
         raise ValueError("Subject batch requires bounded draft profile")
     (out/"animation").mkdir(exist_ok=True)
+
+frame_plan = {}
+if "--frame-plan" in sys.argv:
+    from studio_fixture_direction import MOTION_ASSETS
+    frame_plan = json.loads(sys.argv[sys.argv.index("--frame-plan")+1])
+    if (not extended or set(frame_plan) != set(MOTION_ASSETS) or
+            any(type(n) is not int or not 18 <= n <= 48 for n in frame_plan.values()) or
+            sum(frame_plan.values()) > 96):
+        raise ValueError("Invalid bounded adaptive animation plan")
 
 def subject_shot(index, objects, pivot, keyframes):
     if not batch:
@@ -103,13 +112,15 @@ def subject_shot(index, objects, pivot, keyframes):
     if len(shots) >= (4 if extended else 3):
         raise ValueError("Subject animation budget exceeded")
     prefix = f"shot-{index}-"
+    asset_id = f"original:studio-composition-{index}"
+    frame_count = frame_plan.get(asset_id, 24)
     samples = scene.cycles.samples
     try:
         scene.cycles.samples = 12
-        render_subject_clip(scene, objects, pivot, keyframes, 12, out/"animation"/prefix)
+        render_subject_clip(scene, objects, pivot, keyframes, 12, out/"animation"/prefix, frame_count)
     finally:
         scene.cycles.samples = samples
-    shots.append({"asset_id": f"original:studio-composition-{index}", "prefix": prefix})
+    shots.append({"asset_id": asset_id, "prefix": prefix, "frame_count": frame_count})
 for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1),58),((2,-3,2),(1.1,0,1.2),75),((0,-5,2),(0,.2,1),58)]):
     cam.location=loc
     aim(cam,target)
@@ -158,11 +169,11 @@ if extended:
         poly.use_smooth = True
     moving = [element, bpy.data.objects["Front retaining ring"]]
     cam.location=(3.6,-5,2.6)
-    aim(cam,(0,-.20,1.05))
-    cam.data.lens=48
+    aim(cam,(-.20,-.36,1.05) if frame_plan else (0,-.20,1.05))
+    cam.data.lens=52 if frame_plan else 48
     scene.render.filepath=str(out/"studio-2.png")
     bpy.ops.render.render(write_still=True)
-    subject_shot(2, moving, (0,.04,1.05), LENS_ASSEMBLY)
+    subject_shot(2, moving, (0,.04,1.05), LENS_ALIGN_AND_SEAT if frame_plan else LENS_ASSEMBLY)
     for obj in set(bpy.data.objects)-before_optics:
         bpy.data.objects.remove(obj,do_unlink=True)
     for obj in saved:

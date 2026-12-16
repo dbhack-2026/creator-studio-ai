@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 def animation_settings(preset):
-    """Bounded native render profiles; duration remains two seconds."""
+    """Bounded native render profiles; two seconds unless adaptive draft enabled."""
     profiles = {"draft": (540, 960, 12), "editorial": (720, 1280, 18)}
     if preset not in profiles:
         raise ValueError("Unknown animation profile")
@@ -30,32 +30,36 @@ def package_animations(studio, fps, shots, *, extended=False):
     if (not 1 <= len(shots) <= (4 if extended else 3) or fps not in (12, 18)
             or len(shots) * fps > (48 if extended else 36) or (extended and fps != 12)):
         raise ValueError("Animation batch exceeds frame budget")
+    counts = [s.get("frame_count", 2*fps) for s in shots]
+    if (any(type(n) is not int or (n != 2*fps and (not extended or not 18 <= n <= 48)) for n in counts)
+            or sum(counts) > (96 if extended else 72 if fps == 12 else 108)):
+        raise ValueError("Invalid animation frame counts")
     manifest = studio / "manifest.json"
     items = json.loads(manifest.read_text(encoding="utf-8"))
     seen = set()
     prefixes = set()
-    for shot in shots:
+    for shot, frame_count in zip(shots, counts):
         asset_id, prefix = shot["asset_id"], shot["prefix"]
         if (asset_id in seen or prefix in prefixes or
                 not re.fullmatch(r"[a-zA-Z0-9_-]+-", prefix)):
             raise ValueError("Invalid animation identity or prefix")
         seen.add(asset_id)
         prefixes.add(prefix)
-        frames = [studio / "animation" / f"{prefix}{i:04d}.png" for i in range(1, 2*fps+1)]
+        frames = [studio / "animation" / f"{prefix}{i:04d}.png" for i in range(1, frame_count+1)]
         if (not all(p.is_file() for p in frames) or
-                len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= fps):
+                len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= frame_count//2):
             raise RuntimeError("Invalid original animation frame sequence")
         clip = studio / f"{prefix}motion.mp4"
         subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-framerate", str(fps),
                         "-i", str(studio / "animation" / f"{prefix}%04d.png"),
                         "-vf", "fps=30,format=yuv420p", "-c:v", "libx264",
-                        "-threads", "2", "-t", "2", str(clip)], check=True, timeout=60)
-        items = replace_animated_asset(items, asset_id, clip.name, 2.0, shot.get("motion_source", asset_id + ":motion"))
+                        "-threads", "2", "-t", str(frame_count/fps), str(clip)], check=True, timeout=60)
+        items = replace_animated_asset(items, asset_id, clip.name, frame_count/fps, shot.get("motion_source", asset_id + ":motion"))
     manifest.write_text(json.dumps(items), encoding="utf-8")
 
 
 @contextmanager
-def prepare_originals(root: Path):
+def prepare_originals(root: Path, rows=()):
     from .concept_media import generate
     studio = root / "studio"
     concepts = root / "concepts"
@@ -73,6 +77,12 @@ def prepare_originals(root: Path):
         args.append("--subject-motion")
     if extended:
         args.append("--extended-motion")
+    if extended and rows and os.getenv("CREATOR_STUDIO_ADAPTIVE_DURATION") == "1":
+        from tools.studio_fixture_direction import MOTION_ASSETS
+        from .animation_budget import plan_from_narration
+        plan = plan_from_narration(MOTION_ASSETS, rows)
+        print("Original animation frame plan:", plan, flush=True)
+        args += ["--frame-plan", json.dumps(plan)]
     subprocess.run(command + args, check=True, timeout=900)
     if animate:
         shots = json.loads((studio / "animation" / "manifest.json").read_text()) if batch else [

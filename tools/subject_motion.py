@@ -3,12 +3,15 @@ import math
 from contextlib import contextmanager
 
 
-def validate_keyframes(keyframes, fps):
+def validate_keyframes(keyframes, fps, frame_count=None):
     if fps not in (12, 18) or not 2 <= len(keyframes) <= 8:
         raise ValueError("Invalid subject motion profile")
-    frames = [1 + round(t * (2 * fps - 1)) for t, _, _ in keyframes]
-    if frames != sorted(set(frames)) or frames[0] != 1 or frames[-1] != 2 * fps:
-        raise ValueError("Subject path must span two seconds")
+    frame_count = 2*fps if frame_count is None else frame_count
+    if type(frame_count) is not int or not 18 <= frame_count <= 48 or (fps != 12 and frame_count != 2*fps):
+        raise ValueError("Invalid subject frame count")
+    frames = [1 + round(t * (frame_count - 1)) for t, _, _ in keyframes]
+    if frames != sorted(set(frames)) or frames[0] != 1 or frames[-1] != frame_count:
+        raise ValueError("Subject path must span the clip")
     if any(len(offset) != 3 or len(rotation) != 3 or
            any(not math.isfinite(v) or abs(v) > 3 for v in (*offset, *rotation))
            for _, offset, rotation in keyframes):
@@ -17,11 +20,11 @@ def validate_keyframes(keyframes, fps):
 
 
 @contextmanager
-def subject_rig(scene, objects, pivot, keyframes, fps):
+def subject_rig(scene, objects, pivot, keyframes, fps, frame_count=None):
     """Animate explicitly selected mesh roots; preserve their world transforms."""
     import bpy
     from mathutils import Vector
-    frames = validate_keyframes(keyframes, fps)
+    frames = validate_keyframes(keyframes, fps, frame_count)
     objects = tuple(objects)
     if not objects or any(o.type != "MESH" or o.parent is not None or
                           o.animation_data is not None for o in objects):
@@ -51,13 +54,15 @@ def subject_rig(scene, objects, pivot, keyframes, fps):
         scene.frame_set(old_frame)
 
 
-def render_subject_clip(scene, objects, pivot, keyframes, fps, prefix):
+def render_subject_clip(scene, objects, pivot, keyframes, fps, prefix, frame_count=None):
     """Keep the camera fixed; restore all render settings after this shot."""
+    frame_count = 2*fps if frame_count is None else frame_count
+    validate_keyframes(keyframes, fps, frame_count)
     prior = scene.frame_start, scene.frame_end, scene.render.fps, scene.render.filepath
     try:
-        scene.frame_start, scene.frame_end, scene.render.fps = 1, 2 * fps, fps
+        scene.frame_start, scene.frame_end, scene.render.fps = 1, frame_count, fps
         scene.render.filepath = str(prefix)
-        with subject_rig(scene, objects, pivot, keyframes, fps):
+        with subject_rig(scene, objects, pivot, keyframes, fps, frame_count):
             import bpy
             bpy.ops.render.render(animation=True)
     finally:
