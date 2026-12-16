@@ -13,11 +13,16 @@ def main():
     parser.add_argument("--multi-shot", action="store_true", help="Use shorter documentary beats")
     parser.add_argument("--finish", action="store_true", help="Apply local Remotion finishing")
     parser.add_argument("--voice", choices=("af_heart", "bm_george"), default="af_heart")
+    parser.add_argument("--web-handoff", type=Path, help="Local reviewed web-footage manifest; requires semantic model")
     parser.add_argument("--prepare-originals", action="store_true", help="Generate original studio and concept assets locally before rendering")
     parser.add_argument("--original-score", action="store_true", help="Mix an original ambient score under narration")
     args = parser.parse_args()
     if cloud_mode() or compact_mode():
         parser.error("Demo requires a non-cloud, non-compact local CPU environment")
+    if args.web_handoff:
+        if not os.getenv("CREATOR_SEMANTIC_MODEL"):
+            parser.error("Web handoff requires local semantic verification")
+        os.environ["CREATOR_WEB_HANDOFF"] = str(args.web_handoff.resolve())
     if args.output.exists():
         parser.error("Choose a new output directory")
     if args.finish and os.getenv("CREATOR_REMOTION_FREE_LICENSE") != "1":
@@ -102,3 +107,4 @@ def render_demo(args, rows):
 
 if __name__ == "__main__":
     main()
+

@@ -106,5 +106,7 @@ def selection_evidence(match, *, fallback_style=None):
             "asset_license": match.get("license"), "asset_source": match.get("source"),
             "asset_creator": match.get("photographer"), "asset_license_url": match.get("license_url"),
             "discovery_category": match.get("discovery_category"),
+            **({k:match[k] for k in ("asset_sha256","asset_bytes","acquisition","rights_review","shot_key") if k in match} if match.get("provider")=="web_handoff" else {}),
             "composition_id": composition,
             "composition_method": "declared_asset_metadata" if composition else "unknown"}
+

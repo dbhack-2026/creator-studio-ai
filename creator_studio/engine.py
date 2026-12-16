@@ -25,7 +25,7 @@ from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
-from . import commons, openverse, archive_media, pexels
+from . import commons, openverse, archive_media, pexels, web_handoff
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -351,6 +351,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     model_dir = os.getenv('CREATOR_SEMANTIC_MODEL')
     if model_dir and not cloud_mode():
         verifier = SemanticVerifier(model_dir)
+    handoff_entries = []
+    handoff_manifest = os.getenv('CREATOR_WEB_HANDOFF')
+    if handoff_manifest and not cloud_mode() and not compact_mode() and verifier is not None:
+        handoff_entries = web_handoff.load_handoff(handoff_manifest)
     if spec['tts'] == 'kokoro':
         from kokoro import KPipeline
         pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
@@ -403,6 +407,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     studio_motion=(lambda q: preferred_studio_motion(studio_root, q, length, (w,h), motion_budget)) if studio_root and prefer_studio_motion else None,
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
                 providers = [step.discover for step in plan]
+                if handoff_entries:
+                    providers.insert(0, lambda: web_handoff.candidates(handoff_entries, scene["query"], scene["narration"]))
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
                 for match in iter_stock_candidates(providers, used_stock, length, previous, stop_after_provider=lambda: deferred is not None):
                     if deferred is not None:
@@ -450,6 +456,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local clip exceeds size limit")
                             shutil.copyfile(source, visual)
+                        elif match.get("provider") == "web_handoff" and not cloud_mode() and verifier is not None:
+                            web_handoff.copy_verified(match, visual)
                         elif match.get("provider") == "commons" and not cloud_mode():
                             commons.download(match["url"], visual, video=True)
                         elif match.get("provider") == "archive" and not cloud_mode():
@@ -458,7 +466,18 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
                             stage = "clip_probe"
-                            clip_seconds = duration(visual)
+                            if match.get("provider") == "web_handoff":
+                                stage = "handoff_probe"
+                                # Do not auto-probe arbitrary playlists or network protocols.
+                                info = json.loads(run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
+                                    "-format_whitelist","mov,matroska,webm","-select_streams","v:0",
+                                    "-show_entries","stream=width,height,codec_name:format=duration","-of","json",str(visual)],timeout=10))
+                                dims=info["streams"]
+                                clip_seconds=float(info["format"]["duration"])
+                                if len(dims)!=1 or dims[0]["codec_name"] not in ("h264","hevc","vp8","vp9","av1") or not 480<=min(dims[0]["width"],dims[0]["height"])<=max(dims[0]["width"],dims[0]["height"])<=3840 or not length<=clip_seconds<600:
+                                    raise ValueError("Web handoff requires a complete sufficiently sized edit")
+                            else:
+                                clip_seconds = duration(visual)
                             if verifier is not None and requires_pixel_gate(match):
                                 stage = "clip_duration"
                                 if clip_seconds < length * .75:
@@ -498,7 +517,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     except Exception as exc:
                         # Log controlled stages, not untrusted URLs or exception text.
                         provider = match.get("provider")
-                        provider = provider if provider in ("commons","archive","openverse","pexels") else "local"
+                        provider = provider if provider in ("commons","archive","openverse","pexels","web_handoff") else "local"
                         __import__('logging').getLogger(__name__).warning(
                             'Visual candidate rejected: scene=%d provider=%s stage=%s error=%s',
                             i, provider, stage, type(exc).__name__)
@@ -643,3 +662,4 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                                         continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
     return result
+
