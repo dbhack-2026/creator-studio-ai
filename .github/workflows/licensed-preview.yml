@@ -33,6 +33,7 @@ jobs:
       CREATOR_STUDIO_EXTENDED_MOTION: '1'
       CREATOR_MOTION_SELECTION: '1'
       CREATOR_INTERVAL_SELECTION: '1'
+      CREATOR_CONTINUOUS_ORIGINAL_MOTION: '1'
       CREATOR_PREFER_STUDIO_MOTION: ${{ (github.event_name != 'workflow_dispatch' || !inputs.internet_first) && '1' || '0' }}
       CREATOR_COMMONS: '1'
       CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
@@ -96,6 +97,7 @@ jobs:
           print(f"Photographic coverage: {realistic}/{len(shots)}; original 3D: {studio}")
           print("Presentation review:", report.get("presentation_review"))
           print("Decoded frame motion:", {k:v for k,v in report.get("frame_motion_review", {}).items() if k != "shots"})
+          print("Continuity review:", report.get("continuity_review"))
           print(result)
           audio = inspect_audio(p)
           print(audio)

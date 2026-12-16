@@ -18,6 +18,7 @@ from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
+from .continuity import original_playback, review_original_continuity
 from .motion_selection import MotionSelectionBudget, select_verified_interval
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -343,6 +344,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
     prefer_studio_motion = motion_budget.enabled and os.getenv("CREATOR_PREFER_STUDIO_MOTION") == "1"
+    continuous_original_motion = not cloud_mode() and os.getenv("CREATOR_CONTINUOUS_ORIGINAL_MOTION") == "1"
     measured_caption_scenes = 0
     pipeline = None
     verifier = None
@@ -573,13 +575,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         segment = folder/f"segment-{i:02}.mp4"
         # A selected shifted interval fits entirely inside its source. Never
         # silently loop to an unverified part of the clip after the seek.
-        if use_stock and source_start > 0:
+        playback_filter = ""
+        if use_stock and selected_studio and continuous_original_motion:
+            source_seconds = duration(visual)
+            playback_filter, playback = original_playback(source_seconds, length)
+            visual_sources[-1]["playback_plan"] = playback
+            inputs = ["-i",str(visual)]
+        elif use_stock and source_start > 0:
             inputs = ["-ss",f"{source_start:.6f}","-i",str(visual)]
         elif use_stock:
             inputs = ["-stream_loop","-1","-i",str(visual)]
         else:
             inputs = ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length) + reveal
+        vf = (playback_filter + "," if playback_filter else "") + scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length) + reveal
         annotation_inputs = [arg for path, *_ in annotations for arg in ("-i", str(path))]
         video_args = (["-filter_complex_threads","1","-filter_complex",overlay_graph(vf,annotations),"-map","[vout]"]
                       if annotations else ["-map","0:v:0","-vf",vf])
@@ -628,7 +636,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"])
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
+    if continuous_original_motion:
+        result["continuity_review"] = review_original_continuity(folder/"final.mp4", visual_sources, quality["duration"])
     result["presentation_review"] = assess_presentation(visual_sources, narration_engine=spec["tts"],
-                                                        frame_motion=result["frame_motion_review"])
+                                                        frame_motion=result["frame_motion_review"],
+                                                        continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
     return result

@@ -38,7 +38,7 @@ def review_shots(shots):
             "requires_human_review": True, "semantic_verified": False}
 
 
-def assess_presentation(shots, *, narration_engine, frame_motion=None):
+def assess_presentation(shots, *, narration_engine, frame_motion=None, continuity=None):
     """Measured screen-time policy, not pixel or voice-naturalness certification."""
     import math
     durations = [s.get("duration_seconds") for s in shots]
@@ -67,6 +67,12 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None):
         blockers.append("insufficient_localized_frame_motion_candidate")
     if longest > 8:
         blockers.append("long_uninterrupted_shot")
+    if continuity is not None and any(s.get("kind")=="original_3d" and s.get("animated_3d") is True for s in shots):
+        if continuity.get("status") != "sampled":
+            blockers.append("missing_original_motion_continuity_evidence")
+        elif (continuity.get("jump_count") or 0)>0:
+            # Candidate discontinuities need review; this is not proof of loops.
+            blockers.append("original_motion_continuity_review_required")
     return {"status":"needs_editorial_work" if blockers else "candidate_pending_human_review",
             "blockers":blockers,"requires_human_review":True,"method":"measured_segment_durations_declared_media_and_optional_decoded_frame_residual",
             "frame_motion_candidate_fraction":fraction,"purposeful_motion_verified":False,
