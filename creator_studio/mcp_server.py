@@ -26,7 +26,7 @@ def draft_storyboard(topic: str, facts: list[str] | None = None, source_urls: li
 @mcp.tool()
 def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical",
                  voice: str="bm_george", tts: str="espeak", stock: bool=False) -> dict:
-    """Render original narration and visuals into an MP4; each scene has narration, optional heading, stock query, and graphic object (layout: sequence/comparison, labels: two or three distinct spoken phrases in narration order). Never publishes."""
+    """Render original narration and visuals into an MP4; each scene has narration, optional heading, stock query, and graphic object (layout: sequence/comparison, labels: two or three distinct spoken phrases in narration order; placement: overlay for short annotations over selected media, or standalone for an explainer plate). Never publishes."""
     return submit(dict(title=title,scenes=scenes,format=format,voice=voice,tts=tts,stock=stock))
 
 @mcp.tool()

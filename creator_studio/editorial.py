@@ -36,3 +36,31 @@ def review_shots(shots):
             "composition_coverage": declared / len(shots) if shots else 0.0,
             "composition_diversity": unique / declared if declared else None,
             "requires_human_review": True, "semantic_verified": False}
+
+
+def assess_presentation(shots, *, narration_engine):
+    """Measured screen-time policy, not pixel or voice-naturalness certification."""
+    import math
+    durations = [s.get("duration_seconds") for s in shots]
+    if not durations or any(not isinstance(d,(float,int)) or isinstance(d,bool) or not math.isfinite(d) or d <= 0 for d in durations):
+        return {"status":"insufficient_evidence","blockers":["missing_measured_shot_durations"],"requires_human_review":True}
+    total = sum(durations)
+    slide_kinds = {"original_motion_graphic","editorial_illustration"}
+    slide_seconds = sum(d for s,d in zip(shots,durations) if s.get("kind") in slide_kinds)
+    motion_seconds = sum(d for s,d in zip(shots,durations) if (s.get("kind")=="stock_footage" and
+                         (s.get("semantic_evidence") or {}).get("accepted") is True)
+                         or (s.get("kind")=="original_3d" and s.get("animated_3d") is True))
+    longest = max(durations)
+    blockers = []
+    if narration_engine != "kokoro":
+        blockers.append("non_neural_preview_voice")
+    if slide_seconds / total > .20:
+        blockers.append("standalone_slide_dominance")
+    if motion_seconds / total < .50:
+        blockers.append("insufficient_verified_footage_or_animated_3d")
+    if longest > 8:
+        blockers.append("long_uninterrupted_shot")
+    return {"status":"needs_editorial_work" if blockers else "candidate_pending_human_review",
+            "blockers":blockers,"requires_human_review":True,"method":"measured_segment_durations_and_declared_media_kind",
+            "duration_seconds":round(total,3),"slide_screen_fraction":round(slide_seconds/total,4),
+            "motion_screen_fraction":round(motion_seconds/total,4),"longest_shot_seconds":round(longest,3)}

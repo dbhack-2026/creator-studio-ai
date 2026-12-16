@@ -11,9 +11,12 @@ def _words(text):
 
 
 def validate_graphic(value, narration):
-    if not isinstance(value, dict) or set(value) != {"layout", "labels"}:
+    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement"}:
         raise ValueError("Graphic needs layout and labels")
     layout, labels = value["layout"], value["labels"]
+    placement = value.get("placement", "standalone")
+    if placement not in ("standalone", "overlay"):
+        raise ValueError("Unsupported graphic placement")
     if layout not in LAYOUTS or not isinstance(labels, list) or not 2 <= len(labels) <= (2 if layout == "comparison" else 3):
         raise ValueError("Comparison needs two labels; sequence needs two or three")
     spoken = _words(narration)
@@ -31,7 +34,7 @@ def validate_graphic(value, narration):
         normalized.append(words)
     if positions != sorted(set(positions)):
         raise ValueError("Graphic labels must follow narration order")
-    return {"layout": layout, "labels": [x.strip() for x in labels]}
+    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {})}
 
 
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
@@ -106,3 +109,44 @@ def reveal_filter(background, regions, seconds):
     """Hide unreached content, then reveal at the corresponding spoken beat."""
     return "".join(f",drawbox=x={x}:y={y}:w={w}:h={h}:color={background.replace('#','0x')}:t=fill:enable='lt(t,{fraction*seconds:.3f})'"
                    for x,y,w,h,fraction in regions if fraction > 0)
+
+
+def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_index):
+    """Small, individually timed annotations that never replace the underlying shot."""
+    graphic = validate_graphic(graphic, narration)
+    w, h = size
+    _, _, accent, _ = scene_palette(1 + sum(title.encode("utf-8")) % 4)
+    words = _words(narration)
+    margin = int(w*.07)
+    width, height = int(w*.64), int(h*.12)
+    results = []
+    starts = []
+    for label in graphic["labels"]:
+        phrase = _words(label)
+        index = next(i for i in range(len(words)) if words[i:i+len(phrase)] == phrase)
+        starts.append(index/len(words)*seconds)
+    for index, label in enumerate(graphic["labels"]):
+        start = starts[index]
+        end = min(seconds, start + 2.5, starts[index+1] if index+1<len(starts) else seconds)
+        if end-start < .18:
+            continue
+        plate = Image.new("RGBA", (width, height), (0,0,0,0))
+        d = ImageDraw.Draw(plate)
+        pad = max(6, int(min(w,h)*.018))
+        d.rounded_rectangle((0,0,width-1,height-1), radius=pad, fill=(12,22,33,210))
+        d.rectangle((0,pad,max(2,pad//4),height-pad), fill=accent)
+        _fit(d, label, (pad*2, 0, width-pad*3, height), font,
+             color="white", max_size=int(min(w,h)*.045), center=True)
+        path = folder/f"annotation-{scene_index:02}-{index:02}.png"
+        plate.save(path)
+        results.append((path,margin,int(h*.10),start,end))
+    return results
+
+
+def overlay_graph(base_filter, overlays):
+    """FFmpeg labels are generated internally; caller data never enters expressions."""
+    chain = "[0:v]" + base_filter + "[base0]"
+    for i, (_, x, y, start, end) in enumerate(overlays):
+        chain += (f";[base{i}][{i+2}:v]overlay=x={x}:y={y}:"
+                  f"enable='between(t,{start:.3f},{end:.3f})'[base{i+1}]")
+    return chain + f";[base{len(overlays)}]format=yuv420p[vout]"

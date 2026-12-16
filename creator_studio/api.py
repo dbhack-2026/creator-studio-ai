@@ -19,6 +19,7 @@ def health():
 
 class Graphic(BaseModel):
     layout: Literal["sequence", "comparison"]
+    placement: Literal["standalone", "overlay"] = "standalone"
     labels: list[str] = Field(min_length=2,max_length=3)
 
 class Scene(BaseModel):
