@@ -1,0 +1,41 @@
+{
+  "source": "Official Commons action=query imageinfo response observed 2026-12-16 (selected public metadata; no media bytes)",
+  "pages": [
+    {
+      "pageid": 24403947,
+      "ns": 6,
+      "title": "File:City skyline (time lapse).webm",
+      "imageinfo": [{
+        "size": 3894491, "width": 1920, "height": 1080, "duration": 19.958,
+        "url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/City_skyline_%28time_lapse%29.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+        "descriptionurl": "https://commons.wikimedia.org/wiki/File:City_skyline_(time_lapse).webm",
+        "sha1": "aaceeaa56f6907ce188bd730ddd5c6fae837bd96",
+        "extmetadata": {
+          "ImageDescription": {"value": "San Francisco city skyline at night"},
+          "Artist": {"value": "https://www.youtube.com/user/Editor"},
+          "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/3.0"},
+          "Restrictions": {"value": ""}
+        },
+        "mime": "video/webm"
+      }]
+    },
+    {
+      "pageid": 24404256,
+      "ns": 6,
+      "title": "File:Street traffic.webm",
+      "imageinfo": [{
+        "size": 26490572, "width": 1920, "height": 1080, "duration": 35.004,
+        "url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Street_traffic.webm?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+        "descriptionurl": "https://commons.wikimedia.org/wiki/File:Street_traffic.webm",
+        "sha1": "7f916030f14d84a65aa92077339f472897915fef",
+        "extmetadata": {
+          "ImageDescription": {"value": "Street traffic in San Francisco"},
+          "Artist": {"value": "https://www.youtube.com/user/Editor"},
+          "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/3.0"},
+          "Restrictions": {"value": ""}
+        },
+        "mime": "video/webm"
+      }]
+    }
+  ]
+}

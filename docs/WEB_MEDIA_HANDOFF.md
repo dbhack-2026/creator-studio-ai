@@ -99,3 +99,15 @@ acceptance overrides or production topic-specific code. The same mechanism
 works for arbitrary validated scripts. The final render must still reject
 irrelevant footage and incomplete rights; the fixture may yield zero accepted
 shots. No media is committed or uploaded.
+
+### API tracking compatibility
+
+The original MediaWiki imageinfo URL may append an official three-field UTM
+tracking tuple. A strict resolver accepts only the observed exact tuple
+(utm_source=commons.wikimedia.org, utm_campaign=imageinfo,
+utm_content=original) or a query-free original. It removes the tuple before
+download, rejects arbitrary/extra/duplicate/encoded parameters and fragments,
+and verifies the original filename's storage shard. Content byte count and
+SHA-1/SHA-256 checks, media probes and actual semantic gates remain unchanged.
+The captured public response metadata fixture covers both original videos;
+no source footage is stored in the repository.

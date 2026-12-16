@@ -32,15 +32,46 @@ def file_title(url):
         return None
 
 
-def original_url(url,title):
+# Observed on the official imageinfo original URLs, not permission to
+# accept general query strings. Do not forward even these tracking fields.
+ORIGINAL_TRACKING = {
+    "utm_source=commons.wikimedia.org",
+    "utm_campaign=imageinfo",
+    "utm_content=original",
+}
+
+
+def original_url(url, title):
+    """Return only the canonical query-free original or None.
+
+    Recognize the exact official tracking tuple, in any order. Reject any
+    duplicated, encoded, missing or extra argument rather than normalize
+    arbitrary parameters. Only the exact validated path is downloaded.
+    """
+    if not isinstance(url, str) or len(url)>1500 or any(ord(c)<33 for c in url):
+        return None
     if not commons.allowed(url):
-        return False
-    p=urlsplit(url)
-    parts=p.path.split("/")
-    return (not p.query and not p.fragment and len(parts)==6
-            and re.fullmatch(r"[a-f0-9]",parts[3]) is not None
-            and re.fullmatch(r"[a-f0-9]{2}",parts[4]) is not None and parts[4].startswith(parts[3])
-            and unquote(parts[5],errors="strict").replace("_"," ")==title[5:])
+        return None
+    try:
+        p=urlsplit(url)
+        if p.fragment:
+            return None
+        if "?" in url:
+            fields=p.query.split("&")
+            if len(fields)!=3 or set(fields)!=ORIGINAL_TRACKING:
+                return None
+        parts=p.path.split("/")
+        if len(parts)!=6 or not re.fullmatch(r"[a-f0-9]",parts[3]) or not re.fullmatch(r"[a-f0-9]{2}",parts[4]):
+            return None
+        filename=unquote(parts[5],errors="strict")
+        # MediaWiki storage uses the first two hex digits of the filename MD5.
+        # This is a path-identity check only; SHA-1/SHA-256 verify content.
+        shard=hashlib.md5(filename.encode("utf-8"),usedforsecurity=False).hexdigest()[:2]
+        if parts[3]!=shard[0] or parts[4]!=shard or filename.replace("_"," ")!=title[5:]:
+            return None
+        return p._replace(query="",fragment="").geturl()
+    except (ValueError, UnicodeError):
+        return None
 
 
 def reject(reason):
@@ -88,7 +119,8 @@ def resolve(source):
     sha=info.get("sha1","")
     canonical_source=info.get("descriptionurl","")
     # Use the same API source identity as broad Commons discovery to avoid repeats.
-    if not original_url(url,title) or file_title(canonical_source)!=title:
+    url=original_url(url,title)
+    if not url or file_title(canonical_source)!=title:
         return reject("download_identity")
     # MediaWiki imageinfo provides the hexadecimal SHA-1 of the original.
     if not isinstance(sha,str) or not re.fullmatch(r"[a-f0-9]{40}",sha):

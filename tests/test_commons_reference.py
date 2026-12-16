@@ -31,7 +31,8 @@ class Response:
 
 def fixture(title,data):
     filename=quote(title.replace(" ","_"),safe="")
-    url="https://upload.wikimedia.org/wikipedia/commons/a/ab/"+filename
+    shard=hashlib.md5(title.replace(" ","_").encode(),usedforsecurity=False).hexdigest()[:2]
+    url="https://upload.wikimedia.org/wikipedia/commons/"+shard[0]+"/"+shard+"/"+filename
     info={"url":url,"mime":"video/mp4","size":len(data),"width":640,"height":640,
           "sha1":hashlib.sha1(data).hexdigest(),"extmetadata":{
               "Artist":{"value":"Fixture creator"},"LicenseUrl":{"value":"https://creativecommons.org/licenses/by/4.0/"},
@@ -72,6 +73,31 @@ class ExactReferenceTests(unittest.TestCase):
         with patch("requests.get",return_value=Response(b"x"*(ref.MAX_RESPONSE+1))):
             self.assertIsNone(ref.resolve(source))
 
+    def test_observed_official_tracking_urls(self):
+        fixture_path=Path(__file__).parent/"fixtures"/"commons_imageinfo_tracking.json"
+        captured=json.loads(fixture_path.read_text())
+        for page in captured["pages"]:
+            info=page["imageinfo"][0]
+            source=info["descriptionurl"]
+            expected=info["url"].split("?")[0]
+            with patch("requests.get",return_value=Response(json.dumps({"query":{"pages":[page]}}).encode())):
+                match=ref.resolve(source)
+                self.assertEqual(match["url"],expected)
+                self.assertEqual(match["license"],"CC-BY-3.0")
+                self.assertEqual(match["provider_sha1"],info["sha1"])
+                self.assertEqual(match["asset_bytes"],info["size"])
+            title=page["title"]
+            fields=info["url"].split("?")[1].split("&")
+            self.assertEqual(ref.original_url(expected+"?"+"&".join(reversed(fields)),title),expected)
+            for bad in (expected+"?",expected+"?"+fields[0],info["url"]+"&redirect=evil",
+                        info["url"]+"&"+fields[0],info["url"].replace("original","thumb"),
+                        info["url"].replace("utm_source=","utm%5fsource="),
+                        info["url"]+"#fragment",info["url"].replace("upload.wikimedia.org","upload.wikimedia.org.evil.test"),
+                        info["url"].replace("/wikipedia/commons/","/wikipedia/commons/thumb/")):
+                self.assertIsNone(ref.original_url(bad,title),bad)
+            wrong_shard=expected.replace("/"+expected.split("/")[-3]+"/"+expected.split("/")[-2]+"/","/a/ab/")
+            self.assertIsNone(ref.original_url(wrong_shard,title))
+
     def test_lookup_budget_and_shot_binding(self):
         items=[search_reference("battery","Cells move.",f"https://commons.wikimedia.org/wiki/File:Battery_{i}.mp4","ref") for i in range(6)]
         discovery=ref.ReferenceDiscovery(items)
@@ -100,6 +126,7 @@ class ExactReferenceTests(unittest.TestCase):
                     subprocess.run(["ffmpeg","-v","error","-y","-i",str(raw),"-vf","scale=640:640","-c:v","libx264","-threads","1",str(clip)],check=True)
                     data=clip.read_bytes()
                     source,url,page=fixture(query+".mp4",data)
+                    page["imageinfo"][0]["url"]=url+"?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original"
                     narration=query+" in motion."
                     manifest=write_manifest(work,[search_reference(query,narration,source,query)])
                     spec={"title":query,"format":"landscape","stock":True,"scenes":[{"query":query,"heading":query,"narration":narration}]}
