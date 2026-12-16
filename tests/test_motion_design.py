@@ -28,7 +28,7 @@ class MotionDesignTests(unittest.TestCase):
                     with Image.open(dest) as image:
                         self.assertEqual(image.size,size)
                     self.assertEqual(len(regions),len(labels))
-                    self.assertTrue(all(y+h <= size[1]*.78 for x,y,w,h,t in regions))
+                    self.assertTrue(all(y+h <= size[1]*.67 for x,y,w,h,t in regions))
                     self.assertEqual(sorted(t for x,y,w,h,t in regions),[t for x,y,w,h,t in regions])
                     self.assertIn("drawbox",reveal_filter(color,regions,4))
 
@@ -65,5 +65,5 @@ class MotionDesignTests(unittest.TestCase):
             for time, name in (("0.1","early"),("2.8","late")):
                 subprocess.run(["ffmpeg","-v","error","-y","-ss",time,"-i",str(directory/"segment-01.mp4"),"-frames:v","1",str(directory/(name+".png"))],check=True)
             with Image.open(directory/"early.png") as early, Image.open(directory/"late.png") as late:
-                delta = ImageChops.difference(early.crop((430,245,560,265)),late.crop((430,245,560,265)))
+                delta = ImageChops.difference(early.crop((430,198,560,218)),late.crop((430,198,560,218)))
                 self.assertGreater(sum(ImageStat.Stat(delta).mean)/3, 10)

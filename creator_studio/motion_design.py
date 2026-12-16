@@ -34,9 +34,9 @@ def validate_graphic(value, narration):
     return {"layout": layout, "labels": [x.strip() for x in labels]}
 
 
-def _fit(draw, content, bounds, font, *, color):
+def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
     x, y, w, h = bounds
-    for size in range(max(10, int(min(w, h)*.75)), 7, -1):
+    for size in range(max(10, min(max_size or 10000, int(min(w, h)*.75))), 7, -1):
         face = font(size)
         lines = []
         for word in content.split():
@@ -49,7 +49,10 @@ def _fit(draw, content, bounds, font, *, color):
         spacing = max(2, size//5)
         box = draw.multiline_textbbox((0,0), text, font=face, spacing=spacing)
         if box[2]-box[0] <= w and box[3]-box[1] <= h:
-            draw.multiline_text((x,y), text, font=face, fill=color, spacing=spacing)
+            if center:
+                draw.multiline_text((x+w/2,y+h/2), text, font=face, fill=color, spacing=spacing, anchor="mm", align="center")
+            else:
+                draw.multiline_text((x,y), text, font=face, fill=color, spacing=spacing)
             return
     raise ValueError("Graphic text cannot fit safe area")
 
@@ -64,12 +67,12 @@ def draw_graphic(path, graphic, narration, title, heading, size, font):
     d = ImageDraw.Draw(im)
     margin = int(w*.08)
     d.rectangle((margin, int(h*.10), margin+int(w*.075), int(h*.11)), fill=accent)
-    _fit(d, heading or title, (margin, int(h*.15), w-2*margin, int(h*.19)), font, color="white")
+    _fit(d, heading or title, (margin, int(h*.15), w-2*margin, int(h*.19)), font, color="white", max_size=int(min(w,h)*.10))
     count = len(graphic["labels"])
     vertical = h > w
     gap = int(min(w,h)*.025)
     regions = []
-    top, bottom = int(h*.38), int(h*.77)
+    top, bottom = int(h*.35), int(h*.66)
     spoken = _words(narration)
     for i, label in enumerate(graphic["labels"]):
         if vertical:
@@ -90,7 +93,7 @@ def draw_graphic(path, graphic, narration, title, heading, size, font):
         stripe = max(3, int(w*.005))
         d.rectangle((x,y+gap,x+stripe,y+height-gap), fill=accent)
         pad = max(5, gap)
-        _fit(d, label, (x+pad, y+pad, width-2*pad, height-2*pad), font, color="white")
+        _fit(d, label, (x+pad, y+pad, width-2*pad, height-2*pad), font, color="white", max_size=int(min(w,h)*.061), center=True)
         words = _words(label)
         position = next(k for k in range(len(spoken)) if spoken[k:k+len(words)] == words)
         # Timing follows narration order, estimated by word offset.
