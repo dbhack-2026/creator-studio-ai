@@ -61,6 +61,7 @@ jobs:
       - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
       - name: Provision pinned semantic checkpoint for milestone render
+        if: "!startsWith(github.ref, 'refs/heads/candidate/hybrid-')"
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model
         run: |
@@ -73,11 +74,13 @@ jobs:
               f.write('CREATOR_SEMANTIC_MODEL=' + root + '\n')
           PY
       - name: Render documentary using local original asset preparation
+        if: "!startsWith(github.ref, 'refs/heads/candidate/hybrid-')"
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
         run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals --original-score --web-handoff tests/fixtures/documentary_web_refs.json
       - name: Verify native export, photographic coverage and complete decode
+        if: "!startsWith(github.ref, 'refs/heads/candidate/hybrid-')"
         env:
           REQUIRE_INTERNET_MEDIA: ${{ github.event_name == 'workflow_dispatch' && inputs.internet_first }}
         run: |
@@ -115,6 +118,11 @@ jobs:
           # The existing decoded motion benchmark and provenance gates remain.
           require_preview_visual_milestone(report, internet_first=os.environ.get("REQUIRE_INTERNET_MEDIA") == "true")
           PY
+      - name: Render and verify native hybrid Kokoro pilot (no artifact)
+        if: startsWith(github.ref, 'refs/heads/candidate/hybrid-')
+        env:
+          HF_HOME: ${{ runner.temp }}/kokoro-models
+        run: python -m creator_studio.hybrid_demo "$RUNNER_TEMP/hybrid"
       - name: Check explicit delivery authorization
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
         env:
@@ -138,4 +146,4 @@ jobs:
           if-no-files-found: error
       - name: Cleanup temporary media
         if: always()
-        run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/semantic-model"
+        run: rm -rf -- "$RUNNER_TEMP/documentary" "$RUNNER_TEMP/concept-media" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/studio" "$RUNNER_TEMP/semantic-model" "$RUNNER_TEMP/hybrid"

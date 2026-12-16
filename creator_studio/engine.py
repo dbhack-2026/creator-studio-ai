@@ -22,6 +22,7 @@ from .continuity import original_playback, review_original_continuity
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
+from .hybrid import validate_explainer, render_explainer, style_for, identity as explainer_identity, MAX_FRAMES as EXPLAINER_MAX_FRAMES, FPS as EXPLAINER_FPS
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -65,6 +66,10 @@ def validate(spec: dict) -> dict:
         scene = {"narration": narration, "heading": heading, "query": query, "visual": visual}
         if s.get("graphic") is not None:
             scene["graphic"] = validate_graphic(s["graphic"], narration)
+        if s.get("explainer") is not None:
+            if s.get("graphic") is not None:
+                raise ValueError("Explainer and graphic are mutually exclusive")
+            scene["explainer"] = validate_explainer(s["explainer"])
         source = s.get("source_url")
         if source is not None:
             if not isinstance(source, str) or len(source) > 2048 or any(c.isspace() or ord(c) < 32 for c in source):
@@ -335,6 +340,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         raise ValueError("Compact renders require 360p, offline eSpeak and no stock")
     if compact_mode() and (len(spec["scenes"]) > 4 or sum(len(s["narration"].split()) for s in spec["scenes"]) > 70):
         raise ValueError("Compact limit: 4 scenes and 70 words")
+    explainer_count = sum("explainer" in s for s in spec["scenes"])
+    if explainer_count and (cloud_mode() or compact_mode() or os.getenv("CREATOR_HYBRID_EXPLAINER")!="1" or explainer_count>8 or spec["format"]!="vertical"):
+        raise ValueError("Explainers require explicit bounded local vertical mode")
+    explainer_frames=0
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     w,h = (resolution, resolution*16//9) if spec["format"]=="vertical" else (resolution*16//9,resolution)
@@ -394,7 +403,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         alternatives = 0
         graphic = scene.get("graphic")
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
-        if (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
+        explainer=scene.get("explainer")
+        if explainer:
+            n=round(length*EXPLAINER_FPS)
+            if explainer_frames+n>EXPLAINER_MAX_FRAMES:
+                raise ValueError("Explainer render frame budget exceeded")
+            visual=folder/f"explainer-{i:02}.mp4"
+            explainer_frames+=render_explainer(explainer,visual,(w,h),length)
+            use_stock=True  # motion input path only; dedicated media kind below
+            asset_identity=explainer_identity(explainer)
+            asset_subject=explainer["subject"]+" "+explainer["target"]
+            selected_match={"provider":"original_explainer","license":"original","source":asset_identity,
+                            "photographer":"Creator Studio AI","composition_id":"explainer:"+style_for(explainer)}
+        elif (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
@@ -595,6 +616,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        if explainer:
+            visual_sources[-1].update(kind="original_animated_explainer",animated_2d=True,explainer_direction=explainer,
+                                      explainer_style=style_for(explainer),semantic_evidence=None)
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -616,7 +640,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         # A selected shifted interval fits entirely inside its source. Never
         # silently loop to an unverified part of the clip after the seek.
         playback_filter = ""
-        if use_stock and selected_studio and continuous_original_motion:
+        if explainer:
+            inputs = ["-i",str(visual)]
+        elif use_stock and selected_studio and continuous_original_motion:
             source_seconds = duration(visual)
             playback_filter, playback = original_playback(source_seconds, length)
             visual_sources[-1]["playback_plan"] = playback
@@ -677,6 +703,12 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     audit_duplicates = not cloud_mode() and os.getenv("CREATOR_EXPORT_DUPLICATE_REVIEW") == "1"
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"], audit_duplicates=audit_duplicates)
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
+    if explainer_count:
+        result["quality_review"]["blockers"].append("hybrid_direction_unverified")
+        result["hybrid_review"]={"status":"experimental_requires_human_review","native_generated_frames":explainer_frames,
+                                 "styles":sorted({s["explainer_style"] for s in visual_sources if "explainer_style" in s}),
+                                 "explainer_candidate_seconds":result["frame_motion_review"].get("explainer_candidate_seconds"),
+                                 "semantic_verified":False,"requires_human_review":True}
     if continuous_original_motion:
         result["continuity_review"] = review_original_continuity(folder/"final.mp4", visual_sources, quality["duration"])
     if audit_duplicates:

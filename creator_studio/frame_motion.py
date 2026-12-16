@@ -146,6 +146,8 @@ def review_export_motion(video, shots, export_duration, *, audit_duplicates=Fals
     records=[]
     duplicate_samples={}
     candidate=0.
+    explainer_candidate=0.
+    explainer_sampled=0.
     sampled=0.
     for i,(shot,duration) in enumerate(zip(shots,durations)):
         # Preserve provenance eligibility, but NEVER use type as proof of motion.
@@ -158,6 +160,9 @@ def review_export_motion(video, shots, export_duration, *, audit_duplicates=Fals
         sampled+=evidence.get("sampled_seconds",0.)
         if eligible:
             candidate+=evidence["candidate_seconds"]
+        if shot.get("kind")=="original_animated_explainer":
+            explainer_candidate+=evidence["candidate_seconds"]
+            explainer_sampled+=evidence.get("sampled_seconds",0.)
         records.append({"scene_index":i,"duration_seconds":duration,"provenance_eligible":eligible,**evidence})
         cursor+=duration
     return {"status":("sampled" if all(s["status"]=="sampled" for s in records) else "partial_evidence") if sampled>0 else "insufficient_pixel_evidence",
@@ -165,5 +170,6 @@ def review_export_motion(video, shots, export_duration, *, audit_duplicates=Fals
             "candidate_screen_fraction":round(min(1.,candidate/export_duration),4),
             "sampled_screen_fraction":round(min(1.,sampled/export_duration),4),
             "candidate_seconds":round(candidate,3),"export_duration_seconds":export_duration,
+            **({"explainer_candidate_seconds":round(explainer_candidate,3),"explainer_sampled_seconds":round(explainer_sampled,3)} if any(s.get("kind")=="original_animated_explainer" for s in shots) else {}),
             "shots":records,"requires_human_review":True,"purposeful_motion_verified":False,
             **({"duplicate_review":assess_duplicates(duplicate_samples,len(shots))} if audit_duplicates else {})}

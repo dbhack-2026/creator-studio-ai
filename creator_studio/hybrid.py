@@ -1,0 +1,199 @@
+"""Local-only, bounded procedural visual direction for authored explainers.
+
+A director supplies an intent and two known visual entities, not executable
+code or arbitrary media. No inferred factual/semantic certification.
+"""
+import hashlib
+import json
+import math
+import subprocess
+import time
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+STYLES={"interaction":"character","spatial":"miniature","cause_effect":"metaphor"}
+ICONS={"phone","glasses","battery","bulb","volcano","lava","train","station",
+       "coin","wallet","camera","shield","chip","map","person"}
+SPATIAL={"train","person","volcano"}
+MAX_FRAMES=1200
+MAX_SHOT_SECONDS=8
+FPS=30
+
+def validate_explainer(value):
+    if not isinstance(value,dict) or set(value)!={"intent","subject","target"}:
+        raise ValueError("Explainer requires intent, subject and target")
+    intent,subject,target=(value[k] for k in ("intent","subject","target"))
+    if not all(isinstance(v,str) for v in (intent,subject,target)) or intent not in STYLES or subject not in ICONS or target not in ICONS or subject==target:
+        raise ValueError("Unsupported explainer direction")
+    if intent=="spatial" and ((subject not in SPATIAL) or
+        (subject=="volcano" and target!="lava") or
+        (subject=="train" and target!="station") or
+        (subject=="person" and target not in ("map","station"))):
+        raise ValueError("Spatial template requires a compatible subject and destination")
+    return {"intent":intent,"subject":subject,"target":target}
+
+def style_for(plan):
+    return STYLES[plan["intent"]]
+
+def identity(plan):
+    return "original:explainer:"+hashlib.sha256(json.dumps(plan,sort_keys=True).encode()).hexdigest()[:20]
+
+class Canvas:
+    """Normalized 540x960 art direction; draw directly at native output size."""
+    def __init__(self,size,bg):
+        self.image=Image.new("RGB",size,bg)
+        self.d=ImageDraw.Draw(self.image)
+        self.s=min(size[0]/540,size[1]/960)
+        self.x=(size[0]-540*self.s)/2;self.y=(size[1]-960*self.s)/2
+    def pt(self,x,y):
+        return (round(self.x+x*self.s),round(self.y+y*self.s))
+    def box(self,x,y,w,h):
+        return (*self.pt(x,y),*self.pt(x+w,y+h))
+    def rect(self,x,y,w,h,fill,r=0):
+        self.d.rounded_rectangle(self.box(x,y,w,h),radius=max(0,round(r*self.s)),fill=fill)
+    def ellipse(self,x,y,rx,ry,fill):
+        self.d.ellipse(self.box(x-rx,y-ry,2*rx,2*ry),fill=fill)
+    def poly(self,pts,fill):
+        self.d.polygon([self.pt(*p) for p in pts],fill=fill)
+    def line(self,pts,fill,width=4):
+        self.d.line([self.pt(*p) for p in pts],fill=fill,width=max(1,round(width*self.s)),joint="curve")
+        for x,y in (pts[0],pts[-1]): self.ellipse(x,y,width/2,width/2,fill)
+
+INK="#183746";TEAL="#27877d";MINT="#a9e1c7";CREAM="#f6e8c6";GOLD="#f6bc66";CORAL="#d96e58"
+
+def icon(c,name,x,y,s=1):
+    # Explicit reusable original symbols. Shapes have no topic-specific text.
+    R=lambda a,b,w,h,col,r=0:c.rect(x+a*s,y+b*s,w*s,h*s,col,r*s)
+    E=lambda a,b,rx,ry,col:c.ellipse(x+a*s,y+b*s,rx*s,ry*s,col)
+    P=lambda pts,col:c.poly([(x+a*s,y+b*s) for a,b in pts],col)
+    L=lambda pts,col,w=5:c.line([(x+a*s,y+b*s) for a,b in pts],col,w*s)
+    if name=="phone":
+        R(-35,-58,70,116,INK,11);R(-29,-52,58,104,MINT,7)
+        for i in range(3):R(-21,-31+i*21,42,10,TEAL,5)
+    elif name=="glasses":
+        for xx in (-34,34):R(xx-28,-24,56,48,INK,12);R(xx-23,-19,46,38,MINT,8)
+        L([(-6,-6),(6,-6)],INK,7);L([(-62,-10),(-80,-19)],INK,6);L([(62,-10),(80,-19)],INK,6)
+    elif name=="battery":
+        R(-37,-56,74,112,INK,8);R(-15,-64,30,9,INK,2);R(-31,-49,62,98,MINT,5)
+        P([(5,-35),(-19,5),(-2,5),(-8,35),(22,-8),(4,-8)],GOLD)
+    elif name=="bulb":
+        E(0,-15,37,39,GOLD);R(-18,12,36,35,INK,8);L([(-13,28),(13,28)],MINT,4)
+        for a in range(0,360,45):L([(49*math.cos(math.radians(a)),-15+49*math.sin(math.radians(a))),(62*math.cos(math.radians(a)),-15+62*math.sin(math.radians(a)))],GOLD,3)
+    elif name=="volcano":
+        P([(-66,48),(-21,-49),(17,-49),(66,48)],"#6e7972");P([(-21,-49),(-5,-35),(17,-49),(26,-24),(8,-10),(0,17),(-15,-12),(-29,-24)],CORAL)
+        E(0,-47,19,6,GOLD)
+    elif name=="lava":
+        P([(-6,-55),(24,-18),(31,7),(17,42),(-17,42),(-35,9),(-25,-17)],CORAL);P([(-4,-16),(13,12),(9,33),(-11,33),(-16,13)],GOLD)
+    elif name=="train":
+        R(-65,-42,130,74,TEAL,12);R(-54,-31,32,28,MINT,4);R(-14,-31,32,28,MINT,4);R(26,-31,29,28,MINT,4)
+        R(-65,3,130,13,GOLD,3)
+        for xx in (-39,38):E(xx,32,12,12,INK)
+    elif name=="station":
+        R(-52,-16,104,62,TEAL,4);P([(-63,-16),(0,-59),(63,-16)],INK)
+        R(-13,10,26,36,CREAM,3);R(-42,-2,19,19,MINT,3);R(23,-2,19,19,MINT,3);E(0,-27,9,9,GOLD)
+    elif name=="coin":
+        E(0,0,48,48,INK);E(0,0,43,43,GOLD);E(0,0,31,31,"#e9a34f");L([(0,-21),(0,21)],CREAM,7)
+    elif name=="wallet":
+        R(-55,-38,110,76,INK,10);R(13,-15,43,30,TEAL,6);E(39,0,6,6,GOLD)
+    elif name=="camera":
+        R(-59,-35,118,70,INK,10);R(-31,-45,34,14,INK,3);E(11,0,26,26,TEAL);E(11,0,15,15,MINT);E(45,-20,5,5,CORAL)
+    elif name=="shield":
+        P([(0,-54),(48,-33),(42,18),(0,54),(-42,18),(-48,-33)],TEAL);L([(-22,0),(-8,16),(23,-18)],CREAM,8)
+    elif name=="chip":
+        R(-38,-38,76,76,INK,7);R(-24,-24,48,48,TEAL,4)
+        for v in (-24,0,24):
+            L([(v,-38),(v,-51)],GOLD,5);L([(v,38),(v,51)],GOLD,5);L([(-38,v),(-51,v)],GOLD,5);L([(38,v),(51,v)],GOLD,5)
+    elif name=="map":
+        P([(-55,-38),(-20,-51),(20,-34),(55,-47),(55,38),(20,51),(-20,34),(-55,47)],MINT);L([(-20,-51),(-20,34)],TEAL,2);L([(20,-34),(20,51)],TEAL,2)
+        L([(-42,18),(-10,-19),(23,7),(43,-14)],CORAL,5);E(43,-14,7,7,GOLD)
+    elif name=="person":
+        E(0,-35,18,18,"#b98568");R(-24,-18,48,55,TEAL,11);L([(-10,37),(-12,57)],INK,9);L([(10,37),(12,57)],INK,9)
+
+def draw_frame(plan,size,t):
+    """All key objects are visible throughout the shot. t spans [0,1]."""
+    style=style_for(plan); c=Canvas(size,"#d5eee2" if style=="character" else "#123642" if style=="miniature" else "#f5dfb5")
+    if style=="character":
+        # Keep character feet and secondary objects above the burned-caption band.
+        c.y-=92*c.s
+        c.ellipse(438,210,54,54,GOLD)
+        for i in range(6):
+            x=18+i*89;y=320+(i%3)*38
+            c.rect(x,y,68,600-y,"#91bdb4",6)
+            for j in range(2):
+                for k in range(4):c.rect(x+12+j*23,y+20+k*37,11,16,MINT,3)
+        c.rect(0,598,540,180,"#e9dfc4")
+        c.ellipse(144,700,68,12,"#a8b9a1")
+        # Character points toward a visible subject, then towards the consequence.
+        c.line([(130,588),(118,650),(110,696)],INK,24);c.line([(164,588),(177,650),(192,696)],INK,24)
+        c.rect(96,687,34,16,CREAM,7);c.rect(181,687,34,16,CREAM,7)
+        c.rect(108,461,81,134,TEAL,24);c.ellipse(148,410,47,51,"#c68d6b");c.ellipse(147,378,44,20,INK)
+        c.ellipse(138,412,4,5,INK);c.ellipse(166,412,4,5,INK)
+        c.line([(141,437),(158,440),(170,435)],INK,3)
+        c.line([(114,481),(88,530),(94,571)],TEAL,19)
+        y=485-48*math.sin(math.pi*t);c.line([(183,482),(215,507),(254,y)],TEAL,20);c.ellipse(254,y,9,9,"#c68d6b")
+        c.ellipse(384,467,118,118,"#f8edcc");icon(c,plan["subject"],380-116*t,420+68*t,1.55)
+        # Response icon slides naturally into a visible adjacent position.
+        c.ellipse(385,680,64,64,MINT);icon(c,plan["target"],385,680-75*t,.88)
+        c.line([(371,589),(385,613)],TEAL,6);c.ellipse(373+12*t,589+24*t,6,6,GOLD)
+    elif style=="miniature":
+        # Isometric stage with an actual route or eruption, no camera pan.
+        def iso(x,y,z=0):return (270+(x-y)*.84,470+(x+y)*.42-z)
+        def cube(x,y,w,d,h):
+            p=lambda a,b,z:iso(a,b,z)
+            c.poly([p(x,y+d,0),p(x+w,y+d,0),p(x+w,y+d,h),p(x,y+d,h)],"#719e97")
+            c.poly([p(x+w,y,0),p(x+w,y+d,0),p(x+w,y+d,h),p(x+w,y,h)],"#4d7c7e")
+            c.poly([p(x,y,h),p(x+w,y,h),p(x+w,y+d,h),p(x,y+d,h)],MINT)
+        c.poly([iso(-150,-150),iso(150,-150),iso(150,150),iso(-150,150)],"#8cbca4")
+        c.poly([iso(-150,-22),iso(150,-22),iso(150,22),iso(-150,22)],CREAM)
+        if plan["subject"]=="volcano":
+            for x,y in [(-107,-94),(105,100),(-100,110)]:cube(x,y,34,36,20)
+            icon(c,"volcano",270,460,2.2)
+            for j in range(7):
+                u=(t*2+j/7)%1
+                c.ellipse(270+math.sin(j*2.7)*135*u,359-180*u+100*u*u,25-10*u,25-10*u,CORAL if j%2 else GOLD)
+            for j in range(4):
+                u=(t+j/4)%1; c.ellipse(276+130*u,470+92*u,30,17,CORAL)
+            icon(c,"lava",399,621,.67)
+        else:
+            for x,y in [(-125,-125),(65,-122),(-120,65),(76,64)]:cube(x,y,54,53,60 if x<0 else 93)
+            pts=[iso(-120,0),iso(120,0)];c.line(pts,INK,12);c.line(pts,CREAM,5)
+            x,y=iso(-148+280*t,0);icon(c,plan["subject"],x,y-40,1.3)
+            x,y=iso(120,0);icon(c,plan["target"],x+12,y-22,.67)
+    else:
+        c.ellipse(270,480,204,204,"#faedcf"); c.ellipse(270,480,178,178,"#eabf8a")
+        c.ellipse(135,400,93,93,CREAM);c.ellipse(405,595,93,93,MINT)
+        icon(c,plan["subject"],135,400,1.2);icon(c,plan["target"],405,595,1.2)
+        c.line([(187,452),(337,555)],INK,12);c.poly([(337,555),(304,550),(323,525)],INK)
+        # A visible token represents a transfer, not a camera or text animation.
+        u=(t*1.5)%1
+        x=190+147*u;y=450+108*u
+        c.ellipse(x,y,54,54,INK);c.ellipse(x,y,48,48,GOLD)
+        if plan["subject"]=="battery":
+            c.poly([(x+4,y-33),(x-24,y+5),(x-4,y+5),(x-9,y+33),(x+25,y-9),(x+6,y-9)],CREAM)
+        else:
+            token={"train":"person","volcano":"lava","wallet":"coin","camera":"shield"}.get(plan["subject"],plan["target"])
+            icon(c,token,x,y,.68)
+    if style=="character" and plan["subject"] in ("camera","glasses"):
+        return c.image.transpose(Image.Transpose.FLIP_LEFT_RIGHT)
+    return c.image
+
+def render_explainer(plan,target,size,seconds):
+    """30 native vector raster frames/s, bounded per shot; no external media."""
+    plan=validate_explainer(plan)
+    if not .8<=seconds<=MAX_SHOT_SECONDS or any(type(v) is not int or v<=0 or v%2 or v>1920 for v in size):
+        raise ValueError("Explainer shot exceeds render limits")
+    n=round(seconds*FPS);deadline=time.monotonic()+90
+    w,h=size; target=Path(target)
+    cmd=["ffmpeg","-nostdin","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(FPS),"-i","pipe:0","-an","-c:v","libx264","-threads","2","-preset","veryfast","-crf","23","-pix_fmt","yuv420p",str(target)]
+    proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
+    try:
+        for i in range(n):
+            if time.monotonic()>deadline:raise TimeoutError("Explainer render budget exceeded")
+            proc.stdin.write(draw_frame(plan,size,i/max(1,n-1)).tobytes())
+        proc.stdin.close()
+        if proc.wait(timeout=max(1,deadline-time.monotonic())):raise RuntimeError("Explainer encoding failed")
+        if not target.is_file() or not 0<target.stat().st_size<=80*1024*1024:raise ValueError("Explainer output exceeded byte limit")
+    except BaseException:
+        proc.kill();proc.wait();target.unlink(missing_ok=True);raise
+    return n
