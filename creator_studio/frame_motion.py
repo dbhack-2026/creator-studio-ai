@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from PIL import Image, ImageChops, ImageStat, ImageFilter
+from .duplicate_review import fingerprints, assess_duplicates
 
 SIZE = (96, 96)
 FRAME_BYTES = SIZE[0] * SIZE[1]
@@ -79,7 +80,7 @@ def compare_frames(left, right):
             "changed_fraction":round(changed,4)}
 
 
-def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop_anchor=.5):
+def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop_anchor=.5, collect_duplicates=False):
     """Decode <=12 small gray samples from the actual final export."""
     if duration <= .8:
         return {"status":"insufficient_duration","sample_count":0,"candidate_seconds":0.0}
@@ -125,10 +126,11 @@ def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop
                   for i,value in enumerate(active))
     return {"status":"sampled","sample_count":len(frames),"interval_seconds":round(1/fps,4),
             "sampled_seconds":round(min(span,len(pairs)/fps),4),
-            "candidate_seconds":round(min(span,sustained/fps),4),"pairs":pairs}
+            "candidate_seconds":round(min(span,sustained/fps),4),"pairs":pairs,
+            **({"_duplicate_frames":fingerprints(frames)} if collect_duplicates else {})}
 
 
-def review_export_motion(video, shots, export_duration):
+def review_export_motion(video, shots, export_duration, *, audit_duplicates=False):
     """Audit actual export with measured segment boundaries; keep denominator fixed."""
     durations=[s.get("duration_seconds") for s in shots]
     if (not 1 <= len(shots) <= MAX_SHOTS or not isinstance(export_duration,(float,int))
@@ -142,6 +144,7 @@ def review_export_motion(video, shots, export_duration):
     deadline=time.monotonic()+45
     cursor=0.
     records=[]
+    duplicate_samples={}
     candidate=0.
     sampled=0.
     for i,(shot,duration) in enumerate(zip(shots,durations)):
@@ -149,7 +152,9 @@ def review_export_motion(video, shots, export_duration):
         eligible=(shot.get("kind")=="original_3d" and shot.get("animated_3d") is True
             or shot.get("kind")=="stock_footage" and (shot.get("semantic_evidence") or {}).get("accepted") is True)
         actual=min(duration,max(0.,export_duration-cursor))
-        evidence=sample_shot(video,cursor,actual,deadline=deadline)
+        evidence=sample_shot(video,cursor,actual,deadline=deadline,collect_duplicates=audit_duplicates)
+        if audit_duplicates:
+            duplicate_samples[i]=evidence.pop("_duplicate_frames",[])
         sampled+=evidence.get("sampled_seconds",0.)
         if eligible:
             candidate+=evidence["candidate_seconds"]
@@ -160,4 +165,5 @@ def review_export_motion(video, shots, export_duration):
             "candidate_screen_fraction":round(min(1.,candidate/export_duration),4),
             "sampled_screen_fraction":round(min(1.,sampled/export_duration),4),
             "candidate_seconds":round(candidate,3),"export_duration_seconds":export_duration,
-            "shots":records,"requires_human_review":True,"purposeful_motion_verified":False}
+            "shots":records,"requires_human_review":True,"purposeful_motion_verified":False,
+            **({"duplicate_review":assess_duplicates(duplicate_samples,len(shots))} if audit_duplicates else {})}

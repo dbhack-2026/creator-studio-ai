@@ -38,7 +38,7 @@ def review_shots(shots):
             "requires_human_review": True, "semantic_verified": False}
 
 
-def assess_presentation(shots, *, narration_engine, frame_motion=None, continuity=None):
+def assess_presentation(shots, *, narration_engine, frame_motion=None, continuity=None, duplicate_review=None):
     """Measured screen-time policy, not pixel or voice-naturalness certification."""
     import math
     durations = [s.get("duration_seconds") for s in shots]
@@ -65,6 +65,11 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None, continuit
         blockers.append("missing_independent_frame_motion_evidence")
     elif fraction < .60:
         blockers.append("insufficient_localized_frame_motion_candidate")
+    if duplicate_review is not None:
+        if duplicate_review.get("status")!="sampled":
+            blockers.append("missing_independent_duplicate_evidence")
+        if (duplicate_review.get("repeat_candidate_count") or 0)>0:
+            blockers.append("exported_visual_repeat_review_required")
     if longest > 8:
         blockers.append("long_uninterrupted_shot")
     if continuity is not None and any(s.get("kind")=="original_3d" and s.get("animated_3d") is True for s in shots):

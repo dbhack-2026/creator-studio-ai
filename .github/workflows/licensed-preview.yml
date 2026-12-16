@@ -36,6 +36,7 @@ jobs:
       CREATOR_INTERVAL_SELECTION: '1'
       CREATOR_REFRAME_SELECTION: '1'
       CREATOR_CONTINUOUS_ORIGINAL_MOTION: '1'
+      CREATOR_EXPORT_DUPLICATE_REVIEW: '1'
       CREATOR_PREFER_STUDIO_MOTION: ${{ (github.event_name != 'workflow_dispatch' || !inputs.internet_first) && '1' || '0' }}
       CREATOR_COMMONS: '1'
       CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
@@ -102,6 +103,7 @@ jobs:
           print("Presentation review:", report.get("presentation_review"))
           print("Decoded frame motion:", {k:v for k,v in report.get("frame_motion_review", {}).items() if k != "shots"})
           print("Continuity review:", report.get("continuity_review"))
+          print("Exported duplicate review:", report.get("duplicate_review"))
           print(result)
           audio = inspect_audio(p)
           print(audio)

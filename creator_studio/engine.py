@@ -674,13 +674,17 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["visual_sources"] = visual_sources
     result["editorial_review"] = review_shots(visual_sources)
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
-    result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"])
+    audit_duplicates = not cloud_mode() and os.getenv("CREATOR_EXPORT_DUPLICATE_REVIEW") == "1"
+    result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"], audit_duplicates=audit_duplicates)
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
     if continuous_original_motion:
         result["continuity_review"] = review_original_continuity(folder/"final.mp4", visual_sources, quality["duration"])
+    if audit_duplicates:
+        result["duplicate_review"] = result["frame_motion_review"].pop("duplicate_review", {"status":"insufficient_evidence","requires_human_review":True})
     result["presentation_review"] = assess_presentation(visual_sources, narration_engine=spec["tts"],
                                                         frame_motion=result["frame_motion_review"],
-                                                        continuity=result.get("continuity_review"))
+                                                        continuity=result.get("continuity_review"),
+                                                        duplicate_review=result.get("duplicate_review"))
     atomic_json(folder/"result.json",result)
     return result
 
