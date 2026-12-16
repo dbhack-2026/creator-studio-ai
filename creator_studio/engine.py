@@ -19,6 +19,7 @@ from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
+from .motion_design import validate_graphic, draw_graphic, reveal_filter
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
 from . import commons, openverse, archive_media, pexels
@@ -59,6 +60,8 @@ def validate(spec: dict) -> dict:
         if visual not in ("auto", *VISUALS):
             raise ValueError("Unsupported illustration style")
         scene = {"narration": narration, "heading": heading, "query": query, "visual": visual}
+        if s.get("graphic") is not None:
+            scene["graphic"] = validate_graphic(s["graphic"], narration)
         source = s.get("source_url")
         if source is not None:
             if not isinstance(source, str) or len(source) > 2048 or any(c.isspace() or ord(c) < 32 for c in source):
@@ -339,7 +342,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         semantic_evidence = None
         asset_identity = None
         selected_match = None
-        if spec["stock"] and scene["query"]:
+        graphic = scene.get("graphic")
+        if not graphic and spec["stock"] and scene["query"]:
             try:
                 local_root = os.getenv("CREATOR_LOCAL_MEDIA")
                 studio_root = os.getenv("CREATOR_STUDIO_MEDIA")
@@ -436,14 +440,24 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
             except Exception as exc:
                 warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
-        if not (use_stock or use_photo):
+        reveal = ""
+        if graphic:
+            visual = folder/f"graphic-{i:02}.png"
+            background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font)
+            reveal = reveal_filter(background, regions, length)
+        elif not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        if graphic:
+            visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
+                composition_id="graphic:" + graphic["layout"], composition_method="authored_layout",
+                graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
+                graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")
         segment = folder/f"segment-{i:02}.mp4"
         inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = scene_filter(w, h, animated=not use_stock, variant=(i-1)%4, seconds=length)
+        vf = scene_filter(w, h, animated=not use_stock and not graphic, variant=(i-1)%4, seconds=length) + reveal
         run(["ffmpeg","-y","-v","error","-filter_threads","1",*inputs,"-i",str(audio),"-map","0:v:0","-map","1:a:0",
              "-vf",vf,"-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
              "-threads","1" if compact_mode() else "2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)

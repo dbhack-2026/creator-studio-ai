@@ -1,6 +1,7 @@
 """MCP tools for local clients. The default stdio transport is private."""
 import argparse
 import os
+from typing import Any
 from urllib.parse import urlsplit
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.fastmcp import FastMCP
@@ -23,9 +24,9 @@ def draft_storyboard(topic: str, facts: list[str] | None = None, source_urls: li
     return plan_story(topic, facts, source_urls)
 
 @mcp.tool()
-def create_video(title: str, scenes: list[dict[str,str]], format: str="vertical",
+def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical",
                  voice: str="bm_george", tts: str="espeak", stock: bool=False) -> dict:
-    """Render original narration and visuals into an MP4; each scene has narration, optional heading and stock query. Never publishes."""
+    """Render original narration and visuals into an MP4; each scene has narration, optional heading, stock query, and graphic object (layout: sequence/comparison, labels: two or three distinct spoken phrases in narration order). Never publishes."""
     return submit(dict(title=title,scenes=scenes,format=format,voice=voice,tts=tts,stock=stock))
 
 @mcp.tool()

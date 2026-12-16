@@ -17,10 +17,15 @@ def health():
     binaries["espeak"]=bool(shutil.which("espeak-ng") or shutil.which("espeak"))
     return {"ready":all(binaries.values()),"binaries":binaries,"publishing":False}
 
+class Graphic(BaseModel):
+    layout: Literal["sequence", "comparison"]
+    labels: list[str] = Field(min_length=2,max_length=3)
+
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)
     heading: str = Field(default="",max_length=100)
     query: str = Field(default="",max_length=120)
+    graphic: Graphic | None = None
     source_url: str | None = Field(default=None,max_length=2048)
     visual: Literal["auto","orbit","network","chip","horizon"] = "auto"
 
