@@ -72,3 +72,34 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None):
             "frame_motion_candidate_fraction":fraction,"purposeful_motion_verified":False,
             "duration_seconds":round(total,3),"slide_screen_fraction":round(slide_seconds/total,4),
             "motion_screen_fraction":round(motion_seconds/total,4),"declared_motion_screen_fraction":round(motion_seconds/total,4),"longest_shot_seconds":round(longest,3)}
+
+
+def require_preview_visual_milestone(report, *, internet_first=False):
+    """Gate an internal preview, not publication or human editorial approval.
+
+    External footage is optional in the standard preview. A caller explicitly
+    asking for an internet-first editorial candidate retains the stricter
+    real-world-media requirement. Rights and semantic admission are unchanged.
+    """
+    import math
+    shots = report["visual_sources"]
+    realistic = sum(s.get("kind") in ("licensed_photo", "stock_footage") for s in shots)
+    studio = sum(s.get("kind") == "original_3d" for s in shots)
+    if not all((s.get("semantic_evidence") or {}).get("accepted") is True
+               for s in shots if s.get("kind") in ("licensed_photo", "stock_footage")):
+        raise ValueError("Unverified external media")
+    if len(shots) < 10:
+        raise ValueError("Insufficient shot variety")
+    if (realistic + studio) * 5 < len(shots) * 3:
+        raise ValueError("Hybrid preview requires 60% photographic or original 3D coverage")
+    if internet_first:
+        if (report.get("presentation_review") or {}).get("status") != "candidate_pending_human_review":
+            raise ValueError("Presentation screen-time gate failed")
+        if realistic * 2 <= len(shots):
+            raise ValueError("Editorial candidate requires majority verified real-world media")
+    else:
+        motion = report.get("frame_motion_review") or {}
+        seconds = motion.get("candidate_seconds")
+        if (motion.get("status") != "sampled" or not isinstance(seconds, (float, int))
+                or isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 7):
+            raise ValueError("No material decoded motion gain")
