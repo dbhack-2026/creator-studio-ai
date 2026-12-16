@@ -37,6 +37,21 @@ def discovery_queries(subject, narration):
     return [subject] + ([alt] if extras and len(alt) <= 120 else [])
 
 
+
+def contextual_rank(items, subject, narration):
+    """Rank metadata before downloads; pixel acceptance remains independent."""
+    def words(value):
+        return set(re.findall(r"[^\W_]+", str(value).casefold())) - STOP - {
+            "a", "an", "the", "of", "in", "on", "and", "with", "for", "to"}
+    target = words(subject)
+    context = words(narration) - target
+    def score(item):
+        observed = words(" ".join(str(item.get(k) or "") for k in
+                                  ("title", "subject", "description", "tags")))
+        return (len(target & observed) / max(1, len(target)),
+                len(context & observed) / max(1, len(context)))
+    return sorted(items, key=score, reverse=True)
+
 def capabilities(*, subject, narration, orientation, cloud, semantic,
                  enabled, pexels_video, pexels_photo, commons_video, commons_photo,
                  archive_video, openverse_photo, studio, local):
@@ -46,7 +61,7 @@ def capabilities(*, subject, narration, orientation, cloud, semantic,
         return []
     main = queries[0]
     def entry(name, kind, callback, *args):
-        return Capability(name, kind, lambda: callback(*args))
+        return Capability(name, kind, lambda: contextual_rank(callback(*args), subject, narration))
     result = [entry("pexels", "video", pexels_video, main, orientation)]
     if cloud:
         return result
