@@ -106,5 +106,6 @@ def selection_evidence(match, *, fallback_style=None):
             "asset_license": match.get("license"), "asset_source": match.get("source"),
             "asset_creator": match.get("photographer"), "asset_license_url": match.get("license_url"),
             "discovery_category": match.get("discovery_category"),
+            **({k:match[k] for k in ("original_media_url", "variant_media_url", "media_variant", "variant_bytes_announced", "variant_short_edge", "variant_actual_bytes", "variant_actual_dimensions", "variant_sha256") if k in match} if match.get("provider") == "commons" else {}),
             "composition_id": composition,
             "composition_method": "declared_asset_metadata" if composition else "unknown"}

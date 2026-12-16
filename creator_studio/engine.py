@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -341,6 +342,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
     used_stock = set()
+    commons_derivative_budget = [commons.MAX_RENDER_DERIVATIVE_HEADS]
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
     prefer_studio_motion = motion_budget.enabled and os.getenv("CREATOR_PREFER_STUDIO_MOTION") == "1"
@@ -395,7 +397,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     orientation="portrait" if h > w else "landscape",
                     cloud=cloud_mode(), semantic=verifier is not None, enabled=enabled,
                     pexels_video=search_stock, pexels_photo=pexels.discover,
-                    commons_video=commons.discover_licensed_video if license_discovery else commons.discover_video,
+                    commons_video=(lambda q: commons.discover_licensed_video(q, render_budget=commons_derivative_budget)) if license_discovery else commons.discover_video,
                     commons_photo=commons.discover_licensed if license_discovery else commons.discover,
                     license_first=license_discovery,
                     archive_video=archive_media.discover, openverse_photo=openverse.discover,
@@ -459,6 +461,19 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         if match.get("kind") != "image":
                             stage = "clip_probe"
                             clip_seconds = duration(visual)
+                            if match.get("provider") == "commons" and match.get("media_variant"):
+                                stage = "derivative_probe"
+                                dimensions = json.loads(run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                                    "-show_entries", "stream=width,height", "-of", "json", str(visual)], timeout=10))["streams"]
+                                if len(dimensions) != 1 or not 480 <= min(dimensions[0]["width"], dimensions[0]["height"]) <= max(dimensions[0]["width"], dimensions[0]["height"]) <= 3840:
+                                    raise ValueError("Invalid Commons derivative resolution")
+                                match["variant_actual_bytes"] = visual.stat().st_size
+                                digest = hashlib.sha256()
+                                with visual.open("rb") as media_file:
+                                    for block in iter(lambda: media_file.read(1024*1024), b""):
+                                        digest.update(block)
+                                match["variant_sha256"] = digest.hexdigest()
+                                match["variant_actual_dimensions"] = [dimensions[0]["width"], dimensions[0]["height"]]
                             if verifier is not None and requires_pixel_gate(match):
                                 stage = "clip_duration"
                                 if clip_seconds < length * .75:
