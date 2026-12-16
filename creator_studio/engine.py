@@ -18,7 +18,7 @@ from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
-from .motion_selection import MotionSelectionBudget
+from .motion_selection import MotionSelectionBudget, select_verified_interval
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
@@ -316,6 +316,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     cursor, index = 0.0, 1
     used_stock = set()
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
+    interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
     measured_caption_scenes = 0
     pipeline = None
     verifier = None
@@ -349,6 +350,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         selected_match = None
         motion_selection = None
         deferred = None
+        source_start = 0.0
+        interval_evidence = None
         alternatives = 0
         graphic = scene.get("graphic")
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
@@ -380,6 +383,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     visual = folder/f"stock-{i:02}.mp4"
                     semantic_evidence = None
                     candidate_motion = None
+                    candidate_start = 0.0
+                    candidate_intervals = None
+                    stage = "acquisition"
                     try:
                         if match.get("kind") == "image" and not cloud_mode():
                             if match.get("provider") == "commons":
@@ -398,10 +404,12 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if source.stat().st_size > MAX_BYTES:
                                 raise ValueError("Local image exceeds size limit")
                             visual = folder/f"photo-{i:02}.png"
+                            stage = "image_decode"
                             with Image.open(source) as photo:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
                                 if verifier is not None and requires_pixel_gate(match):
+                                    stage = "image_semantics"
                                     evidence = assess_editorial_image(verification_crop(photo, w, h), scene["query"], scene["narration"], verifier)
                                     if not evidence["accepted"]:
                                         __import__("logging").getLogger(__name__).warning("Semantic image rejection: %s", evidence)
@@ -420,31 +428,56 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         else:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
+                            stage = "clip_probe"
                             clip_seconds = duration(visual)
                             if verifier is not None and requires_pixel_gate(match):
+                                stage = "clip_duration"
                                 if clip_seconds < length * .75:
                                     raise ValueError("External footage too short for edit")
                                 frame = folder/f"verify-{i:02}.png"
-                                try:
+                                stage = "clip_semantics"
+                                def verify_at(offset):
                                     frames = []
-                                    # Sample the portion actually used by the edit, not the unused tail.
-                                    for fraction in (.15, .5, .85):
+                                    try:
+                                        for fraction in (.15, .5, .85):
+                                            frame.unlink(missing_ok=True)
+                                            at = offset + min(clip_seconds-offset, length)*fraction
+                                            run(["ffmpeg","-y","-v","error","-ss",f"{at:.6f}","-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
+                                            with Image.open(frame) as photo:
+                                                frames.append(verification_crop(photo, w, h))
+                                        return assess_editorial_clip(frames, scene["query"], scene["narration"], verifier)
+                                    except (OSError, RuntimeError, subprocess.SubprocessError):
+                                        return {"accepted": False, "reason": "sample_decode_failed"}
+                                    finally:
                                         frame.unlink(missing_ok=True)
-                                        run(["ffmpeg","-y","-v","error","-ss",str(min(clip_seconds, length)*fraction),"-i",str(visual),"-frames:v","1","-vf","scale=640:-2",str(frame)])
-                                        with Image.open(frame) as photo:
-                                            frames.append(verification_crop(photo, w, h))
-                                    evidence = assess_editorial_clip(frames, scene["query"], scene["narration"], verifier)
+                                if interval_selection:
+                                    chosen, candidate_intervals = select_verified_interval(
+                                        visual, clip_seconds, length, (w,h), motion_budget,
+                                        verify_at, allow_alternates=True)
+                                    __import__("logging").getLogger(__name__).warning(
+                                        "Verified interval attempts for scene %d: %s", i, candidate_intervals)
+                                    if chosen is None:
+                                        raise ValueError("No semantically accepted interval")
+                                    candidate_start, semantic_evidence, candidate_motion = chosen
+                                else:
+                                    evidence = verify_at(0.)
                                     if not evidence["accepted"]:
+                                        __import__("logging").getLogger(__name__).warning(
+                                            "Semantic clip rejection: %s", evidence)
                                         raise ValueError("Video sampled frames failed semantic verification")
                                     semantic_evidence = evidence
-                                finally:
-                                    frame.unlink(missing_ok=True)
                     except Exception as exc:
-                        __import__('logging').getLogger(__name__).warning('Visual candidate rejected: %s', type(exc).__name__)
+                        # Log controlled stages, not untrusted URLs or exception text.
+                        provider = match.get("provider")
+                        provider = provider if provider in ("commons","archive","openverse","pexels") else "local"
+                        __import__('logging').getLogger(__name__).warning(
+                            'Visual candidate rejected: scene=%d provider=%s stage=%s error=%s',
+                            i, provider, stage, type(exc).__name__)
                         visual.unlink(missing_ok=True)
                         continue
                     if match.get("kind") != "image" and motion_budget.enabled:
-                        candidate_motion = motion_budget.assess(visual, clip_seconds, length, (w,h))
+                        if candidate_motion is None:
+                            candidate_motion = motion_budget.assess(visual, clip_seconds, length, (w,h))
                         score = candidate_motion.get("candidate_fraction")
                         if deferred is not None or (score is not None and score < .60 and motion_budget.available()):
                             # Preserve the already-approved fallback. Extra candidates do not
@@ -452,7 +485,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             if deferred is None or (score is not None and score > deferred[3].get("candidate_fraction",0)):
                                 backup=folder/f"motion-fallback-{i:02}.mp4"
                                 visual.replace(backup)
-                                deferred=(backup,match,semantic_evidence,candidate_motion)
+                                deferred=(backup,match,semantic_evidence,candidate_motion,candidate_start,candidate_intervals)
                             else:
                                 visual.unlink(missing_ok=True)
                             if deferred[3].get("candidate_fraction",0) >= .60 or alternatives>=2:
@@ -460,9 +493,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             continue
                     selected_match=match
                     motion_selection=candidate_motion
+                    source_start=candidate_start
+                    interval_evidence=candidate_intervals
                     break
                 if deferred is not None:
-                    backup,selected_match,semantic_evidence,motion_selection=deferred
+                    backup,selected_match,semantic_evidence,motion_selection,source_start,interval_evidence=deferred
                     visual=folder/f"stock-{i:02}.mp4"
                     backup.replace(visual)
                 if selected_match is not None:
@@ -496,6 +531,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
+        if interval_evidence is not None:
+            visual_sources[-1].update(source_start_seconds=source_start,
+                source_edit_seconds=length, source_interval_attempts=interval_evidence)
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
                 composition_id="graphic:" + graphic["layout"], composition_method="authored_layout",
@@ -506,7 +544,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 annotation_labels=graphic["labels"], annotation_timing="estimated_narration_word_offsets",
                 annotation_source_url=scene.get("source_url"))
         segment = folder/f"segment-{i:02}.mp4"
-        inputs = ["-stream_loop","-1","-i",str(visual)] if use_stock else ["-loop","1","-framerate","30","-i",str(visual)]
+        # A selected shifted interval fits entirely inside its source. Never
+        # silently loop to an unverified part of the clip after the seek.
+        if use_stock and source_start > 0:
+            inputs = ["-ss",f"{source_start:.6f}","-i",str(visual)]
+        elif use_stock:
+            inputs = ["-stream_loop","-1","-i",str(visual)]
+        else:
+            inputs = ["-loop","1","-framerate","30","-i",str(visual)]
         vf = scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length) + reveal
         annotation_inputs = [arg for path, *_ in annotations for arg in ("-i", str(path))]
         video_args = (["-filter_complex_threads","1","-filter_complex",overlay_graph(vf,annotations),"-map","[vout]"]

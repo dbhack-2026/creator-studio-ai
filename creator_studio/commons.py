@@ -105,6 +105,7 @@ def discover_once(query, video=False, *, license_category=None):
                 rejected["dimensions"] += 1
                 continue
             if video and (not isinstance(info.get("size"), int) or not 0 < info["size"] <= 80*1024*1024):
+                rejected["video_size"] += 1
                 continue
             score = relevance(query, page.get("title", ""))
             description = metadata_text(meta.get("ImageDescription",{}).get("value",""))
@@ -165,15 +166,26 @@ def download(url, target: Path, video=False):
         raise ValueError("Unapproved media host")
     try:
         with requests.get(url,headers=HEADERS,stream=True,timeout=(10,25),allow_redirects=False) as r:
-            if r.status_code != 200 or r.headers.get("Content-Type","").split(";")[0] not in ({"video/webm","video/ogg","video/mp4","application/ogg"} if video else {"image/jpeg","image/png"}):
-                raise ValueError(f"Invalid image response: HTTP {r.status_code}")
+            mime_ok = r.headers.get("Content-Type","").split(";")[0].strip().lower() in ({"video/webm","video/ogg","video/mp4","application/ogg"} if video else {"image/jpeg","image/png"})
+            if r.status_code != 200 or not mime_ok:
+                # Do not emit URLs, arbitrary headers, or response bodies.
+                log.warning("Commons download rejected: HTTP %d, allowed MIME=%s", r.status_code, mime_ok)
+                raise ValueError("Invalid Commons media response")
+            limit = (80 if video else 15)*1024*1024
+            announced = r.headers.get("Content-Length")
+            if announced is not None and (not announced.isascii() or not announced.isdigit() or len(announced)>10 or not 0 < int(announced) <= limit):
+                log.warning("Commons download rejected: invalid or oversized content length")
+                raise ValueError("Invalid Commons content length")
             total = 0
             with target.open("wb") as f:
                 for chunk in r.iter_content(65536):
                     total += len(chunk)
-                    if total > (80 if video else 15)*1024*1024:
+                    if total > limit:
                         raise ValueError("Media too large")
                     f.write(chunk)
+            if total == 0 or (announced is not None and not r.headers.get("Content-Encoding") and total != int(announced)):
+                log.warning("Commons download rejected: empty or incomplete response")
+                raise ValueError("Incomplete Commons download")
     except Exception:
         target.unlink(missing_ok=True)
         raise
