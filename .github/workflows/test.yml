@@ -1,7 +1,7 @@
 name: Storage-free CI
 "on":
   push:
-    branches: [main]
+    branches: [main, 'candidate/**']
   pull_request:
     branches: [main]
   workflow_dispatch:

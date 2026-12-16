@@ -2,6 +2,7 @@
 import bpy
 import sys
 import math
+import json
 from mathutils import Vector
 from pathlib import Path
 
@@ -85,6 +86,29 @@ scene.render.resolution_percentage=100
 scene.render.image_settings.file_format="PNG"
 scene.world.color=(.12,.12,.12)
 out.mkdir(parents=True,exist_ok=True)
+batch = "--subject-motion" in sys.argv[sys.argv.index("--")+2:]
+shots = []
+if batch:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from subject_motion import render_subject_clip
+    from studio_fixture_direction import GLASSES_REVEAL, CHIP_ASSEMBLY, PHONE_REVEAL
+    if "--animate" not in sys.argv or tuple(sys.argv[sys.argv.index("--animate")+1:][:3]) != ("540", "960", "12"):
+        raise ValueError("Subject batch requires bounded draft profile")
+    (out/"animation").mkdir(exist_ok=True)
+
+def subject_shot(index, objects, pivot, keyframes):
+    if not batch:
+        return
+    if len(shots) >= 3:
+        raise ValueError("Subject animation budget exceeded")
+    prefix = f"shot-{index}-"
+    samples = scene.cycles.samples
+    try:
+        scene.cycles.samples = 12
+        render_subject_clip(scene, objects, pivot, keyframes, 12, out/"animation"/prefix)
+    finally:
+        scene.cycles.samples = samples
+    shots.append({"asset_id": f"original:studio-composition-{index}", "prefix": prefix})
 for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1),58),((2,-3,2),(1.1,0,1.2),75),((0,-5,2),(0,.2,1),58)]):
     cam.location=loc
     aim(cam,target)
@@ -92,6 +116,13 @@ for i,(loc,target,focal) in enumerate([((4,-6,3),(0,.3,1),52),((-3,-5,2),(0,.4,1
     scene.render.filepath=str(out/f"studio-{i}.png")
     print(f"Rendering studio composition {i}", flush=True)
     bpy.ops.render.render(write_still=True)
+
+if batch:
+    cam.location=(4,-6,3)
+    aim(cam,(0,.3,1))
+    cam.data.lens=40
+    subject_shot(0, [o for o in bpy.data.objects if o.type=="MESH" and o.name!="Stage"],
+                 (0,.35,1.05), GLASSES_REVEAL)
 
 # Additional independent engineering compositions, not reused glasses shots.
 board=material("Circuit substrate",(.025,.16,.11),.2,.35)
@@ -111,6 +142,12 @@ for i,loc,target,focal in [(4,(3,-4,4),(0,0,.55),58),(5,(1,-2,2),(.8,0,.69),75)]
     cam.data.lens=focal
     scene.render.filepath=str(out/f"studio-{i}.png")
     bpy.ops.render.render(write_still=True)
+if batch:
+    cam.location=(3,-4,4)
+    aim(cam,(0,0,.75))
+    cam.data.lens=58
+    subject_shot(4, [o for o in bpy.data.objects if o.name.startswith("Integrated circuit")],
+                 (0,0,.69), CHIP_ASSEMBLY)
 # Independent original phone composition, after the board stills.
 # Hide rather than delete the board so the existing animation can restore it.
 board_objects = [obj for obj in bpy.data.objects if obj.type == "MESH" and obj.name != "Stage"]
@@ -128,11 +165,13 @@ aim(cam,(0,0,1.05))
 cam.data.lens=58
 scene.render.filepath=str(out/"studio-6.png")
 bpy.ops.render.render(write_still=True)
+if batch:
+    subject_shot(6, [o for o in set(bpy.data.objects)-before_phone if o.type=="MESH"],
+                 (0,0,1.05), PHONE_REVEAL)
 for obj in set(bpy.data.objects)-before_phone:
     obj.hide_render=True
 for obj in board_objects:
     obj.hide_render=False
-import json
 # Composition labels describe framing, not a unique asset number.
 subjects = ("smart glasses", "eyeglasses", "camera lens", "augmented reality headset",
             "printed circuit board", "microchip", "mobile phone")
@@ -145,7 +184,9 @@ compositions = ("product-three-quarter", "product-three-quarter", "macro-detail"
     for i, (tags, composition) in enumerate(zip(subjects, compositions))]))
 
 # Opt-in bounded camera animation prototype; stills remain the default.
-if "--animate" in sys.argv[sys.argv.index("--")+2:]:
+if batch:
+    (out/"animation"/"manifest.json").write_text(json.dumps(shots))
+elif "--animate" in sys.argv[sys.argv.index("--")+2:]:
     scene.cycles.samples=12
     args = sys.argv[sys.argv.index("--animate")+1:]
     width, height, fps = map(int, args[:3]) if args else (540, 960, 12)

@@ -1,8 +1,8 @@
 name: Licensed documentary preview
 "on":
   push:
-    branches: [main]
-    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'creator_studio/*.py', 'requirements-kokoro.txt']
+    branches: [main, 'candidate/**']
+    paths: ['.github/workflows/licensed-preview.yml', 'tools/studio_render.py', 'tools/subject_motion.py', 'tools/studio_fixture_direction.py', 'creator_studio/*.py', 'requirements-kokoro.txt']
   workflow_dispatch:
     inputs:
       deliver_demo:
@@ -29,6 +29,7 @@ jobs:
     env:
       CREATOR_CLOUD: '0'
       CREATOR_STUDIO_ANIMATE: '1'
+      CREATOR_SUBJECT_MOTION: '1'
       CREATOR_MOTION_SELECTION: '1'
       CREATOR_COMMONS: '1'
       CREATOR_ARCHIVE: '1'
@@ -93,7 +94,10 @@ jobs:
               assert report.get("presentation_review", {}).get("status") == "candidate_pending_human_review", "Presentation screen-time gate failed"
               assert realistic * 2 > len(shots), "Editorial candidate requires majority verified real-world media"
           else:
-              assert any(s.get("animated_3d") for s in shots), "No genuine animation selected"
+              assert sum(bool(s.get("animated_3d")) for s in shots) >= 2, "Subject motion must reach multiple shots"
+              # Baseline b391af9: only 2 seconds of localized candidate motion.
+              # This is a milestone comparison, not a publication gate.
+              assert report.get("frame_motion_review", {}).get("candidate_seconds", 0) >= 4, "No material decoded motion gain"
               assert studio >= 2, "Studio integration failed"
           assert len(shots) >= 10, "Insufficient shot variety"
           print(result)

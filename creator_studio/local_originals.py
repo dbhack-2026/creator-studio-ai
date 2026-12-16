@@ -1,5 +1,8 @@
 """Prepare original assets in a temporary local directory, restoring environment."""
 import os
+import json
+import hashlib
+import re
 import subprocess
 from contextlib import contextmanager
 from pathlib import Path
@@ -22,6 +25,34 @@ def replace_animated_asset(items, asset_id, filename, duration, source):
     result[index] = {**items[index], "file": filename, "duration": duration, "source": source}
     return result
 
+def package_animations(studio, fps, shots):
+    """Encode bounded named clips from a renderer manifest, not fixture indices."""
+    if not 1 <= len(shots) <= 3 or fps not in (12, 18) or len(shots) * fps > 36:
+        raise ValueError("Animation batch exceeds frame budget")
+    manifest = studio / "manifest.json"
+    items = json.loads(manifest.read_text(encoding="utf-8"))
+    seen = set()
+    prefixes = set()
+    for shot in shots:
+        asset_id, prefix = shot["asset_id"], shot["prefix"]
+        if (asset_id in seen or prefix in prefixes or
+                not re.fullmatch(r"[a-zA-Z0-9_-]+-", prefix)):
+            raise ValueError("Invalid animation identity or prefix")
+        seen.add(asset_id)
+        prefixes.add(prefix)
+        frames = [studio / "animation" / f"{prefix}{i:04d}.png" for i in range(1, 2*fps+1)]
+        if (not all(p.is_file() for p in frames) or
+                len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= fps):
+            raise RuntimeError("Invalid original animation frame sequence")
+        clip = studio / f"{prefix}motion.mp4"
+        subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-framerate", str(fps),
+                        "-i", str(studio / "animation" / f"{prefix}%04d.png"),
+                        "-vf", "fps=30,format=yuv420p", "-c:v", "libx264",
+                        "-threads", "2", "-t", "2", str(clip)], check=True, timeout=60)
+        items = replace_animated_asset(items, asset_id, clip.name, 2.0, shot.get("motion_source", asset_id + ":motion"))
+    manifest.write_text(json.dumps(items), encoding="utf-8")
+
+
 @contextmanager
 def prepare_originals(root: Path):
     from .concept_media import generate
@@ -29,26 +60,21 @@ def prepare_originals(root: Path):
     concepts = root / "concepts"
     script = Path(__file__).resolve().parents[1] / "tools" / "studio_render.py"
     animate = os.getenv("CREATOR_STUDIO_ANIMATE") == "1"
-    width, height, fps = animation_settings(os.getenv("CREATOR_ANIMATION_PROFILE", "editorial"))
+    batch = animate and os.getenv("CREATOR_SUBJECT_MOTION") == "1"
+    width, height, fps = animation_settings(os.getenv("CREATOR_ANIMATION_PROFILE", "draft" if batch else "editorial"))
+    if batch and fps != 12:
+        raise ValueError("Subject batch requires draft profile")
     command = ["blender", "-b", "--factory-startup", "--python-exit-code", "1",
                "--python", str(script), "--", str(studio)]
-    subprocess.run(command + (["--animate", str(width), str(height), str(fps)] if animate else []), check=True, timeout=900)
+    args = ["--animate", str(width), str(height), str(fps)] if animate else []
+    if batch:
+        args.append("--subject-motion")
+    subprocess.run(command + args, check=True, timeout=900)
     if animate:
-        import json
-        import hashlib
-        frames = sorted((studio / "animation").glob("board-*.png"))
-        if len(frames) != 2 * fps or len({hashlib.sha256(p.read_bytes()).hexdigest() for p in frames}) <= fps:
-            raise RuntimeError("Invalid original animation frame sequence")
-        clip = studio / "board-motion.mp4"
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-framerate", str(fps),
-                        "-i", str(studio / "animation" / "board-%04d.png"),
-                        "-vf", "fps=30,format=yuv420p", "-c:v", "libx264",
-                        "-threads", "2", "-t", "2", str(clip)], check=True, timeout=60)
-        manifest = studio / "manifest.json"
-        items = json.loads(manifest.read_text(encoding="utf-8"))
-        items = replace_animated_asset(items, "original:studio-composition-4", clip.name, 2.0,
-                                       "original:studio-board-motion")
-        manifest.write_text(json.dumps(items), encoding="utf-8")
+        shots = json.loads((studio / "animation" / "manifest.json").read_text()) if batch else [
+            {"asset_id": "original:studio-composition-4", "prefix": "board-",
+             "motion_source": "original:studio-board-motion"}]
+        package_animations(studio, fps, shots)
     generate(concepts)
     values = {"CREATOR_STUDIO_MEDIA": str(studio), "CREATOR_LOCAL_MEDIA": str(concepts)}
     previous = {key: os.environ.get(key) for key in values}
