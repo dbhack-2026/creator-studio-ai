@@ -25,7 +25,7 @@ from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
-from . import commons, openverse, archive_media, pexels, web_handoff
+from . import commons, openverse, archive_media, pexels, web_handoff, commons_reference
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
 ROOT.mkdir(parents=True, exist_ok=True)
@@ -352,9 +352,12 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     if model_dir and not cloud_mode():
         verifier = SemanticVerifier(model_dir)
     handoff_entries = []
+    exact_references = None
     handoff_manifest = os.getenv('CREATOR_WEB_HANDOFF')
     if handoff_manifest and not cloud_mode() and not compact_mode() and verifier is not None:
         handoff_entries = web_handoff.load_handoff(handoff_manifest)
+        if os.getenv("CREATOR_COMMONS_REFERENCES")=="1" and os.getenv("CREATOR_COMMONS")=="1":
+            exact_references=commons_reference.ReferenceDiscovery(web_handoff.read_manifest(handoff_manifest))
     if spec['tts'] == 'kokoro':
         from kokoro import KPipeline
         pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
@@ -407,6 +410,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     studio_motion=(lambda q: preferred_studio_motion(studio_root, q, length, (w,h), motion_budget)) if studio_root and prefer_studio_motion else None,
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
                 providers = [step.discover for step in plan]
+                if exact_references is not None:
+                    providers.insert(0, lambda: exact_references.discover(scene["query"],scene["narration"]))
                 if handoff_entries:
                     providers.insert(0, lambda: web_handoff.candidates(handoff_entries, scene["query"], scene["narration"]))
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
@@ -459,22 +464,25 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         elif match.get("provider") == "web_handoff" and not cloud_mode() and verifier is not None:
                             web_handoff.copy_verified(match, visual)
                         elif match.get("provider") == "commons" and not cloud_mode():
-                            commons.download(match["url"], visual, video=True)
+                            if match.get("acquisition") == "commons_exact_reference":
+                                commons_reference.download_verified(match,visual)
+                            else:
+                                commons.download(match["url"], visual, video=True)
                         elif match.get("provider") == "archive" and not cloud_mode():
                             archive_media.download(match["url"], visual)
                         else:
                             download_stock(match["url"], visual)
                         if match.get("kind") != "image":
                             stage = "clip_probe"
-                            if match.get("provider") == "web_handoff":
+                            if match.get("provider") == "web_handoff" or match.get("acquisition") == "commons_exact_reference":
                                 stage = "handoff_probe"
                                 # Do not auto-probe arbitrary playlists or network protocols.
                                 info = json.loads(run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
-                                    "-format_whitelist","mov,matroska,webm","-select_streams","v:0",
+                                    "-format_whitelist","mov,matroska,webm,ogg" if match.get("acquisition") == "commons_exact_reference" else "mov,matroska,webm","-select_streams","v:0",
                                     "-show_entries","stream=width,height,codec_name:format=duration","-of","json",str(visual)],timeout=10))
                                 dims=info["streams"]
                                 clip_seconds=float(info["format"]["duration"])
-                                if len(dims)!=1 or dims[0]["codec_name"] not in ("h264","hevc","vp8","vp9","av1") or not 480<=min(dims[0]["width"],dims[0]["height"])<=max(dims[0]["width"],dims[0]["height"])<=3840 or not length<=clip_seconds<600:
+                                if len(dims)!=1 or dims[0]["codec_name"] not in (("h264","hevc","vp8","vp9","av1","theora") if match.get("acquisition") == "commons_exact_reference" else ("h264","hevc","vp8","vp9","av1")) or not 480<=min(dims[0]["width"],dims[0]["height"])<=max(dims[0]["width"],dims[0]["height"])<=3840 or not length<=clip_seconds<600:
                                     raise ValueError("Web handoff requires a complete sufficiently sized edit")
                             else:
                                 clip_seconds = duration(visual)

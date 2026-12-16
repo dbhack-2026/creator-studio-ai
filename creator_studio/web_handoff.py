@@ -57,8 +57,8 @@ def source_allowed(source, license_name, license_url):
         return False
 
 
-def load_handoff(manifest):
-    """Return approved candidates only; no remote access or trust in extracted URLs."""
+def read_manifest(manifest):
+    """Bound the local JSON manifest; references remain untrusted."""
     manifest = Path(manifest).resolve()
     if not manifest.is_file() or manifest.stat().st_size>MAX_MANIFEST:
         raise ValueError("Missing or oversized web handoff manifest")
@@ -69,11 +69,17 @@ def load_handoff(manifest):
     raw = json.loads(payload)
     if not isinstance(raw,dict) or raw.get("version")!=1 or not isinstance(raw.get("items"),list) or len(raw["items"])>MAX_ITEMS:
         raise ValueError("Invalid web handoff manifest")
-    root=manifest.parent
+    return raw["items"]
+
+
+def load_handoff(manifest):
+    """Return approved candidates only; no remote access or trust in extracted URLs."""
+    root=Path(manifest).resolve().parent
+    items=read_manifest(manifest)
     approved=[]
     reserved=0
     seen=set()
-    for item in raw["items"]:
+    for item in items:
         if not isinstance(item,dict) or item.get("status")!="operator_reviewed":
             continue
         # Explicit evidence is an operator attestation, not automatic rights certification.

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "shot_key": "e393d68ee71823a5ea8664054401d4d1a05fb0ed45102dfbf8813b9f13d647a4",
+      "source": "https://commons.wikimedia.org/wiki/File:Street_traffic.webm",
+      "title": "Street traffic in San Francisco",
+      "status": "reference_only",
+      "references": []
+    },
+    {
+      "shot_key": "fcdf2c04889d842185c32d4e8af92f505ac6199bc84cd168cd25a5b517bb745e",
+      "source": "https://commons.wikimedia.org/wiki/File:City_skyline_(time_lapse).webm",
+      "title": "City skyline time lapse",
+      "status": "reference_only",
+      "references": []
+    }
+  ]
+}

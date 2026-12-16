@@ -1,0 +1,153 @@
+"""Resolve exact, shot-bound Commons file pages through the official API only."""
+import hashlib
+import json
+import logging
+import re
+from urllib.parse import unquote, urlsplit
+
+import requests
+from . import commons, web_handoff
+
+log = logging.getLogger(__name__)
+API = "https://commons.wikimedia.org/w/api.php"
+MAX_LOOKUPS = 4
+MAX_PER_SHOT = 2
+MAX_RESPONSE = 256 * 1024
+MAX_BYTES = 80 * 1024 * 1024
+
+
+def file_title(url):
+    """Only canonical file pages (including percent-encoded File:)."""
+    if not isinstance(url, str) or len(url)>500 or any(ord(c)<33 for c in url):
+        return None
+    try:
+        p=urlsplit(url)
+        if p.scheme!="https" or p.netloc!="commons.wikimedia.org" or p.query or p.fragment or not p.path.startswith("/wiki/"):
+            return None
+        title=unquote(p.path[6:],errors="strict").replace("_"," ")
+        if not title.startswith("File:") or not re.fullmatch(r"[^/\\|#?%\x00-\x1f]{1,240}\.(?:webm|mp4|ogv|ogg)",title[5:],re.I):
+            return None
+        return title
+    except (ValueError, UnicodeError):
+        return None
+
+
+def original_url(url,title):
+    if not commons.allowed(url):
+        return False
+    p=urlsplit(url)
+    parts=p.path.split("/")
+    return (not p.query and not p.fragment and len(parts)==6
+            and re.fullmatch(r"[a-f0-9]",parts[3]) is not None
+            and re.fullmatch(r"[a-f0-9]{2}",parts[4]) is not None and parts[4].startswith(parts[3])
+            and unquote(parts[5],errors="strict").replace("_"," ")==title[5:])
+
+
+def reject(reason):
+    log.warning("Commons exact reference rejected: %s",reason)
+    return None
+
+
+def resolve(source):
+    """Metadata from a search result never authorizes download; fresh API evidence does."""
+    title=file_title(source)
+    if not title:
+        return reject("invalid_page")
+    with requests.get(API,params={"action":"query","format":"json","formatversion":2,
+                      "titles":title,"prop":"imageinfo","iiprop":"url|mime|size|sha1|extmetadata",
+                      "iiextmetadatafilter":"Artist|LicenseUrl|Restrictions|ImageDescription"},
+                      headers=commons.HEADERS,timeout=(5,8),stream=True,allow_redirects=False) as response:
+        if response.status_code!=200:
+            return reject("metadata_http")
+        payload=bytearray()
+        for chunk in response.iter_content(16384):
+            payload.extend(chunk)
+            if len(payload)>MAX_RESPONSE:
+                return reject("metadata_size")
+    pages=json.loads(payload).get("query",{}).get("pages",[])
+    if len(pages)!=1:
+        return reject("page_count")
+    page=pages[0]
+    if page.get("ns")!=6 or page.get("title","").replace("_"," ")!=title or page.get("missing") or page.get("invalid"):
+        return reject("page_identity")
+    infos=page.get("imageinfo",[])
+    if len(infos)!=1:
+        return reject("file_info")
+    info=infos[0]
+    meta=info.get("extmetadata",{})
+    license_url=commons.canonical_license_url(meta.get("LicenseUrl",{}).get("value",""))
+    artist=commons.metadata_text(meta.get("Artist",{}).get("value",""))
+    if not license_url or not artist or meta.get("Restrictions",{}).get("value"):
+        return reject("rights_metadata")
+    if info.get("mime") not in ("video/webm","video/mp4","video/ogg","application/ogg"):
+        return reject("mime")
+    size,w,h=(info.get(k) for k in ("size","width","height"))
+    if not all(type(x) is int for x in (size,w,h)) or not 0<size<=MAX_BYTES or not 480<=min(w,h)<=max(w,h)<=3840:
+        return reject("dimensions_or_size")
+    url=info.get("url","")
+    sha=info.get("sha1","")
+    canonical_source=info.get("descriptionurl","")
+    # Use the same API source identity as broad Commons discovery to avoid repeats.
+    if not original_url(url,title) or file_title(canonical_source)!=title:
+        return reject("download_identity")
+    # MediaWiki imageinfo provides the hexadecimal SHA-1 of the original.
+    if not isinstance(sha,str) or not re.fullmatch(r"[a-f0-9]{40}",sha):
+        return reject("checksum_metadata")
+    return {"provider":"commons","kind":"video","url":url,
+            "source":canonical_source,
+            "title":title,"description":commons.metadata_text(meta.get("ImageDescription",{}).get("value","")),
+            "photographer":artist,"license":commons.LICENSES[license_url],"license_url":license_url,
+            "acquisition":"commons_exact_reference","rights_review":"provider_metadata",
+            "provider_sha1":sha,"asset_bytes":size}
+
+
+def download_verified(match,target):
+    """Verify actual bytes before any FFmpeg probe; retain SHA-256 for provenance."""
+    commons.download(match["url"],target,video=True)
+    try:
+        if target.stat().st_size!=match["asset_bytes"]:
+            raise ValueError("Reference size changed")
+        sha1,sha256=hashlib.sha1(),hashlib.sha256()
+        with target.open("rb") as stream:
+            for block in iter(lambda:stream.read(1024*1024),b""):
+                sha1.update(block)
+                sha256.update(block)
+        if sha1.hexdigest()!=match["provider_sha1"]:
+            raise ValueError("Reference checksum changed")
+        match["asset_sha256"]=sha256.hexdigest()
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+
+class ReferenceDiscovery:
+    def __init__(self, items):
+        self.items=[(item.get("shot_key"),item.get("source")) for item in items
+                    if isinstance(item,dict) and item.get("status")=="reference_only" and file_title(item.get("source"))]
+        self.remaining=MAX_LOOKUPS
+        self.remaining_bytes=MAX_BYTES
+        self.seen=set()
+
+    def discover(self,query,narration):
+        key=web_handoff.shot_key(query,narration)
+        matches=[]
+        count=0
+        for item_key,source in self.items:
+            title=file_title(source)
+            if item_key!=key or title in self.seen:
+                continue
+            if count>=MAX_PER_SHOT or self.remaining<=0:
+                break
+            self.seen.add(title)
+            self.remaining-=1
+            count+=1
+            try:
+                item=resolve(source)
+                if item and item["asset_bytes"]<=self.remaining_bytes:
+                    self.remaining_bytes-=item["asset_bytes"]
+                    item["shot_key"]=key
+                    matches.append(item)
+            except (requests.RequestException, ValueError, TypeError, KeyError, AttributeError) as exc:
+                log.warning("Commons exact reference failed: %s",type(exc).__name__)
+        log.warning("Commons exact references: %d accepted from %d lookups",len(matches),count)
+        return matches

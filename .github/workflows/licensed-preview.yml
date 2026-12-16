@@ -37,6 +37,7 @@ jobs:
       CREATOR_PREFER_STUDIO_MOTION: ${{ (github.event_name != 'workflow_dispatch' || !inputs.internet_first) && '1' || '0' }}
       CREATOR_COMMONS: '1'
       CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
+      CREATOR_COMMONS_REFERENCES: '1'
       CREATOR_ARCHIVE: '1'
       CREATOR_OPENVERSE: '1'
       CREATOR_REMOTION_FREE_LICENSE: '1'
@@ -71,7 +72,7 @@ jobs:
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals --original-score
+        run: python -m creator_studio.demo "$RUNNER_TEMP/documentary" --multi-shot --prepare-originals --original-score --web-handoff tests/fixtures/documentary_web_refs.json
       - name: Verify native export, photographic coverage and complete decode
         env:
           REQUIRE_INTERNET_MEDIA: ${{ github.event_name == 'workflow_dispatch' && inputs.internet_first }}

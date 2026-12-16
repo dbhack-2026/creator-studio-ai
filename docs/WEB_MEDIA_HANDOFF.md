@@ -68,3 +68,34 @@ semantic scorer. The real single-clip diagnostic used a synthetic test tone.
 Run the real model and Kokoro on a full documentary and independently review
 the frames, voice, rights and timing before requesting user approval. No
 artifact, deployment or publication is authorized by this feature.
+
+## Experimental automatic Commons reference resolution
+
+If the source is an exact Wikimedia Commons video file page, a local render
+may opt into resolving that reference via the official MediaWiki API rather
+than requiring the operator to download it first. Set both
+`CREATOR_COMMONS=1` and `CREATOR_COMMONS_REFERENCES=1` in addition to the
+existing local semantic model and manifest. Provide a normal
+`reference_only` item from `search_reference` with its exact shot key.
+No license or direct download URL from the search result is trusted.
+
+The resolver admits only one exact file-namespace result, approved
+Commons creator/license/restrictions metadata, the original upload hostname
+and filename, native dimensions 480–3840, a bounded video MIME, a provider
+SHA-1 and original byte count. Downloads must match both; SHA-256 is retained
+as selected-shot provenance. The existing actual crop and three-frame
+semantic check, interval/motion policy and fallback still apply. The total
+new budget is four metadata lookups (two per shot), 256 KiB per response,
+and 80 MiB cumulative admitted originals; no redirects or external URLs.
+Only the API-provided original is used, not unverified transcodes.
+Provider metadata is evidence, not independent legal clearance.
+Other providers and unknown rights remain reference-only unless independently
+approved through the manual handoff. This does not enable web fetching in
+cloud/compact modes.
+
+The CI reference fixture contains two searched source-page links for the
+unchanged documentary narration. They are candidate inputs only, not
+acceptance overrides or production topic-specific code. The same mechanism
+works for arbitrary validated scripts. The final render must still reject
+irrelevant footage and incomplete rights; the fixture may yield zero accepted
+shots. No media is committed or uploaded.
