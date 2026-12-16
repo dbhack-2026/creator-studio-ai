@@ -31,6 +31,7 @@ jobs:
       CREATOR_STUDIO_ANIMATE: '1'
       CREATOR_SUBJECT_MOTION: '1'
       CREATOR_STUDIO_EXTENDED_MOTION: '1'
+      CREATOR_STUDIO_ADAPTIVE_DURATION: '1'
       CREATOR_MOTION_SELECTION: '1'
       CREATOR_INTERVAL_SELECTION: '1'
       CREATOR_CONTINUOUS_ORIGINAL_MOTION: '1'
@@ -107,7 +108,14 @@ jobs:
           assert not report["quality_review"]["blockers"], report["quality_review"]["blockers"]
           # External footage is optional for the standard technical milestone.
           # The existing decoded motion benchmark and provenance gates remain.
-          require_preview_visual_milestone(report, internet_first=os.environ.get("REQUIRE_INTERNET_MEDIA") == "true")
+          internet_first = os.environ.get("REQUIRE_INTERNET_MEDIA") == "true"
+          require_preview_visual_milestone(report, internet_first=internet_first)
+          # Controlled documentary regression benchmark against bffaf39 (7.5s).
+          # This is not a general editorial-motion threshold or publication gate.
+          if not internet_first and os.environ.get("CREATOR_STUDIO_ADAPTIVE_DURATION") == "1":
+              continuity = report.get("continuity_review", {})
+              assert continuity.get("status") == "sampled" and continuity.get("jump_count") == 0, continuity
+              assert report["frame_motion_review"]["candidate_seconds"] >= 8.0, "Adaptive motion regressed or did not improve the benchmark"
           PY
       - name: Check explicit delivery authorization
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
