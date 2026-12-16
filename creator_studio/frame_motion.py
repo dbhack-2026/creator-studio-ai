@@ -79,7 +79,7 @@ def compare_frames(left, right):
             "changed_fraction":round(changed,4)}
 
 
-def sample_shot(video, start, duration, *, deadline=None):
+def sample_shot(video, start, duration, *, deadline=None, output_size=None):
     """Decode <=12 small gray samples from the actual final export."""
     if duration <= .8:
         return {"status":"insufficient_duration","sample_count":0,"candidate_seconds":0.0}
@@ -88,9 +88,16 @@ def sample_shot(video, start, duration, *, deadline=None):
     fps = min(2., (MAX_FRAMES-1)/span)
     # A seek/timestamp cadence approximates sample intervals. Do not credit
     # unsampled duration or a cut between different declared shots.
+    crop=""
+    if output_size is not None:
+        w,h=output_size
+        # Center crop matching the actual edit before resizing the sample.
+        # The numeric ratio is generated internally, never user filter text.
+        ratio=w/h
+        crop=f"crop=w='min(iw,ih*{ratio:.8f})':h='min(ih,iw/{ratio:.8f})',"
     cmd = ["ffmpeg","-nostdin","-v","error","-threads","1","-ss",f"{start+edge:.6f}",
            "-i",str(video),"-t",f"{span:.6f}","-an","-sn","-dn","-filter_threads","1",
-           "-vf",f"fps={fps:.8f},scale={SIZE[0]}:{SIZE[1]}:flags=area,format=gray",
+           "-vf",f"fps={fps:.8f},{crop}scale={SIZE[0]}:{SIZE[1]}:flags=area,format=gray",
            "-frames:v",str(MAX_FRAMES),"-c:v","rawvideo","-threads","1","-f","rawvideo","pipe:1"]
     try:
         remaining = 20 if deadline is None else min(20, deadline-time.monotonic())

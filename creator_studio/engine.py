@@ -18,6 +18,7 @@ from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
+from .motion_selection import MotionSelectionBudget
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
@@ -188,7 +189,7 @@ def select_stock(matches: list[dict], used: set[str], seconds: float, previous_c
         -min(item.get("duration") or 0, seconds)))
 
 
-def iter_stock_candidates(providers, used: set[str], seconds: float, previous_composition=None):
+def iter_stock_candidates(providers, used: set[str], seconds: float, previous_composition=None, stop_after_provider=None):
     """Try providers lazily; exhausted or unavailable sources must not block fallback."""
     attempted = set(used)
     for provider in providers:
@@ -203,6 +204,8 @@ def iter_stock_candidates(providers, used: set[str], seconds: float, previous_co
                 continue
             attempted.add(identity)
             yield item
+        if stop_after_provider and stop_after_provider():
+            return
 
 
 def download_stock(url: str, dest: Path) -> None:
@@ -312,6 +315,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
     used_stock = set()
+    motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     measured_caption_scenes = 0
     pipeline = None
     verifier = None
@@ -343,6 +347,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         semantic_evidence = None
         asset_identity = None
         selected_match = None
+        motion_selection = None
+        deferred = None
+        alternatives = 0
         graphic = scene.get("graphic")
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         if (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
@@ -362,9 +369,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
                 providers = [step.discover for step in plan]
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
-                for match in iter_stock_candidates(providers, used_stock, length, previous):
+                for match in iter_stock_candidates(providers, used_stock, length, previous, stop_after_provider=lambda: deferred is not None):
+                    if deferred is not None:
+                        if match.get("kind")=="image" or alternatives>=2 or not motion_budget.reserve_alternative():
+                            break
+                        alternatives+=1
                     visual = folder/f"stock-{i:02}.mp4"
                     semantic_evidence = None
+                    candidate_motion = None
                     try:
                         if match.get("kind") == "image" and not cloud_mode():
                             if match.get("provider") == "commons":
@@ -428,16 +440,38 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         __import__('logging').getLogger(__name__).warning('Visual candidate rejected: %s', type(exc).__name__)
                         visual.unlink(missing_ok=True)
                         continue
-                    selected_match = match
-                    used_stock.add(match.get("source") or match["url"])
-                    asset_identity = match.get("source") or match["url"]
-                    asset_subject = match.get("title") or match.get("subject")
-                    credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
-                    use_photo = match.get("kind") == "image"
-                    selected_original = match.get("license") == "original"
-                    selected_studio = selected_original and match.get("visual_type") == "studio_3d"
-                    use_stock = not use_photo
+                    if match.get("kind") != "image" and motion_budget.enabled:
+                        candidate_motion = motion_budget.assess(visual, clip_seconds, length, (w,h))
+                        score = candidate_motion.get("candidate_fraction")
+                        if deferred is not None or (score is not None and score < .60 and motion_budget.available()):
+                            # Preserve the already-approved fallback. Extra candidates do not
+                            # acquire credits or consume identity until actually selected.
+                            if deferred is None or (score is not None and score > deferred[3].get("candidate_fraction",0)):
+                                backup=folder/f"motion-fallback-{i:02}.mp4"
+                                visual.replace(backup)
+                                deferred=(backup,match,semantic_evidence,candidate_motion)
+                            else:
+                                visual.unlink(missing_ok=True)
+                            if deferred[3].get("candidate_fraction",0) >= .60 or alternatives>=2:
+                                break
+                            continue
+                    selected_match=match
+                    motion_selection=candidate_motion
                     break
+                if deferred is not None:
+                    backup,selected_match,semantic_evidence,motion_selection=deferred
+                    visual=folder/f"stock-{i:02}.mp4"
+                    backup.replace(visual)
+                if selected_match is not None:
+                    match=selected_match
+                    used_stock.add(match.get("source") or match["url"])
+                    asset_identity=match.get("source") or match["url"]
+                    asset_subject=match.get("title") or match.get("subject")
+                    credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
+                    use_photo=match.get("kind")=="image"
+                    selected_original=match.get("license")=="original"
+                    selected_studio=selected_original and match.get("visual_type")=="studio_3d"
+                    use_stock=not use_photo
                 if not (use_stock or use_photo):
                     warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
             except Exception as exc:
@@ -457,6 +491,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        if motion_selection is not None:
+            visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
                 composition_id="graphic:" + graphic["layout"], composition_method="authored_layout",
