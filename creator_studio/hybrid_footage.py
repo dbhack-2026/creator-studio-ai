@@ -7,10 +7,11 @@ rights, factual accuracy, or purposeful motion.
 import json
 import math
 import subprocess
+import requests
 from pathlib import Path
 
 from PIL import Image
-from . import web_handoff
+from . import web_handoff, commons_reference
 from .frame_motion import sample_shot
 from .quality import scene_filter
 from .semantic import assess_editorial_clip
@@ -71,20 +72,26 @@ def _frames(edit, seconds, scratch):
         scratch.unlink(missing_ok=True)
 
 
-def choose_footage(entries, scene, verifier, used, fallback, output, seconds, size, cut_seconds=None):
+def choose_footage(entries, scene, verifier, used, fallback, output, seconds, size, cut_seconds=None, *, reference_discovery=None):
     """Return (chosen match, semantic evidence, audit), with fail-closed fallback.
 
-    Never acquire URLs, loop short clips, or replace a stronger motion proxy.
+    Only the existing exact-reference API may acquire external bytes.
+    Never fetch an extracted URL, loop short clips, or replace a stronger motion proxy.
     Source identities are consumed by the caller only after selection.
     """
     report = {"method": "shot_bound_cropped_handoff_v1", "chosen": "explainer",
               "attempts": [], "requires_human_review": True,
               "purposeful_motion_verified": False}
-    if verifier is None or not entries or not math.isfinite(seconds) or not .8 <= seconds <= MAX_SECONDS:
+    if verifier is None or not (entries or reference_discovery) or not math.isfinite(seconds) or not .8 <= seconds <= MAX_SECONDS:
         report["reason"] = "no_admitted_handoff_or_verifier"
         return None, None, report
     matches = [m for m in web_handoff.candidates(entries, scene["query"], scene["narration"])
                if m["source"] not in used]
+    # Local handoffs retain priority. Exact-reference discovery is already
+    # shot-bound, bounded render-wide, and rights-checked by the official API.
+    if reference_discovery is not None and len(matches) < MAX_ATTEMPTS:
+        matches.extend(m for m in reference_discovery.discover(scene["query"], scene["narration"])
+                       if m["source"] not in used and m.get("acquisition") == "commons_exact_reference")
     if not matches:
         report["reason"] = "no_unused_shot_bound_handoff"
         return None, None, report
@@ -96,12 +103,18 @@ def choose_footage(entries, scene, verifier, used, fallback, output, seconds, si
     source = output.with_suffix(".input.mp4")
     scratch = output.with_suffix(".frame.png")
     selected = False
-    for match in contextual_rank(matches, scene["query"], scene["narration"])[:MAX_ATTEMPTS]:
+    ranked = (contextual_rank([m for m in matches if m.get("provider") == "web_handoff"], scene["query"], scene["narration"])
+              + contextual_rank([m for m in matches if m.get("provider") == "commons"], scene["query"], scene["narration"]))
+    for match in ranked[:MAX_ATTEMPTS]:
         stage = "integrity"
-        attempt = {"asset_sha256": match["asset_sha256"]}
+        attempt = {k:match[k] for k in ("asset_sha256","provider_sha1","acquisition") if k in match}
         report["attempts"].append(attempt)
         try:
-            web_handoff.copy_verified(match, source)
+            if match.get("provider") == "commons" and match.get("acquisition") == "commons_exact_reference":
+                commons_reference.download_verified(match, source)
+                attempt["asset_sha256"] = match["asset_sha256"]
+            else:
+                web_handoff.copy_verified(match, source)
             stage = "normalize"
             _prepare(source, output, seconds, size)
             stage = "semantics"
@@ -120,7 +133,7 @@ def choose_footage(entries, scene, verifier, used, fallback, output, seconds, si
             attempt["status"] = "selected"
             report["chosen"] = "footage"
             return match, evidence, report
-        except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, subprocess.SubprocessError):
+        except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, subprocess.SubprocessError, requests.RequestException):
             attempt.update(status="rejected", stage=stage)
         finally:
             source.unlink(missing_ok=True)

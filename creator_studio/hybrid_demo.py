@@ -27,7 +27,10 @@ ENVIRONMENTS={1:"street"}
 COVERAGE={2:"detail_cut"}
 
 STUDIO_SUBJECTS={0:"smart glasses",4:"camera lens"}
-FOOTAGE_SUBJECTS={1:"pedestrian walking on city street",2:"person wearing smart glasses"}
+# The navigation beat contrasts looking down at a phone with future eyewear.
+# A close-up of the real current behavior is a truthful cutaway; a generic
+# street view or VR headset does not demonstrate it.
+FOOTAGE_SUBJECTS={1:"person looking down at a smartphone",2:"person wearing smart glasses"}
 
 def build_spec(tts="kokoro", mixed_studio=False, cleared_footage=False):
     result={"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,

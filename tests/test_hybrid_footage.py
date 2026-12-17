@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from PIL import Image, ImageChops, ImageStat
 from creator_studio.engine import render, validate
 from creator_studio.hybrid_footage import choose_footage
 from creator_studio.web_handoff import shot_key, load_handoff
+from creator_studio.commons_reference import ReferenceDiscovery
 from test_mixed_studio import source_clip, tone, TOPICS
 from test_spatial_environments import frame
 
@@ -103,6 +105,32 @@ class HybridFootageTests(unittest.TestCase):
                     self.assertFalse(b["frame_motion_review"]["purposeful_motion_verified"])
                     for label in ("before","after","fallback"):
                         subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(root/f"{label}-{idx}"/"final.mp4"),"-f","null","-"],check=True,timeout=30)
+                    # Reference-only entries must be freshly resolved through the
+                    # official provider; exercise its real checksum check on bytes.
+                    original=media/"approved.mp4"
+                    reference="https://commons.wikimedia.org/wiki/File:Fixture_"+str(idx)+".webm"
+                    resolved={"provider":"commons","kind":"video","source":reference,
+                              "url":"https://upload.wikimedia.org/wikipedia/commons/test",
+                              "license":"CC-BY-3.0","license_url":"https://creativecommons.org/licenses/by/3.0/",
+                              "photographer":"Synthetic fixture","title":topic,"acquisition":"commons_exact_reference",
+                              "rights_review":"provider_metadata","provider_sha1":hashlib.sha1(original.read_bytes()).hexdigest(),
+                              "asset_bytes":original.stat().st_size}
+                    ref_entry={"status":"reference_only","shot_key":shot_key(topic,narration),"source":reference}
+                    ref_output=root/f"reference-{idx}.mp4"
+                    def fake_download(url,target,**kwargs):
+                        shutil.copyfile(original,target)
+                    def resolve_and_choose(match):
+                        with patch("creator_studio.commons_reference.resolve",return_value=match.copy()),patch("creator_studio.commons_reference.commons.download",side_effect=fake_download):
+                            return choose_footage([],scene,verifier,set(),root/f"before-{idx}"/"explainer-01.mp4",
+                                                  ref_output,4.5,(360,640),reference_discovery=ReferenceDiscovery([ref_entry]))
+                    match,_,audit=resolve_and_choose(resolved)
+                    self.assertEqual(audit["chosen"],"footage")
+                    self.assertEqual(match["asset_sha256"],item["sha256"])
+                    ref_output.unlink()
+                    match,_,audit=resolve_and_choose({**resolved,"provider_sha1":"0"*40})
+                    self.assertIsNone(match)
+                    self.assertEqual(audit["attempts"][0]["stage"],"integrity")
+                    self.assertFalse(ref_output.exists())
                     # Reject wrong binding, missing verifier, used source, wrong pixel semantics, tampering.
                     entries=load_handoff(manifest)
                     fallback=root/f"before-{idx}"/"explainer-01.mp4"
