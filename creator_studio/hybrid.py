@@ -10,19 +10,22 @@ import subprocess
 import time
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 STYLES={"interaction":"character","spatial":"miniature","cause_effect":"metaphor"}
 ICONS={"phone","glasses","battery","bulb","volcano","lava","train","station",
        "coin","wallet","camera","shield","chip","map","person"}
 SPATIAL={"train","person","volcano"}
 INTERACTION_ACTIONS={"compare","inspect","present"}
+MECHANISM_PAIRS={"power":{("battery","chip"),("battery","bulb")},
+                 "eruption":{("volcano","lava")}, "rail":{("train","station")},
+                 "recording":{("camera","shield")}}
 MAX_FRAMES=1200
 MAX_SHOT_SECONDS=8
 FPS=30
 
 def validate_explainer(value):
-    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"}):
+    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"},{"intent","subject","target","mechanism"}):
         raise ValueError("Explainer requires intent, subject and target")
     intent,subject,target=(value[k] for k in ("intent","subject","target"))
     if not all(isinstance(v,str) for v in (intent,subject,target)) or intent not in STYLES or subject not in ICONS or target not in ICONS or subject==target:
@@ -38,6 +41,12 @@ def validate_explainer(value):
         if intent!="interaction" or not isinstance(action,str) or action not in INTERACTION_ACTIONS:
             raise ValueError("Unsupported character action")
         result["action"]=action
+    if "mechanism" in value:
+        mechanism=value["mechanism"]
+        if (intent!="cause_effect" or not isinstance(mechanism,str) or
+                (subject,target) not in MECHANISM_PAIRS.get(mechanism,set())):
+            raise ValueError("Unsupported cause-effect mechanism and entity pair")
+        result["mechanism"]=mechanism
     return result
 
 def style_for(plan):
@@ -178,8 +187,120 @@ def character_action(plan,size,t):
     return c.image
 
 
+def _progress_path(c, points, progress, color, width):
+    """Draw a growing path with continuous position across unequal segments."""
+    lengths=[math.hypot(b[0]-a[0], b[1]-a[1]) for a,b in zip(points,points[1:])]
+    remaining=max(0.,min(1.,progress))*sum(lengths)
+    active=[points[0]]
+    for a,b,length in zip(points,points[1:],lengths):
+        if remaining>=length:
+            active.append(b); remaining-=length
+        else:
+            f=remaining/length
+            active.append((a[0]+f*(b[0]-a[0]),a[1]+f*(b[1]-a[1])))
+            break
+    if len(active)>1:
+        c.line(active,color,width)
+    return active[-1]
+
+
+def _label(c,x,y,text,color):
+    font=ImageFont.load_default(size=max(10,round(19*c.s)))
+    c.d.text(c.pt(x,y),text,font=font,fill=color,anchor="mm")
+
+
+def mechanism_frame(plan,size,t):
+    """Four bounded, authored explanatory diagrams, not simulated physics.
+
+    Motion depicts a causal process, with a source, a path and a visible
+    consequence. The director must explicitly choose a compatible mechanism.
+    """
+    mode=plan["mechanism"]
+    if mode=="power":
+        c=Canvas(size,"#102b38")
+        c.rect(35,190,470,485,"#214957",27)
+        # Closed loop is schematic, not a literal PCB wiring layout.
+        upper=[(114,365),(114,278),(427,278),(427,365)]
+        lower=[(427,493),(427,586),(114,586),(114,493)]
+        for path in (upper,lower):
+            c.line(path,"#56818a",14)
+        icon(c,"battery",114,429,1.0)
+        # Receiver turns on only when the highlighted supply route reaches it.
+        on=t>=.58
+        if on:
+            c.ellipse(427,429,77,77,"#3b756d")
+        icon(c,plan["target"],427,429,1.06)
+        _label(c,114,533,"SUPPLY",CREAM)
+        _label(c,427,533,"LOAD",CREAM)
+        end=_progress_path(c,upper,t/.58,GOLD,10)
+        if t<.58:
+            c.ellipse(*end,10,10,CREAM)
+        if on:
+            end=_progress_path(c,lower,(t-.58)/.42,MINT,10)
+            c.ellipse(*end,10,10,CREAM)
+            if plan["target"]=="chip":
+                c.rect(410,412,34,34,GOLD,7)
+    elif mode=="eruption":
+        c=Canvas(size,"#cce4df")
+        c.rect(0,570,540,130,"#886c54")
+        c.poly([(35,570),(216,270),(322,270),(505,570)],"#645c61")
+        # Cutaway reveals a magma chamber and central conduit.
+        c.poly([(177,570),(244,278),(294,278),(365,570)],"#a18a78")
+        c.ellipse(270,570,82,58,"#673b39")
+        c.ellipse(270,577+16*t,76-12*t,45-18*t,CORAL)
+        route=[(270,570),(270,468),(270,360),(270,278)]
+        c.line(route,"#6e4341",35)
+        q=min(1.,t/.53)
+        end=_progress_path(c,route,q,CORAL,25)
+        c.ellipse(*end,15,15,GOLD)
+        if t>.53:
+            spill=[(270,278),(321,308),(365,386),(408,470),(460,560)]
+            end=_progress_path(c,spill,(t-.53)/.47,CORAL,22)
+            c.ellipse(*end,12,12,GOLD)
+            # Widen the molten flow behind the front as it descends.
+            if t>.75:
+                _progress_path(c,spill,min(1.,(t-.75)/.25),"#e97d49",34)
+        _label(c,270,651,"MAGMA CHAMBER",CREAM)
+    elif mode=="rail":
+        c=Canvas(size,"#cfe6df")
+        c.poly([(0,420),(115,240),(255,420)],"#86aaa0")
+        c.poly([(200,420),(388,205),(540,420)],"#739a94")
+        c.rect(0,477,540,175,"#b9ccb3")
+        for x in range(24,540,35):
+            c.rect(x,535,15,47,"#8c7560",2)
+        for y in (543,570):
+            c.line([(18,y),(522,y)],INK,7)
+        icon(c,"station",412,430,1.38)
+        c.rect(345,480,155,14,"#eee3cb",3)
+        _label(c,412,345,"STATION",INK)
+        x=89+318*_ease(t)
+        icon(c,"train",x,499,1.15)
+    else:
+        c=Canvas(size,"#e0e8ef")
+        c.rect(45,185,450,485,"#f4f0e2",25)
+        # Recording control: moving switch corresponds to a visible indicator.
+        c.rect(127,260,286,178,INK,23)
+        c.rect(148,280,244,138,"#345465",12)
+        c.ellipse(270,349,57,57,"#102a38")
+        c.ellipse(270,349,39,39,TEAL)
+        c.ellipse(258,338,16,16,MINT)
+        stopped=t>=.55
+        c.ellipse(366,302,13,13,"#8da5a3" if stopped else "#e15c4e")
+        c.rect(111,484,168,66,"#8da5a3" if stopped else "#e15c4e",32)
+        x=249-108*_ease((t-.18)/.37)
+        c.ellipse(x,517,25,25,CREAM)
+        _label(c,270,224,"RECORDING OFF" if stopped else "RECORDING ON",INK)
+        # Shield is a protection symbol, not a claim of guaranteed privacy.
+        icon(c,"shield",383,534,1.04)
+        if not stopped:
+            c.line([(350,586),(416,586)],"#b2a99b",4)
+    return c.image
+
+
 def draw_frame(plan,size,t):
     """All key objects are visible throughout the shot. t spans [0,1]."""
+    if "mechanism" in plan:
+        return mechanism_frame(plan,size,t)
     if "action" in plan:
         return character_action(plan,size,t)
     style=style_for(plan); c=Canvas(size,"#d5eee2" if style=="character" else "#123642" if style=="miniature" else "#f5dfb5")

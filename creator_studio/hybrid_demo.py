@@ -21,10 +21,11 @@ ROWS=[
 ]
 # Explicit editorial choices per authored beat; no inference from keywords.
 ACTIONS={2:"inspect",4:"present",6:"compare"}
+MECHANISMS={3:"power",5:"recording"}
 
 def build_spec(tts="kokoro"):
     return {"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
-            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
+            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {}),**({"mechanism":MECHANISMS[k]} if k in MECHANISMS else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
