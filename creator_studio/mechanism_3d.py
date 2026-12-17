@@ -23,6 +23,26 @@ def recipe(plan):
     return key, RECIPES[key]
 
 
+def circuit_choreography():
+    """Fixed illustrative DC choreography, not an electrical simulation.
+
+    Positions are in model units. Supply contacts meet the board at the
+    dock frame; conventional-current indicators run in opposite directions.
+    The load illuminates only after contact. Nothing here infers a circuit
+    from arbitrary narration or treats indicator movement as real footage.
+    """
+    return {
+        "start_y": -3.5, "dock_y": -1.60, "terminal_offset_y": .78,
+        "contact_y": -.82, "dock_frame": 31, "end_frame": FRAMES,
+        "traces": (
+            {"x": -.62, "polarity": "+", "direction": 1,
+             "start_y": -.74, "end_y": 1.32},
+            {"x": .62, "polarity": "-", "direction": -1,
+             "start_y": 1.32, "end_y": -.74},
+        ),
+    }
+
+
 def package_mechanism(studio, plan):
     """Encode exactly one complete bounded frame sequence."""
     key, query = recipe(plan)
@@ -33,9 +53,9 @@ def package_mechanism(studio, plan):
     clip = studio / "mechanism.mp4"
     if clip.exists() or (studio / "manifest.json").exists():
         raise ValueError("Fresh mechanism output required")
-    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-framerate", str(FPS),
+    subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-filter_threads", "2", "-framerate", str(FPS),
                     "-i", str(studio / "frame-%04d.png"), "-frames:v", str(FRAMES*30//FPS),
-                    "-vf", "hqdn3d=4:3:6:4.5,fps=30,format=yuv420p", "-c:v", "libx264", "-threads", "2",
+                    "-vf", "nlmeans=s=5:p=5:r=9,hqdn3d=2:1.5:3:2.5,fps=30,format=yuv420p", "-c:v", "libx264", "-threads", "2",
                     str(clip)], check=True, timeout=60)
     for p in studio.glob("frame-*.png"):
         p.unlink()

@@ -1,12 +1,11 @@
 """Fixed-camera, symbolic original mechanisms. Run with Blender, not Python."""
-import math
 import sys
 from pathlib import Path
 import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from creator_studio.mechanism_3d import recipe, FRAMES, FPS
+from creator_studio.mechanism_3d import recipe, circuit_choreography, FRAMES, FPS
 
 folder, mechanism, subject, target = sys.argv[sys.argv.index("--")+1:]
 recipe(dict(mechanism=mechanism, subject=subject, target=target))
@@ -20,7 +19,9 @@ scene = bpy.context.scene
 scene.render.engine = "CYCLES"
 scene.cycles.device = "CPU"
 scene.cycles.samples = 12
-scene.cycles.max_bounces = 3
+scene.cycles.max_bounces = 2
+scene.cycles.glossy_bounces = 1
+scene.cycles.diffuse_bounces = 1
 scene.cycles.use_denoising = False
 scene.render.threads_mode = "FIXED"
 scene.render.threads = 2
@@ -32,7 +33,9 @@ scene.frame_start = 1
 scene.frame_end = FRAMES
 scene.render.image_settings.file_format = "PNG"
 scene.render.filepath = str(folder / "frame-")
-scene.world.color = (.12,.12,.12)
+scene.world.use_nodes = True
+scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.35,.45,.58,1)
+scene.world.node_tree.nodes["Background"].inputs[1].default_value = .45
 
 def mat(name, color, metal=0., emission=0.):
     m=bpy.data.materials.new(name)
@@ -41,18 +44,20 @@ def mat(name, color, metal=0., emission=0.):
     n=m.node_tree.nodes.get("Principled BSDF")
     n.inputs["Base Color"].default_value=(*color,1)
     n.inputs["Metallic"].default_value=metal
-    n.inputs["Roughness"].default_value=.32
+    n.inputs["Roughness"].default_value=.48
     n.inputs["Emission Color"].default_value=(*color,1)
     n.inputs["Emission Strength"].default_value=emission
     return m
 
 navy=mat("midnight",(.025,.055,.09),.25)
 slate=mat("slate",(.14,.23,.30),.3)
-metal=mat("brushed silver",(.53,.62,.68),.7)
-gold=mat("copper contacts",(.74,.35,.08),.55)
+metal=mat("brushed silver",(.53,.62,.68),.25)
+gold=mat("copper contacts",(.74,.35,.08),.25)
 green=mat("circuit substrate",(.025,.24,.18),.2)
 teal=mat("energy illustration",(.04,.85,.54),.1,3.)
 white=mat("ceramic",(.84,.89,.93),.1)
+blue=mat("battery casing",(.035,.25,.62),.08)
+black=mat("terminal insulation",(.045,.055,.065),.0)
 def box(name,loc,size,material,bevel=.05):
     bpy.ops.mesh.primitive_cube_add(size=1,location=loc)
     ob=bpy.context.object; ob.name=name; ob.dimensions=size
@@ -75,46 +80,69 @@ def move(ob, points):
 
 box("studio floor",(0,0,-.23),(200,200,.4),navy)
 if mechanism=="power":
-    box("circuit board",(0,0,.10),(3.45,3.4,.19),green,.12)
-    for x in (-1.25,1.25):
-        box("rail",(x,0,.23),(.13,2.9,.05),gold,.02)
-    # Two physical conductors, each with visibly distinct contacts.
-    for x in (-.42,.42):
-        box("copper trace",(x,.15,.24),(.15,2.2,.08),gold,.02)
-        box("connector",(x,-.95,.29),(.27,.35,.14),metal,.04)
+    # Illustrative two-terminal DC circuit. The supply docks, then the
+    # marked conventional-current direction runs out and back. Not an
+    # electron-motion simulation or a literal semiconductor schematic.
+    choreography=circuit_choreography()
+    box("circuit board",(0,.45,.10),(3.0,3.4,.19),green,.10)
+    for trace in choreography["traces"]:
+        x=trace["x"]
+        box("copper trace",(x,.38,.24),(.23,2.35,.06),gold,.02)
+        box("connector",(x,choreography["contact_y"],.32),(.36,.38,.20),metal,.04)
+        box("load contact",(x,1.52,.30),(.38,.40,.15),metal,.04)
     if target=="chip":
-        box("chip package",(0,.98,.39),(1.45,.97,.32),navy,.10)
-        box("die",(0,.98,.58),(.62,.48,.085),metal,.04)
-        for x in (-.84,.84):
-            for y in (.64,.87,1.10,1.33):
-                box("chip pin",(x,y,.29),(.3,.10,.13),gold,.02)
+        box("chip package",(0,1.52,.40),(1.74,.98,.34),navy,.10)
+        box("die",(0,1.52,.60),(.88,.64,.085),metal,.04)
+        for x in (-1.,1.):
+            for y in (1.18,1.40,1.62,1.84):
+                box("chip pin",(x,y,.29),(.32,.10,.13),gold,.02)
+        # Explicit conductors under the package extend into its contacts.
+        for x in (-.62,.62):
+            box("package terminal",(x,1.10,.30),(.24,.32,.14),gold,.02)
     else:
-        box("lamp base",(0,.98,.37),(.73,.62,.31),metal)
-        ball("lamp",(0,.98,.82),.42,white)
-    # The battery visibly docks along the board. No camera motion.
-    battery=box("battery body",(0,-2.90,.60),(1.55,1.30,.75),metal,.12)
-    cap=box("battery top",(0,-2.90,1.0),(1.40,1.15,.11),slate,.06)
-    parts=[battery,cap]
-    for x in (-.42,.42):
-        parts.append(box("battery terminal",(x,-2.14,.39),(.28,.25,.25),gold,.03))
+        box("lamp base",(0,1.52,.39),(1.65,.72,.33),metal)
+        ball("lamp",(0,1.52,.92),.54,white)
+    # A recognizable battery pack with polarity bars molded onto its casing.
+    # Every part moves together; the terminals meet the board contacts.
+    start_y=choreography["start_y"]
+    end_y=choreography["dock_y"]
+    dock=choreography["dock_frame"]
+    parts=[
+        box("battery body",(0,start_y,.66),(1.86,1.45,.85),blue,.14),
+        box("battery end cap",(0,start_y+.62,.66),(1.79,.20,.77),black,.06),
+        box("battery top panel",(0,start_y,1.10),(1.54,1.12,.06),slate,.04),
+    ]
+    for trace in choreography["traces"]:
+        x=trace["x"]
+        parts.append(box("battery terminal",(x,start_y+choreography["terminal_offset_y"],.36),(.32,.32,.20),gold,.04))
+        parts.append(box("polarity horizontal",(x,start_y+.28,1.15),(.28,.07,.035),white,.012))
+    for trace in choreography["traces"]:
+        if trace["polarity"]=="+":
+            parts.append(box("positive vertical",(trace["x"],start_y+.28,1.15),(.07,.28,.035),white,.012))
     for ob in parts:
         x,y,z=ob.location
-        move(ob,[(1,(x,y,z)),(25,(x,y+1.19,z)),(48,(x,y+1.19,z))])
-    # Symbolic indicators travel along both traces after the connection.
-    for j,x in enumerate((-.42,.42)):
-        pulse=ball("symbolic energy indicator",(x,-.95,.35),.16,teal)
-        move(pulse,[(1,(x,-.95,-.8)),(25,(x,-.95,-.8)),(26,(x,-.95,.35)),(48,(x,1.0,.35))])
-    # Material changes only after contact, rather than pre-lit decoration.
+        # Smooth physical docking occupies the first 2.5 seconds.
+        move(ob,[(1,(x,y,z)),(dock,(x,y+end_y-start_y,z)),(FRAMES,(x,y+end_y-start_y,z))])
+    # Large directional chevrons make the explanatory signal legible.
+    # They represent current direction, not individual moving charges.
+    for trace in choreography["traces"]:
+        x,direction=trace["x"],trace["direction"]
+        y0,y1=trace["start_y"],trace["end_y"]
+        for side in (-1,1):
+            arrow=box("current direction arrow",(x+side*.14,y0,-.55),(.13,.48,.10),teal,.025)
+            arrow.rotation_euler.z=side*direction*.65
+            move(arrow,[(1,(x+side*.14,y0,-.55)),(dock-1,(x+side*.14,y0,-.55)),
+                         (dock,(x+side*.14,y0,.38)),(FRAMES,(x+side*.14,y1,.38))])
     if target=="bulb":
         lamp=bpy.data.objects["lamp"]
         glow=mat("lamp glow",(.95,.68,.16),0,0)
         lamp.data.materials[0]=glow
         socket=glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
     else:
-        die=bpy.data.objects["die"]; glow=mat("powered die",(.1,.73,.53),.4,0)
+        die=bpy.data.objects["die"]; glow=mat("powered die",(.1,.73,.53),.25,0)
         die.data.materials[0]=glow
         socket=glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
-    for f,v in [(1,0),(31,0),(48,2.5)]:
+    for f,v in [(1,0),(dock,0),(42,1.8),(FRAMES,1.8)]:
         socket.default_value=v;socket.keyframe_insert(data_path="default_value",frame=f)
 else:
     # Original railway model: train enters a stationary platform.
@@ -139,10 +167,10 @@ def area(name,pos,power,color,size):
     bpy.ops.object.light_add(type="AREA",location=pos)
     l=bpy.context.object;l.name=name;l.data.energy=power;l.data.color=color;l.data.shape="DISK";l.data.size=size
     aim(l,(0,0,0))
-area("key",(-3,-4,7),1200,(.80,.90,1),4)
-area("rim",(4,2,5),1000,(1,.63,.32),3)
-area("fill",(0,4,6),650,(.48,.75,1),4)
-bpy.ops.object.camera_add(location=(3,-7,9))
-camera=bpy.context.object;aim(camera,(0,-.35,.25));camera.data.type="ORTHO";camera.data.ortho_scale=7.5
+area("key",(-3,-4,7),1400,(.90,.95,1),5)
+area("rim",(4,2,5),900,(1,.82,.59),4)
+area("fill",(0,4,6),800,(.72,.85,1),5)
+bpy.ops.object.camera_add(location=(1.7,-5.3,10))
+camera=bpy.context.object;aim(camera,(0,-.60,.25));camera.data.type="ORTHO";camera.data.ortho_scale=8.4
 scene.camera=camera
 bpy.ops.render.render(animation=True)

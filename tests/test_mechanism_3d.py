@@ -55,3 +55,19 @@ class MechanismDirectionTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 package_mechanism(root,dict(mechanism="power",subject="battery",target="chip"))
             self.assertFalse((root/"manifest.json").exists())
+
+    def test_circuit_contacts_and_conventional_direction(self):
+        from creator_studio.mechanism_3d import circuit_choreography
+        plan=circuit_choreography()
+        self.assertAlmostEqual(plan["dock_y"]+plan["terminal_offset_y"],plan["contact_y"])
+        self.assertLess(plan["start_y"]+plan["terminal_offset_y"],plan["contact_y"])
+        self.assertGreater(plan["dock_frame"],1)
+        self.assertLess(plan["dock_frame"],plan["end_frame"])
+        self.assertEqual(plan["end_frame"],FRAMES)
+        positive,negative=plan["traces"]
+        self.assertEqual((positive["polarity"],negative["polarity"]),("+","-"))
+        self.assertGreater(positive["end_y"],positive["start_y"])
+        self.assertLess(negative["end_y"],negative["start_y"])
+        self.assertEqual(positive["start_y"],negative["end_y"])
+        self.assertEqual(positive["end_y"],negative["start_y"])
+        self.assertEqual((positive["direction"],negative["direction"]),(1,-1))
