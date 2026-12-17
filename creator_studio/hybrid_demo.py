@@ -30,7 +30,10 @@ STUDIO_SUBJECTS={0:"smart glasses",4:"camera lens"}
 # The navigation beat contrasts looking down at a phone with future eyewear.
 # A close-up of the real current behavior is a truthful cutaway; a generic
 # street view or VR headset does not demonstrate it.
-FOOTAGE_SUBJECTS={1:"person looking down at a smartphone",2:"person wearing smart glasses"}
+# Close instead on a distinct, authentic example of a useful phone task.
+# Keep the hypothetical glasses interface as an authored illustration: generic
+# VR headset footage is not evidence of the proposed glasses capability.
+FOOTAGE_SUBJECTS={1:"person looking down at a smartphone",6:"hands using a smartphone"}
 
 def build_spec(tts="kokoro", mixed_studio=False, cleared_footage=False):
     result={"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,

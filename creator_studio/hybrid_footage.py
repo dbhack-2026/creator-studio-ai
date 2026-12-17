@@ -20,6 +20,7 @@ from .visual_plan import contextual_rank
 INPUT_OPTIONS = ["-protocol_whitelist", "file,pipe", "-format_whitelist", "mov,matroska,webm"]
 MAX_ATTEMPTS = 2
 MAX_SECONDS = 8
+MAX_SEGMENTS = 2
 
 
 def _run(args, timeout=20):
@@ -33,19 +34,32 @@ def _probe(path):
         "-of", "json", str(path)], 10))
 
 
-def _prepare(source, edit, seconds, size):
+def _segment_starts(duration, seconds):
+    # Keep the successful initial edit unchanged. A second non-overlapping
+    # window when possible, otherwise the latest complete window, is tried
+    # only on editorial failure. Quantize to output-frame boundaries.
+    if not math.isfinite(duration) or not seconds <= duration < 600:
+        raise ValueError("Footage outside admitted duration")
+    # Leave 150 ms of decode headroom: container duration can exceed
+    # usable video time at a fractional frame rate. Never pad an edit.
+    latest = math.floor((duration - seconds - .15) * 30) / 30
+    return [0.0, latest] if latest >= 1.0 else [0.0]
+
+
+def _prepare(source, edit, seconds, size, start=0.0):
     info = _probe(source)
     stream = info["streams"][0]
     width, height = stream["width"], stream["height"]
     duration = float(info["format"]["duration"])
     if (stream["codec_name"] not in ("h264", "hevc", "vp8", "vp9", "av1")
             or not 480 <= min(width, height) <= max(width, height) <= 3840
-            or not seconds <= duration < 600):
+            or not seconds <= duration < 600
+            or not math.isfinite(start) or not 0 <= start <= duration - seconds + 1e-8):
         raise ValueError("Footage outside admitted dimensions or duration")
-    # Decode only the exact initial edit, strip every other stream, and
+    # Decode only the exact selected edit, strip every other stream, and
     # normalize the real output crop before semantic and motion verification.
     _run(["ffmpeg", "-nostdin", "-v", "error", "-xerror", "-y", "-threads", "1",
-          *INPUT_OPTIONS, "-i", str(source), "-map", "0:v:0", "-an", "-sn", "-dn",
+          *INPUT_OPTIONS, "-ss", f"{start:.6f}", "-i", str(source), "-map", "0:v:0", "-an", "-sn", "-dn",
           "-filter_threads", "1", "-vf", scene_filter(*size, animated=False),
           "-frames:v", str(round(seconds * 30)), "-c:v", "libx264",
           "-threads", "2", "-preset", "veryfast", "-crf", "23", "-fs", str(web_handoff.MAX_BYTES), str(edit)], 60)
@@ -79,7 +93,7 @@ def choose_footage(entries, scene, verifier, used, fallback, output, seconds, si
     Never fetch an extracted URL, loop short clips, or replace a stronger motion proxy.
     Source identities are consumed by the caller only after selection.
     """
-    report = {"method": "shot_bound_cropped_handoff_v1", "chosen": "explainer",
+    report = {"method": "shot_bound_cropped_handoff_segments_v2", "chosen": "explainer",
               "attempts": [], "requires_human_review": True,
               "purposeful_motion_verified": False}
     if verifier is None or not (entries or reference_discovery) or not math.isfinite(seconds) or not .8 <= seconds <= MAX_SECONDS:
@@ -116,23 +130,43 @@ def choose_footage(entries, scene, verifier, used, fallback, output, seconds, si
             else:
                 web_handoff.copy_verified(match, source)
             stage = "normalize"
-            _prepare(source, output, seconds, size)
-            stage = "semantics"
-            evidence = assess_editorial_clip(_frames(output, seconds, scratch),
-                                              scene["query"], scene["narration"], verifier)
-            if not evidence["accepted"]:
-                raise ValueError("Rejected cropped frames")
-            stage = "motion"
-            motion = sample_shot(output, 0, seconds)
-            attempt["candidate_seconds"] = motion["candidate_seconds"]
-            if (motion["status"] != "sampled"
-                    or motion["candidate_seconds"] < .60 * seconds
-                    or motion["candidate_seconds"] < baseline["candidate_seconds"]):
-                raise ValueError("Insufficient decoded motion evidence")
-            selected = True
-            attempt["status"] = "selected"
-            report["chosen"] = "footage"
-            return match, evidence, report
+            duration = float(_probe(source)["format"]["duration"])
+            attempt["segments"] = []
+            for offset in _segment_starts(duration, seconds)[:MAX_SEGMENTS]:
+                segment = {"start_seconds": round(offset, 6), "duration_seconds": seconds}
+                attempt["segments"].append(segment)
+                try:
+                    stage = "normalize"
+                    _prepare(source, output, seconds, size, offset)
+                    stage = "semantics"
+                    evidence = assess_editorial_clip(_frames(output, seconds, scratch),
+                                                      scene["query"], scene["narration"], verifier)
+                    segment["semantic_evidence"] = evidence
+                    if not evidence["accepted"]:
+                        raise ValueError("Rejected cropped frames")
+                    stage = "motion"
+                    motion = sample_shot(output, 0, seconds)
+                    segment["candidate_seconds"] = motion["candidate_seconds"]
+                    attempt["candidate_seconds"] = motion["candidate_seconds"]
+                    if (motion["status"] != "sampled"
+                            or motion["candidate_seconds"] < .60 * seconds
+                            or motion["candidate_seconds"] < baseline["candidate_seconds"]):
+                        raise ValueError("Insufficient decoded motion evidence")
+                    selected = True
+                    segment["status"] = "selected"
+                    attempt["status"] = "selected"
+                    report["chosen"] = "footage"
+                    report["source_start_seconds"] = round(offset, 6)
+                    report["source_end_seconds"] = round(offset + seconds, 6)
+                    return match, evidence, report
+                except (ValueError, RuntimeError, KeyError, IndexError, TypeError, subprocess.SubprocessError):
+                    segment.update(status="rejected", stage=stage)
+                    output.unlink(missing_ok=True)
+                    # Invalid media or decoding failure is not an invitation
+                    # for additional expensive probes.
+                    if stage == "normalize":
+                        raise
+            raise ValueError("No source window passed")
         except (OSError, ValueError, KeyError, IndexError, TypeError, RuntimeError, subprocess.SubprocessError, requests.RequestException):
             attempt.update(status="rejected", stage=stage)
         finally:
