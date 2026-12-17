@@ -32,8 +32,7 @@ def build_spec(tts="kokoro", mixed_studio=False):
     if mixed_studio:
         for k,subject in STUDIO_SUBJECTS.items():
             scene=result["scenes"][k]
-            scene.pop("explainer")
-            scene.update(query=subject,studio_motion=True)
+            scene.update(query=subject,studio_alternative=True)
     return result
 
 def main():
@@ -67,8 +66,8 @@ def main():
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=120)
     if not 30<=report["duration"]<=60 or not audio["passes"] or report["caption_measured_scenes"]!=len(ROWS):
         raise RuntimeError("Hybrid technical preview gate failed")
-    if args.mixed_studio and report["hybrid_review"]["studio_shots"]!=len(STUDIO_SUBJECTS):
-        raise RuntimeError("Mixed pilot failed original motion coverage")
+    if args.mixed_studio and len(report["hybrid_review"]["alternative_decisions"])!=len(STUDIO_SUBJECTS):
+        raise RuntimeError("Mixed pilot failed authored shot comparison")
     # This tests rendering, not factual relevance or publication readiness.
 if __name__=="__main__":
     main()

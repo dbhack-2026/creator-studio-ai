@@ -76,6 +76,11 @@ def validate(spec: dict) -> dict:
                     s.get("graphic") is not None or s.get("explainer") is not None):
                 raise ValueError("Studio motion requires a subject query and no alternate visual direction")
             scene["studio_motion"] = True
+        if "studio_alternative" in s:
+            if (s["studio_alternative"] is not True or not query or
+                    "explainer" not in scene or "studio_motion" in scene or s.get("source_url") is not None):
+                raise ValueError("Studio alternative requires an authored explainer and local subject query")
+            scene["studio_alternative"] = True
         source = s.get("source_url")
         if source is not None:
             if not isinstance(source, str) or len(source) > 2048 or any(c.isspace() or ord(c) < 32 for c in source):
@@ -376,6 +381,36 @@ def select_studio_motion(root, query, used, output, size):
     raise ValueError("No unused, matching original studio clip passed motion checks")
 
 
+def compare_hybrid_edits(studio, explainer, seconds, folder, index):
+    """Compare both authored visual choices at the actual edit duration.
+
+    Both previews use identical 360p crop and playback treatment. Never
+    claim relevance or purposeful motion from the residual proxy.
+    """
+    w,h = 360,640
+    playback,_ = original_playback(duration(studio),seconds)
+    records = {}
+    for name,path,filter_prefix in (("studio",studio,playback+","),("explainer",explainer,"")):
+        preview=folder/f"hybrid-compare-{index:02}-{name}.mp4"
+        try:
+            run(["ffmpeg","-y","-v","error","-filter_threads","1","-i",str(path),
+                 "-an","-vf",filter_prefix+scene_filter(w,h,animated=False,seconds=seconds),
+                 "-t",f"{seconds:.6f}","-c:v","libx264","-threads","2","-preset","veryfast",
+                 "-crf","23",str(preview)],timeout=30)
+            evidence=sample_shot(preview,0.,seconds)
+            records[name]={k:evidence.get(k) for k in ("status","candidate_seconds","sample_count")}
+        finally:
+            preview.unlink(missing_ok=True)
+    scores=records
+    # Require one complete sampled interval of improvement, not simply
+    # motion somewhere in the source. Ties/unknown retain authored explainer.
+    choose=(all(x["status"]=="sampled" for x in scores.values()) and
+            scores["studio"]["candidate_seconds"] >= scores["explainer"]["candidate_seconds"]+.5)
+    return {"method":"paired_decoded_360p_edit_proxy_v1","chosen":"studio" if choose else "explainer",
+            "seconds":seconds,"evidence":records,"purposeful_motion_verified":False,
+            "requires_human_review":True}
+
+
 def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
@@ -387,7 +422,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     explainer_count = sum("explainer" in s for s in spec["scenes"])
     if explainer_count and (cloud_mode() or compact_mode() or os.getenv("CREATOR_HYBRID_EXPLAINER")!="1" or explainer_count>8 or spec["format"]!="vertical"):
         raise ValueError("Explainers require explicit bounded local vertical mode")
-    studio_count=sum(s.get("studio_motion",False) for s in spec["scenes"])
+    studio_count=sum(bool(s.get("studio_motion") or s.get("studio_alternative")) for s in spec["scenes"])
     if studio_count and (cloud_mode() or compact_mode() or os.getenv("CREATOR_HYBRID_EXPLAINER")!="1"
                          or spec["format"]!="vertical" or studio_count>3 or len(spec["scenes"])>8):
         raise ValueError("Studio motion requires bounded local hybrid mode")
@@ -453,7 +488,42 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         explainer=scene.get("explainer")
         studio_digest=None
-        if scene.get("studio_motion"):
+        hybrid_decision=None
+        # An explicit alternative is different from a mandatory studio shot.
+        # Render the authored explainer first within the existing native frame
+        # budget, and keep it unless the permitted local alternative improves.
+        if scene.get("studio_alternative"):
+            n=round(length*EXPLAINER_FPS)
+            if explainer_frames+n>EXPLAINER_MAX_FRAMES:
+                raise ValueError("Explainer render frame budget exceeded")
+            fallback=folder/f"explainer-{i:02}.mp4"
+            explainer_frames+=render_explainer(explainer,fallback,(w,h),length)
+            try:
+                candidate_match,candidate_motion,candidate_digest=select_studio_motion(
+                    os.getenv("CREATOR_STUDIO_MEDIA"),scene["query"],used_stock,visual,(w,h))
+                hybrid_decision=compare_hybrid_edits(visual,fallback,length,folder,i)
+            except (ValueError,OSError,RuntimeError,subprocess.SubprocessError):
+                hybrid_decision={"chosen":"explainer","method":"authored_fallback_no_usable_comparison",
+                                 "purposeful_motion_verified":False,"requires_human_review":True}
+            if hybrid_decision["chosen"]=="studio":
+                match,motion_selection,studio_digest=candidate_match,candidate_motion,candidate_digest
+                selected_match=match
+                used_stock.add(match["source"])
+                asset_identity=match["source"]
+                asset_subject=match.get("subject")
+                credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
+                use_stock=selected_original=selected_studio=True
+                explainer=None
+                fallback.unlink(missing_ok=True)
+            else:
+                visual.unlink(missing_ok=True)
+                visual=fallback
+                use_stock=True
+                asset_identity=explainer_identity(explainer)
+                asset_subject=explainer["subject"]+" "+explainer["target"]
+                selected_match={"provider":"original_explainer","license":"original","source":asset_identity,
+                                "photographer":"Creator Studio AI","composition_id":"explainer:"+style_for(explainer)}
+        elif scene.get("studio_motion"):
             match, motion_selection, studio_digest=select_studio_motion(
                 os.getenv("CREATOR_STUDIO_MEDIA"),scene["query"],used_stock,visual,(w,h))
             selected_match=match
@@ -677,6 +747,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if explainer:
             visual_sources[-1].update(kind="original_animated_explainer",animated_2d=True,explainer_direction=explainer,
                                       explainer_style=style_for(explainer),semantic_evidence=None)
+        if hybrid_decision is not None:
+            visual_sources[-1]["hybrid_alternative_decision"]=hybrid_decision
         if studio_digest:
             visual_sources[-1].update(studio_motion_requested=True,asset_sha256=studio_digest,
                                       asset_bytes=visual.stat().st_size,
@@ -704,7 +776,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         playback_filter = ""
         if explainer:
             inputs = ["-i",str(visual)]
-        elif use_stock and selected_studio and (continuous_original_motion or scene.get("studio_motion")):
+        elif use_stock and selected_studio and (continuous_original_motion or scene.get("studio_motion") or scene.get("studio_alternative")):
             source_seconds = duration(visual)
             playback_filter, playback = original_playback(source_seconds, length)
             visual_sources[-1]["playback_plan"] = playback
@@ -772,6 +844,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                  "explainer_candidate_seconds":result["frame_motion_review"].get("explainer_candidate_seconds"),
                                  "studio_candidate_seconds":round(sum(row["candidate_seconds"] for shot,row in zip(visual_sources,result["frame_motion_review"].get("shots",[])) if shot.get("studio_motion_requested")),3) if studio_count else None,
                                  "studio_shots":sum(v.get("studio_motion_requested",False) for v in visual_sources),
+                                 "alternative_decisions":[{"scene_index":v["scene_index"],**v["hybrid_alternative_decision"]} for v in visual_sources if "hybrid_alternative_decision" in v],
                                  "studio_screen_seconds":round(sum(v["duration_seconds"] for v in visual_sources if v.get("studio_motion_requested")),3),
                                  "semantic_verified":False,"requires_human_review":True}
     if continuous_original_motion or studio_count:
