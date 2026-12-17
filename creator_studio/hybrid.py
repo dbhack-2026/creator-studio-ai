@@ -17,6 +17,9 @@ ICONS={"phone","glasses","battery","bulb","volcano","lava","train","station",
        "coin","wallet","camera","shield","chip","map","person"}
 SPATIAL={"train","person","volcano"}
 INTERACTION_ACTIONS={"compare","inspect","present"}
+# Explicit spatial story staging, never inferred from keywords.
+ENVIRONMENT_PAIRS={"street":{("person","map")}, "platform":{("train","station")},
+                   "volcanic_landscape":{("volcano","lava")}}
 MECHANISM_PAIRS={"power":{("battery","chip"),("battery","bulb")},
                  "eruption":{("volcano","lava")}, "rail":{("train","station")},
                  "recording":{("camera","shield")}}
@@ -25,7 +28,7 @@ MAX_SHOT_SECONDS=8
 FPS=30
 
 def validate_explainer(value):
-    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"},{"intent","subject","target","mechanism"}):
+    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"},{"intent","subject","target","mechanism"},{"intent","subject","target","environment"}):
         raise ValueError("Explainer requires intent, subject and target")
     intent,subject,target=(value[k] for k in ("intent","subject","target"))
     if not all(isinstance(v,str) for v in (intent,subject,target)) or intent not in STYLES or subject not in ICONS or target not in ICONS or subject==target:
@@ -47,10 +50,16 @@ def validate_explainer(value):
                 (subject,target) not in MECHANISM_PAIRS.get(mechanism,set())):
             raise ValueError("Unsupported cause-effect mechanism and entity pair")
         result["mechanism"]=mechanism
+    if "environment" in value:
+        environment=value["environment"]
+        if (intent!="spatial" or not isinstance(environment,str) or
+                (subject,target) not in ENVIRONMENT_PAIRS.get(environment,set())):
+            raise ValueError("Unsupported spatial environment and entity pair")
+        result["environment"]=environment
     return result
 
 def style_for(plan):
-    return STYLES[plan["intent"]]
+    return "environment" if "environment" in plan else STYLES[plan["intent"]]
 
 def identity(plan):
     return "original:explainer:"+hashlib.sha256(json.dumps(plan,sort_keys=True).encode()).hexdigest()[:20]
@@ -297,8 +306,150 @@ def mechanism_frame(plan,size,t):
     return c.image
 
 
+def _sky(c,top,bottom,end=650):
+    # Bounded, full-bleed atmospheric layers; no moving background proxy.
+    a=tuple(int(top[i:i+2],16) for i in (1,3,5))
+    b=tuple(int(bottom[i:i+2],16) for i in (1,3,5))
+    for y in range(0,end,12):
+        u=y/end
+        color=tuple(round(x+(z-x)*u) for x,z in zip(a,b))
+        c.rect(0,y,540,12,color)
+
+
+def _walker(c,x,y,t):
+    """Side-on articulated gait with grounded alternating stance and swing."""
+    phase=t*math.tau*2
+    bob=3*(1-math.cos(phase*2))
+    hip=(x,y-102-bob)
+    c.ellipse(x,y+3,54,7,"#354b50")
+    for offset,col in ((math.pi,"#344d53"),(0,"#20383e")):
+        a=phase+offset
+        stride=31*math.sin(a)
+        lift=13*max(0,math.cos(a))
+        ankle=(x+stride,y-8-lift)
+        knee=(x+stride*.55+12,y-52-bob*.5-lift*.4)
+        c.line([hip,knee,ankle],col,18)
+        c.rect(ankle[0]-9,ankle[1]-4,32,11,"#d8bf8b",5)
+    shoulder=(x+6,y-186-bob)
+    c.poly([(x-27,y-183-bob),(x+22,y-191-bob),(x+35,y-109-bob),
+            (x-24,y-101-bob)],"#cd8155")
+    c.line([(x-17,y-168-bob),(x-28,y-127-bob)],"#8e4b3f",16)
+    hand=(x-30*math.sin(phase),y-117-bob)
+    c.line([shoulder,(x+14-17*math.sin(phase),y-147-bob),hand],"#edab73",15)
+    c.ellipse(*hand,8,9,"#c98b65")
+    head=(x+8,y-222-bob)
+    c.ellipse(*head,28,32,"#c98b65")
+    c.ellipse(x+1,y-239-bob,28,18,"#20383e")
+    c.poly([(x+27,y-226-bob),(x+41,y-214-bob),(x+25,y-211-bob)],"#c98b65")
+    c.line([(x+3,y-222-bob),(x+31,y-222-bob)],"#263d49",5)
+    c.ellipse(x+24,y-221-bob,4,4,"#e6e6c4")
+
+
+def environment_frame(plan,size,t):
+    """Scene-specific full-bleed staging: visible subject acts in a fixed world."""
+    mode=plan["environment"]
+    if mode=="street":
+        c=Canvas(size,"#1d3443")
+        _sky(c,"#233f55","#f0bb83")
+        # Layered skyline and detailed street-level facades, uninterrupted sidewalk.
+        for x,w,h in ((-30,116,270),(76,82,230),(145,102,320),(240,85,250),(320,123,330),(435,120,275)):
+            c.rect(x,510-h,w,h,"#7c8e99")
+            for xx in range(x+12,x+w-10,24):
+                for yy in range(530-h,488,30):
+                    c.rect(xx,yy,10,17,"#b2b2a5",2)
+        for x,w,h,col in ((-15,139,285,"#425966"),(118,126,348,"#6d776e"),(350,198,310,"#405866")):
+            y=552-h
+            c.rect(x,y,w,h,col)
+            c.rect(x,y,w,14,"#d5ab76")
+            for xx in range(x+16,x+w-23,40):
+                for yy in range(y+37,477,49):
+                    c.rect(xx,yy,27,31,"#283f4a",3)
+                    c.line([(xx+13,yy+1),(xx+13,yy+30)],"#9b9986",2)
+            c.rect(x+22,480,w-44,72,"#324b4f",5)
+            c.line([(x+20,478),(x+w-22,478)],"#d9a36b",6)
+        c.rect(0,552,540,143,"#8e9a8b")
+        c.rect(0,692,540,268,"#344b50")
+        c.line([(0,691),(540,691)],"#d9bf8d",6)
+        for x in range(-90,650,96):
+            c.line([(x,553),(x+55,687)],"#73817c",2)
+        # Fixed destination / route cue; the traveler approaches it.
+        c.line([(442,385),(442,650)],"#263d49",9)
+        c.rect(390,357,104,105,"#324d58",9)
+        icon(c,"map",442,408,.76)
+        c.ellipse(442,651,18,5,"#5b6e69")
+        _walker(c,82+285*t,650,t)
+    elif mode=="platform":
+        c=Canvas(size,"#1c3243")
+        _sky(c,"#20394c","#e9b67e")
+        c.poly([(0,420),(143,281),(269,394),(405,260),(540,392),(540,590),(0,590)],"#617c7d")
+        c.poly([(0,467),(103,382),(251,455),(350,340),(540,454),(540,590),(0,590)],"#405e66")
+        c.rect(0,550,540,410,"#344b4f")
+        c.rect(279,344,261,221,"#ad9f86")
+        c.poly([(250,344),(411,275),(540,329),(540,357),(250,357)],"#2b454e")
+        for x in (304,390,476):
+            c.rect(x,379,51,96,"#37525e",4)
+            c.line([(x+25,381),(x+25,472)],"#b2b7a1",3)
+        c.rect(288,489,252,36,"#7d887f")
+        c.rect(0,560,540,22,"#e1bb79")
+        c.rect(0,583,540,98,"#59666a")
+        for x in range(-10,550,42):
+            c.rect(x,596,19,72,"#34474b",3)
+        for y in (610,650):
+            c.line([(0,y),(540,y)],"#c8c3ab",6)
+        # Moving train, fixed platform, no camera zoom or fake background motion.
+        x=-195+360*_ease(t)
+        c.ellipse(x+175,655,174,12,"#293e44")
+        c.rect(x,478,322,147,"#3d6e73",24)
+        c.rect(x+15,491,304,76,"#b9d9ce",15)
+        c.rect(x+8,578,306,20,"#e8b271",4)
+        for k in range(4):
+            c.rect(x+30+k*70,504,52,48,"#2c4854",5)
+            c.line([(x+35+k*70,544),(x+70+k*70,510)],"#739aa0",3)
+        for axle in (58,257):
+            cx=x+axle
+            c.ellipse(cx,628,25,25,"#263a43")
+            c.ellipse(cx,628,15,15,"#9da7a1")
+            for k in range(5):
+                a=(x/25)+math.tau*k/5
+                c.line([(cx,628),(cx+13*math.cos(a),628+13*math.sin(a))],"#40545a",3)
+        c.ellipse(x+306,581,7,7,"#f5da9d")
+    else:
+        c=Canvas(size,"#2a3d4a")
+        _sky(c,"#2b4053","#e9aa78")
+        c.ellipse(431,233,58,58,"#f3c991")
+        c.poly([(0,493),(147,354),(268,470),(383,320),(540,467),(540,720),(0,720)],"#7c8580")
+        c.poly([(0,570),(123,446),(237,531),(390,437),(540,555),(540,960),(0,960)],"#4e6060")
+        c.poly([(15,690),(196,331),(244,301),(300,327),(530,690)],"#34494d")
+        c.poly([(15,690),(196,331),(244,301),(211,402),(162,546),(134,690)],"#576967")
+        c.poly([(244,301),(300,327),(530,690),(353,690),(308,520),(273,420)],"#273d45")
+        c.ellipse(248,325,51,18,"#523f3c")
+        # Rising expanding ash from the vent, with wind drift and coherent
+        # overlapping silhouettes; no movement of the surrounding landscape.
+        for i in range(6):
+            age=(t*.70+i/6)%1
+            ay=306-167*age
+            ax=247+91*age+11*math.sin(age*math.pi*2+i)
+            rx=14+35*age
+            c.ellipse(ax,ay,rx,rx*.72,"#596068")
+            c.ellipse(ax-8,ay-7,rx*.65,rx*.55,"#777b79")
+        # Growing lava front follows the terrain, stays through shot end.
+        path=[(248,329),(278,390),(250,449),(309,502),(298,570),(363,625),(406,676)]
+        progress=_ease(t)
+        end=_progress_path(c,path,max(.04,progress),"#a44538",63)
+        _progress_path(c,path,max(.04,progress),"#ed8a4d",39)
+        _progress_path(c,path,max(.04,progress),"#ffd087",12)
+        c.ellipse(*end,28,17,"#e8814b")
+        # Stable foreground rock strata provide scale, not a slideshow card.
+        c.poly([(0,698),(100,663),(171,705),(268,688),(360,720),(540,683),(540,960),(0,960)],"#253e43")
+        for x,y in ((50,724),(155,758),(430,725),(315,785)):
+            c.poly([(x-27,y),(x-4,y-15),(x+25,y-2),(x+13,y+13)],"#415759")
+    return c.image
+
+
 def draw_frame(plan,size,t):
     """All key objects are visible throughout the shot. t spans [0,1]."""
+    if "environment" in plan:
+        return environment_frame(plan,size,t)
     if "mechanism" in plan:
         return mechanism_frame(plan,size,t)
     if "action" in plan:
