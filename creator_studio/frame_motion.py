@@ -80,10 +80,13 @@ def compare_frames(left, right):
             "changed_fraction":round(changed,4)}
 
 
-def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop_anchor=.5, collect_duplicates=False):
+def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop_anchor=.5, collect_duplicates=False, authored_cut_seconds=None):
     """Decode <=12 small gray samples from the actual final export."""
     if duration <= .8:
         return {"status":"insufficient_duration","sample_count":0,"candidate_seconds":0.0}
+    if authored_cut_seconds is not None and (isinstance(authored_cut_seconds,bool) or
+            not isinstance(authored_cut_seconds,(float,int)) or not 0<authored_cut_seconds<duration):
+        return {"status":"invalid_authored_cut","sample_count":0,"candidate_seconds":0.0}
     edge = min(.12, duration*.05)
     span = duration-2*edge
     fps = min(2., (MAX_FRAMES-1)/span)
@@ -115,10 +118,18 @@ def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop
     if len(frames)<2:
         return {"status":"insufficient_samples","sample_count":len(frames),"candidate_seconds":0.0}
     pairs=[]
-    for a,b in zip(frames,frames[1:]):
+    cut_guard_pairs=0
+    for i,(a,b) in enumerate(zip(frames,frames[1:])):
         if deadline is not None and time.monotonic() >= deadline:
             return {"status":"budget_exhausted","sample_count":len(frames),"candidate_seconds":0.0}
-        pairs.append(compare_frames(a,b))
+        # Cadence/seek rounding is approximate. Exclude the containing pair
+        # and neighboring pairs within a full sample interval of the cut.
+        # No motion credit for any of those, even if pixels changed greatly.
+        if authored_cut_seconds is not None and abs(authored_cut_seconds-(edge+(i+.5)/fps))<=1.5/fps:
+            pairs.append({"kind":"authored_cut_guard"})
+            cut_guard_pairs+=1
+        else:
+            pairs.append(compare_frames(a,b))
     # A single transition/reveal is not sustained motion. Require >=2 adjacent
     # candidate intervals; never credit a whole shot from one active interval.
     active=[p["kind"]=="localized_change_candidate" for p in pairs]
@@ -127,6 +138,7 @@ def sample_shot(video, start, duration, *, deadline=None, output_size=None, crop
     return {"status":"sampled","sample_count":len(frames),"interval_seconds":round(1/fps,4),
             "sampled_seconds":round(min(span,len(pairs)/fps),4),
             "candidate_seconds":round(min(span,sustained/fps),4),"pairs":pairs,
+            **({"authored_cut_guard_pairs":cut_guard_pairs} if authored_cut_seconds is not None else {}),
             **({"_duplicate_frames":fingerprints(frames)} if collect_duplicates else {})}
 
 
@@ -154,7 +166,8 @@ def review_export_motion(video, shots, export_duration, *, audit_duplicates=Fals
         eligible=(shot.get("kind")=="original_3d" and shot.get("animated_3d") is True
             or shot.get("kind")=="stock_footage" and (shot.get("semantic_evidence") or {}).get("accepted") is True)
         actual=min(duration,max(0.,export_duration-cursor))
-        evidence=sample_shot(video,cursor,actual,deadline=deadline,collect_duplicates=audit_duplicates)
+        evidence=sample_shot(video,cursor,actual,deadline=deadline,collect_duplicates=audit_duplicates,
+                             authored_cut_seconds=shot.get("authored_cut_seconds"))
         if audit_duplicates:
             duplicate_samples[i]=evidence.pop("_duplicate_frames",[])
         sampled+=evidence.get("sampled_seconds",0.)

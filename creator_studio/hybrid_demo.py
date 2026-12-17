@@ -24,12 +24,13 @@ ROWS=[
 ACTIONS={2:"fit",4:"present",6:"compare"}
 MECHANISMS={3:"power",5:"recording"}
 ENVIRONMENTS={1:"street"}
+COVERAGE={2:"detail_cut"}
 
 STUDIO_SUBJECTS={0:"smart glasses",4:"camera lens"}
 
 def build_spec(tts="kokoro", mixed_studio=False):
     result={"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
-            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {}),**({"mechanism":MECHANISMS[k]} if k in MECHANISMS else {}),**({"environment":ENVIRONMENTS[k]} if k in ENVIRONMENTS else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
+            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {}),**({"mechanism":MECHANISMS[k]} if k in MECHANISMS else {}),**({"environment":ENVIRONMENTS[k]} if k in ENVIRONMENTS else {}),**({"coverage":COVERAGE[k]} if k in COVERAGE else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
     if mixed_studio:
         for k,subject in STUDIO_SUBJECTS.items():
             scene=result["scenes"][k]

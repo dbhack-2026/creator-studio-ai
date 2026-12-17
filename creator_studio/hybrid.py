@@ -31,7 +31,7 @@ MAX_SHOT_SECONDS=8
 FPS=30
 
 def validate_explainer(value):
-    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"},{"intent","subject","target","mechanism"},{"intent","subject","target","environment"}):
+    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"},{"intent","subject","target","mechanism"},{"intent","subject","target","environment"},{"intent","subject","target","action","coverage"}):
         raise ValueError("Explainer requires intent, subject and target")
     intent,subject,target=(value[k] for k in ("intent","subject","target"))
     if not all(isinstance(v,str) for v in (intent,subject,target)) or intent not in STYLES or subject not in ICONS or target not in ICONS or subject==target:
@@ -60,6 +60,12 @@ def validate_explainer(value):
                 (subject,target) not in ENVIRONMENT_PAIRS.get(environment,set())):
             raise ValueError("Unsupported spatial environment and entity pair")
         result["environment"]=environment
+    if "coverage" in value:
+        if (value["coverage"]!="detail_cut" or not isinstance(value["coverage"],str) or
+                result.get("action") not in PERFORMANCE_PAIRS or
+                (result["action"]=="fit" and target!="map")):
+            raise ValueError("Detail coverage requires a supported performance action and subject pair")
+        result["coverage"]="detail_cut"
     return result
 
 def style_for(plan):
@@ -328,6 +334,77 @@ def performance_frame(plan,size,t):
         c.ellipse(center[0]-62,center[1]+13,11,13,"#d8a078")
         c.ellipse(center[0]+62,center[1]+13,11,13,"#d8a078")
         c.rect(0,701,540,259,"#243e4d")
+    return c.image
+
+
+def cut_frame(plan,seconds):
+    """Frame-exact single edit, at least 1.2 seconds either side."""
+    if plan.get("coverage")!="detail_cut":
+        return None
+    n=round(seconds*FPS)
+    cut=round(n*.56)
+    if min(cut,n-cut)<36:
+        raise ValueError("Detail coverage requires at least 1.2 seconds per shot")
+    return cut
+
+
+def performance_detail(plan,size,t):
+    """A separately authored second composition, not an enlarged first frame."""
+    c=Canvas(size,"#243d49")
+    action=plan["action"]
+    if action=="fit":
+        # First-person schematic of the approaching street turn. The fixed
+        # view provides context; a pedestrian crosses, independent of HUD.
+        _sky(c,"#304956","#efbf88")
+        c.poly([(0,120),(183,308),(183,515),(0,662)],"#465c61")
+        c.poly([(540,100),(356,303),(356,515),(540,662)],"#596d6d")
+        for x,y in ((26,210),(90,275),(410,278),(474,209)):
+            for k in range(3):
+                c.rect(x,y+62*k,36,45,"#a1b4ae",4)
+        c.poly([(0,661),(183,514),(356,514),(540,661),(540,960),(0,960)],"#647979")
+        c.poly([(135,728),(229,518),(310,518),(427,728),(427,960),(135,960)],"#354b54")
+        for y,w in ((545,43),(580,70),(623,97),(676,128)):
+            c.rect(270-w,y,w*2,10,"#dbbe8c",2)
+        _walker(c,65+374*t,646,t)
+        # Fixed screen-space illustrative route cue, not real AR output.
+        c.rect(320,248,180,137,"#193744",16)
+        c.rect(327,255,166,123,"#c6e4d2",12)
+        icon(c,"map",410,316,1.05)
+        c.line([(343,351),(420,351),(420,284)],"#2e706e",8)
+        c.poly([(420,273),(408,292),(432,292)],"#2e706e")
+    elif action=="observe":
+        # A hand holds a cooled specimen and tilts it under a bench light.
+        _sky(c,"#2b4651","#89998d")
+        c.ellipse(270,645,180,24,"#35484b")
+        c.rect(0,692,540,268,"#765c47")
+        c.line([(105,680),(205,520),(258,474)],"#3b7377",82)
+        c.ellipse(254,477,55,62,"#d8a078")
+        angle=-.28+.68*_ease(t)
+        def rock(points):
+            return [(268+x*math.cos(angle)-y*math.sin(angle),435+x*math.sin(angle)+y*math.cos(angle))
+                    for x,y in points]
+        c.poly(rock([(-115,53),(-108,-38),(-39,-97),(68,-76),(119,15),(55,95)]),"#5d5754")
+        c.poly(rock([(-39,-97),(68,-76),(119,15),(16,39)]),"#93644f")
+        c.line(rock([(-91,8),(-25,-35),(43,44),(75,31)]),"#b78565",12)
+        c.ellipse(207,491,26,38,"#d8a078")
+    else:
+        # Over-map insert: a fingertip follows the marked route toward the
+        # destination drawn on the paper, rather than a floating travel icon.
+        c.rect(0,0,540,960,"#75614d")
+        for y in range(60,960,112):
+            c.line([(0,y),(540,y-22)],"#6a5645",3)
+        c.poly([(42,267),(168,231),(345,257),(489,220),(492,651),(345,692),(170,660),(42,696)],"#dce6c9")
+        c.poly([(168,231),(345,257),(345,692),(170,660)],"#a8c7b5")
+        for x in (169,345):c.line([(x,242),(x,660)],"#769b8b",3)
+        c.line([(65,446),(464,423)],"#9bb4a1",12)
+        c.line([(266,266),(244,668)],"#9bb4a1",12)
+        path=[(105,589),(191,530),(255,555),(323,444),(429,349)]
+        c.line(path,"#bc8066",12)
+        icon(c,plan["target"],426,311,.76)
+        tip=_progress_path(c,path,_ease(t),"#287b72",10)
+        c.line([(500,740),(446,650),(tip[0]+19,tip[1]+35)],"#3b7377",75)
+        c.ellipse(tip[0]+16,tip[1]+25,29,32,"#d8a078")
+        c.line([(tip[0]+13,tip[1]+19),tip],"#d8a078",22)
     return c.image
 
 
@@ -660,14 +737,22 @@ def render_explainer(plan,target,size,seconds):
     plan=validate_explainer(plan)
     if not .8<=seconds<=MAX_SHOT_SECONDS or any(type(v) is not int or v<=0 or v%2 or v>1920 for v in size):
         raise ValueError("Explainer shot exceeds render limits")
-    n=round(seconds*FPS);deadline=time.monotonic()+90
+    n=round(seconds*FPS); cut=cut_frame(plan,seconds);deadline=time.monotonic()+90
     w,h=size; target=Path(target)
     cmd=["ffmpeg","-nostdin","-v","error","-y","-f","rawvideo","-pix_fmt","rgb24","-s",f"{w}x{h}","-r",str(FPS),"-i","pipe:0","-an","-c:v","libx264","-threads","2","-preset","veryfast","-crf","23","-pix_fmt","yuv420p",str(target)]
     proc=subprocess.Popen(cmd,stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     try:
         for i in range(n):
             if time.monotonic()>deadline:raise TimeoutError("Explainer render budget exceeded")
-            proc.stdin.write(draw_frame(plan,size,i/max(1,n-1)).tobytes())
+            if cut is None:
+                image=draw_frame(plan,size,i/max(1,n-1))
+            elif i<cut:
+                # First composition reaches the contact phase before editorial cut.
+                contact={"fit":.64,"observe":.94,"consult":.69}[plan["action"]]
+                image=draw_frame(plan,size,contact*i/max(1,cut-1))
+            else:
+                image=performance_detail(plan,size,(i-cut)/max(1,n-cut-1))
+            proc.stdin.write(image.tobytes())
         proc.stdin.close()
         if proc.wait(timeout=max(1,deadline-time.monotonic())):raise RuntimeError("Explainer encoding failed")
         if not target.is_file() or not 0<target.stat().st_size<=80*1024*1024:raise ValueError("Explainer output exceeded byte limit")

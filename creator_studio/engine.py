@@ -23,7 +23,7 @@ from .continuity import original_playback, review_original_continuity
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
-from .hybrid import validate_explainer, render_explainer, style_for, identity as explainer_identity, MAX_FRAMES as EXPLAINER_MAX_FRAMES, FPS as EXPLAINER_FPS
+from .hybrid import validate_explainer, render_explainer, style_for, identity as explainer_identity, MAX_FRAMES as EXPLAINER_MAX_FRAMES, FPS as EXPLAINER_FPS, cut_frame
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
@@ -78,7 +78,8 @@ def validate(spec: dict) -> dict:
             scene["studio_motion"] = True
         if "studio_alternative" in s:
             if (s["studio_alternative"] is not True or not query or
-                    "explainer" not in scene or "studio_motion" in scene or s.get("source_url") is not None):
+                    "explainer" not in scene or "studio_motion" in scene or s.get("source_url") is not None or
+                    "coverage" in scene["explainer"]):
                 raise ValueError("Studio alternative requires an authored explainer and local subject query")
             scene["studio_alternative"] = True
         source = s.get("source_url")
@@ -747,6 +748,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if explainer:
             visual_sources[-1].update(kind="original_animated_explainer",animated_2d=True,explainer_direction=explainer,
                                       explainer_style=style_for(explainer),semantic_evidence=None)
+            cut=cut_frame(explainer,length)
+            if cut is not None:
+                visual_sources[-1]["authored_cut_seconds"]=cut/EXPLAINER_FPS
         if hybrid_decision is not None:
             visual_sources[-1]["hybrid_alternative_decision"]=hybrid_decision
         if studio_digest:
