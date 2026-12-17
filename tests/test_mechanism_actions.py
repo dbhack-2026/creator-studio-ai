@@ -69,3 +69,28 @@ class MechanismTests(unittest.TestCase):
                     # The desired process state is absent from the legacy metaphor
                     # but visible in the new decoded clip. No motion-score inflation.
                     self.assertEqual(states,[False,True])
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "FFmpeg required")
+    def test_recording_door_sweeps_lens_before_release(self):
+        plan = dict(intent="cause_effect", subject="camera", target="shield", mechanism="recording")
+        with tempfile.TemporaryDirectory() as tmp:
+            video = Path(tmp) / "recording.mp4"
+            render_explainer(plan, video, (360, 640), 5.7)
+            # Read the track above the fingertip. A moving LED alone cannot
+            # pass this test. The panel moves right to left and stays closed.
+            for seconds, expected in ((.5, (False, False, True)),
+                                      (2.5, (False, True, True)),
+                                      (3.6, (True, True, False)),
+                                      (5.5, (True, True, False))):
+                with self.subTest(seconds=seconds):
+                    panel = tuple(distance(pixel(video, seconds, (x, 385)), "#efbe84") < 65
+                                  for x in (120, 240))
+                    led = distance(pixel(video, seconds, (366, 302)), "#e15c4e") < 65
+                    self.assertEqual((*panel, led), expected)
+
+    def test_recording_control_requires_explicit_camera_pair(self):
+        for subject, target in (("battery", "chip"), ("volcano", "lava"),
+                                ("train", "station"), ("coin", "wallet")):
+            with self.subTest(subject=subject), self.assertRaises(ValueError):
+                validate_explainer(dict(intent="cause_effect", subject=subject,
+                                        target=target, mechanism="recording"))

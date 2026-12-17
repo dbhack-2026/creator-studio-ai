@@ -430,6 +430,77 @@ def _label(c,x,y,text,color):
     c.d.text(c.pt(x,y),text,font=font,fill=color,anchor="mm")
 
 
+def _recording_frame(size, t):
+    """Illustrative camera interlock. Finger approaches, slides, then releases.
+
+    Keep all moving parts above the lower caption band. The LED goes dark
+    when the mechanical cover reaches its closed detent. This is a concept
+    design, not a claim about any particular recording device.
+    """
+    c = Canvas(size, "#345061")
+    _sky(c, "#081728", "#345061", 680)
+    # Machined housing, gasket, and recessed horizontal shutter track.
+    for y, color in ((237, "#0a1926"), (220, "#78939c"), (225, "#425c6b")):
+        c.rect(22, y, 496, 394, color, 68)
+    c.rect(30, 232, 480, 376, "#243d50", 61)
+    c.rect(44, 331, 452, 255, "#10202e", 42)
+    c.rect(48, 335, 444, 247, "#536b78", 39)
+    c.rect(48, 335, 444, 242, "#081824", 39)
+    for x in (77, 463):
+        c.ellipse(x, 283, 10, 10, "#122637")
+        c.line([(x-4, 287), (x+4, 279)], "#63808e", 3)
+
+    # Fixed optical assembly with layered reflections behind the opaque door.
+    for radius, color in ((102, "#647f90"), (99, "#142c3b"), (89, "#3e6978"),
+                          (85, "#091b2c"), (76, "#226175"), (68, "#184058"),
+                          (55, "#358692"), (50, "#0b273a"), (35, "#061622")):
+        c.ellipse(165, 456, radius, radius, color)
+    for i in range(24):
+        angle = i * math.tau / 24
+        c.line([(165+r*math.cos(angle), 456+r*math.sin(angle)) for r in (91, 95)],
+               "#678897", 2)
+    c.ellipse(137, 420, 20, 13, "#83d5d3")
+    c.ellipse(157, 412, 7, 5, "#dff6ea")
+    c.ellipse(194, 492, 12, 7, "#437d93")
+
+    # Engraved camera-off mark on the exposed half of the track.
+    c.rect(344, 434, 49, 38, "#89b5bf", 7)
+    c.poly([(397, 444), (415, 434), (415, 472), (397, 462)], "#89b5bf")
+    c.line([(340, 421), (414, 487)], "#081824", 12)
+    c.line([(340, 421), (414, 487)], "#efbe84", 5)
+
+    # The travel limits are the centres of the two halves of the track.
+    travel = _ease((t-.28)/.32)
+    closed = travel >= 1
+    x = 378 - 216*travel
+    c.rect(x-108, 342, 216, 229, "#88543b", 32)
+    c.rect(x-108, 342, 216, 222, "#ffe0af", 32)
+    c.rect(x-108, 348, 216, 216, "#daa16d", 31)
+    c.rect(x-101, 352, 202, 202, "#efbe84", 26)
+    for dx in range(-32, 33, 16):
+        c.rect(x+dx-4, 404, 9, 103, "#bb7951", 4)
+        c.rect(x+dx+2, 404, 4, 103, "#ffe1ac", 2)
+    c.ellipse(366, 302, 20, 20, "#121f2a")
+    c.ellipse(366, 302, 14, 14, "#8da5a3" if closed else "#e15c4e")
+    _label(c, 223, 293, "RECORDING OFF" if closed else "RECORDING ON", "#e7f1ed")
+
+    # Approach and retreat from the right edge. During contact the finger
+    # follows the ridged grip exactly, with no independent camera movement.
+    reach = _ease(t/.28) * (1-_ease((t-.60)/.33))
+    tip = x + (1-reach)*(627-x)
+    y = 459 + 112*(1-reach)
+    if tip < 605:
+        c.line([(tip, y+10), (tip+420, y+122)], "#603e37", 109)
+        c.line([(tip, y), (tip+420, y+112)], "#bf7252", 105)
+        c.line([(tip, y-7), (tip+420, y+105)], "#e5a17a", 91)
+        c.line([(tip-7, y-12), (tip+43, y+5)], "#b66953", 59)
+        c.line([(tip-7, y-15), (tip+43, y+2)], "#ffcfad", 54)
+        c.line([(tip-16, y-26), (tip+16, y-16)], "#ffe4cb", 6)
+        for dx in (114, 124):
+            c.line([(tip+dx, y+15), (tip+dx-9, y+41)], "#c77f61", 3)
+    return c.image
+
+
 def mechanism_frame(plan,size,t):
     """Four bounded, authored explanatory diagrams, not simulated physics.
 
@@ -497,24 +568,7 @@ def mechanism_frame(plan,size,t):
         x=89+318*_ease(t)
         icon(c,"train",x,499,1.15)
     else:
-        c=Canvas(size,"#e0e8ef")
-        c.rect(45,185,450,485,"#f4f0e2",25)
-        # Recording control: moving switch corresponds to a visible indicator.
-        c.rect(127,260,286,178,INK,23)
-        c.rect(148,280,244,138,"#345465",12)
-        c.ellipse(270,349,57,57,"#102a38")
-        c.ellipse(270,349,39,39,TEAL)
-        c.ellipse(258,338,16,16,MINT)
-        stopped=t>=.55
-        c.ellipse(366,302,13,13,"#8da5a3" if stopped else "#e15c4e")
-        c.rect(111,484,168,66,"#8da5a3" if stopped else "#e15c4e",32)
-        x=249-108*_ease((t-.18)/.37)
-        c.ellipse(x,517,25,25,CREAM)
-        _label(c,270,224,"RECORDING OFF" if stopped else "RECORDING ON",INK)
-        # Shield is a protection symbol, not a claim of guaranteed privacy.
-        icon(c,"shield",383,534,1.04)
-        if not stopped:
-            c.line([(350,586),(416,586)],"#b2a99b",4)
+        return _recording_frame(size, t)
     return c.image
 
 
