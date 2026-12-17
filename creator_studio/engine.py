@@ -16,6 +16,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
+from .caption_audit import audit_captions
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion, sample_shot
@@ -128,9 +129,9 @@ def timestamp(seconds: float) -> str:
 def captions_for(text: str, start: float, length: float, index: int) -> tuple[list[str], int]:
     # Sentence/phrase timing is proportional within a measured scene, not word alignment.
     words = text.split()
-    blocks = caption_blocks(text)
     if not words:
         return [], index
+    blocks = caption_blocks(text, duration=length)
     elapsed = 0
     entries = []
     for block in blocks:
@@ -861,6 +862,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             for i, scene in enumerate(spec["scenes"])]
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
+    result["caption_timing_review"] = audit_captions(folder/"captions.srt", quality["duration"])
     if measured_caption_scenes:
         result["caption_precision"] = "measured neural chunk boundaries where available; estimated within chunks and fallback scenes"
     result["narration_engine"] = spec["tts"]
