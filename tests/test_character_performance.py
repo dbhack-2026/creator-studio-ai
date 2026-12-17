@@ -14,6 +14,25 @@ CASES=(
     ("travel","map","train","consult",(169,225,199),(130,465,305,680)),
 )
 
+# Rock has two distinct faces. Test the actual transfer between the tray
+# and upper hand after the lift completes, not a transitional single pixel
+# count (which is sensitive to codec/Pillow version, pose and antialiasing).
+ROCK_COLORS=((93,87,84),(147,100,79))
+TRAY=(411,540,479,594)
+HAND=(235,325,315,415)
+
+def specimen_state(im):
+    return tuple(tuple(mask(im,color,region)[0] for color in ROCK_COLORS)
+                 for region in (TRAY,HAND))
+
+def specimen_progress(early,late):
+    tray_early,hand_early=early
+    tray_late,hand_late=late
+    # Both faces must leave the tray and appear in the hand. A static,
+    # absent, duplicated or reverse-motion specimen cannot pass.
+    return (all(v>=100 for v in tray_early+hand_late) and
+            all(v<40 for v in hand_early+tray_late))
+
 def mask(im,color,region):
     x0,y0,x1,y1=region
     roi=im.crop((round(x0*im.width/540),round(y0*im.height/960),
@@ -52,12 +71,22 @@ class CharacterPerformanceTests(unittest.TestCase):
                             "sine=frequency=440:duration=4.5","-vf","drawbox=y=ih-90:w=iw:h=90:color=black@0.7:t=fill",
                             "-c:v","libx264","-threads","2","-c:a","aac","-shortest",str(video)],check=True,timeout=30)
                         subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=30)
-                        early,late=(mask(frame(video,s),color,region) for s in (.25,3.3))
+                        if action=="observe":
+                            early,late=(specimen_state(frame(video,s)) for s in (.25,4.1))
+                            self.assertFalse(specimen_progress(early,early))
+                            self.assertFalse(specimen_progress(late,late))
+                            self.assertFalse(specimen_progress(late,early))
+                            self.assertFalse(specimen_progress(early,(early[0],late[1])))
+                            self.assertFalse(specimen_progress((late[0],early[1]),late))
+                        else:
+                            early,late=(mask(frame(video,s),color,region) for s in (.25,3.3))
                         motion=sample_shot(video,0,4.5)
                         self.assertEqual(motion["status"],"sampled")
                         states.append((early,late))
                         print(topic,label,early,late,"decoded motion",motion["candidate_seconds"],flush=True)
                     def progressed(result):
+                        if action=="observe":
+                            return specimen_progress(*result)
                         (n0,y0),(n1,y1)=result
                         if action=="consult":
                             return n0>100 and n1>100 and y0-y1>50
