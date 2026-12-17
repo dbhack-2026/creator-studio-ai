@@ -76,7 +76,7 @@ def main():
         score=root/"score"
         score.mkdir()
         generate(score)
-        with patch.dict(os.environ,{"CREATOR_HYBRID_EXPLAINER":"1","CREATOR_SUBJECT_SAFE_CAPTIONS":"1","CREATOR_SEMANTIC_MODEL":os.getenv("CREATOR_SEMANTIC_MODEL","") if args.cleared_footage else "","CREATOR_LOCAL_MUSIC":str(score)}):
+        with patch.dict(os.environ,{"CREATOR_HYBRID_EXPLAINER":"1","CREATOR_SUBJECT_SAFE_CAPTIONS":"1","CREATOR_SEMANTIC_MODEL":os.getenv("CREATOR_SEMANTIC_MODEL","") if args.cleared_footage else "","CREATOR_LOCAL_MUSIC":str(score),"CREATOR_EXPORT_FOOTAGE_REVIEW":"1" if args.cleared_footage else "0"}):
             rows=[(s["heading"],s["narration"],s.get("query","")) for s in spec["scenes"]]
             settings={"CREATOR_STUDIO_ANIMATE":"1","CREATOR_SUBJECT_MOTION":"1",
                       "CREATOR_STUDIO_EXTENDED_MOTION":"1","CREATOR_STUDIO_ADAPTIVE_DURATION":"1",
@@ -95,7 +95,7 @@ def main():
                       "caption_measured_scenes":report["caption_measured_scenes"],"background_music":report["background_music"],
                       "audio_mastering":report.get("audio_mastering"),
                       "caption_placement":report.get("caption_placement_review"),
-                      "narration":report["narration_engine"],"duplicate_review":report.get("duplicate_review")},indent=2))
+                      "export_footage_review":report.get("export_footage_review"),"narration":report["narration_engine"],"duplicate_review":report.get("duplicate_review")},indent=2))
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=120)
     failures=[]
     if not 30<=report["duration"]<=60:

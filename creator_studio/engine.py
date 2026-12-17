@@ -896,6 +896,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     audit_duplicates = not cloud_mode() and os.getenv("CREATOR_EXPORT_DUPLICATE_REVIEW") == "1"
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"], audit_duplicates=audit_duplicates)
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
+    if not cloud_mode() and not compact_mode() and os.getenv("CREATOR_EXPORT_FOOTAGE_REVIEW") == "1":
+        from .export_footage_review import review_export_footage
+        review = review_export_footage(folder/"final.mp4", visual_sources, spec["scenes"],
+                                       handoff_entries, credits, verifier)
+        result["export_footage_review"] = review
+        if review["status"] not in ("sampled_pass", "not_applicable"):
+            result["quality_review"]["blockers"].append("export_footage_review_incomplete_or_failed")
     if explainer_count or studio_count:
         result["quality_review"]["blockers"].append("hybrid_direction_unverified")
         result["hybrid_review"]={"status":"experimental_requires_human_review","native_generated_frames":explainer_frames,
