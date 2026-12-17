@@ -58,14 +58,23 @@ jobs:
         with:
           node-version: '22'
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core blender
-      - run: python -m pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu
-      - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
+      - name: Install known compatible CPU neural dependencies
+        run: |
+          python -m pip install --no-cache-dir 'torch==2.15.0+cpu' --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install --no-cache-dir -r requirements-kokoro.txt 'torch==2.15.0+cpu' 'kokoro==0.9.4' 'transformers==4.49.0' 'huggingface-hub==0.29.3' 'tokenizers==0.21.4'
+          python -m pip check
+      - name: Verify real hybrid Kokoro speech before rendering
+        if: startsWith(github.ref, 'refs/heads/candidate/hybrid-')
+        timeout-minutes: 5
+        env:
+          CREATOR_REAL_KOKORO: '1'
+          HF_HOME: ${{ runner.temp }}/kokoro-models
+        run: python -m pytest -q -s -p no:cacheprovider tests/test_neural_smoke.py::test_hybrid_kokoro_preflight
       - name: Provision pinned semantic checkpoint for milestone render
         if: "!startsWith(github.ref, 'refs/heads/candidate/hybrid-')"
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model
         run: |
-          python -m pip install --no-cache-dir transformers==4.49.0 huggingface-hub==0.29.3
           python - <<'PY'
           import os
           from huggingface_hub import snapshot_download

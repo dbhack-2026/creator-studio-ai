@@ -143,3 +143,30 @@ def test_neural_remotion_documentary(tmp_path):
     assert measurement["true_peak_dbtp"] is not None
     print("Measured finished audio:", measurement)
     print("Integrated neural preview:", info["format"]["duration"], "seconds; placeholder visuals; no upload")
+
+
+@pytest.mark.skipif(os.getenv("CREATOR_REAL_KOKORO") != "1", reason="opt-in model download")
+def test_hybrid_kokoro_preflight(tmp_path):
+    """Exercise the real hybrid voice and production speech path, not an import-only check."""
+    import numpy as np
+    import soundfile as sf
+    from kokoro import KPipeline
+    from creator_studio.engine import speak
+
+    pipeline = KPipeline(lang_code="a", device="cpu")
+    cases = (
+        ("technology", "A small battery supplies power to a processor."),
+        ("science", "Molten rock rises through fractures in the Earth's crust."),
+        ("travel", "The mountain railway carries passengers to the next station."),
+    )
+    for topic, narration in cases:
+        path = tmp_path / f"{topic}.wav"
+        timings = speak(narration, path, "kokoro", "af_heart", pipeline=pipeline)
+        samples, rate = sf.read(path)
+        assert rate == 24000 and samples.ndim == 1
+        assert np.isfinite(samples).all()
+        seconds = samples.size / rate
+        rms = float(np.sqrt(np.mean(samples ** 2)))
+        assert 0.5 < seconds < 15 and rms > 0.001
+        assert timings and abs(sum(length for _, length in timings) - seconds) < 0.05
+        print(f"Kokoro af_heart {topic}: {seconds:.3f}s, RMS={rms:.5f}")
