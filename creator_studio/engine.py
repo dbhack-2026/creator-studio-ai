@@ -562,7 +562,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 cut=cut_frame(explainer,length)
                 match, evidence, footage_decision = choose_footage(
                     handoff_entries, scene, verifier, used_stock, visual, candidate, length, (w,h),
-                    cut/EXPLAINER_FPS if cut is not None else None, reference_discovery=exact_references)
+                    cut/EXPLAINER_FPS if cut is not None else None, reference_discovery=exact_references,
+                    caption_lines=timed_captions(scene["narration"], timings, 0, length, 1)[0],
+                    subject_safe=os.getenv("CREATOR_SUBJECT_SAFE_CAPTIONS") == "1")
                 if match is not None:
                     visual.unlink(missing_ok=True)
                     visual=candidate

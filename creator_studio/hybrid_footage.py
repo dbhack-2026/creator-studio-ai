@@ -7,13 +7,15 @@ rights, factual accuracy, or purposeful motion.
 import json
 import math
 import subprocess
+import tempfile
 import requests
 from pathlib import Path
 
 from PIL import Image
 from . import web_handoff, commons_reference
 from .frame_motion import sample_shot
-from .quality import scene_filter
+from .quality import scene_filter, caption_filter
+from .caption_placement import plan_caption_placement
 from .semantic import assess_editorial_clip
 from .visual_plan import contextual_rank
 
@@ -86,14 +88,48 @@ def _frames(edit, seconds, scratch):
         scratch.unlink(missing_ok=True)
 
 
-def choose_footage(entries, scene, verifier, used, fallback, output, seconds, size, cut_seconds=None, *, reference_discovery=None):
+def captioned_evidence(edit, seconds, size, caption_lines, subject_safe, scene, verifier):
+    """Predict final subtitle appearance on a bounded decoded candidate.
+
+    Use the renderer's internal cue generator and the same libass styles.
+    This is preflight, not proof of the final timeline: the export audit
+    independently checks actual committed frames after concatenation.
+    """
+    with tempfile.TemporaryDirectory(prefix="footage-caption-check-", dir=Path(edit).resolve().parent) as tmp:
+        root = Path(tmp)
+        segment = root / "segment-01.mp4"
+        # No untrusted filter paths: all subtitle filenames are fixed and
+        # created inside our private temporary directory.
+        segment.hardlink_to(Path(edit).resolve())
+        (root / "captions.srt").write_text("\n".join(caption_lines), encoding="utf-8")
+        vf = caption_filter(size[1] > size[0])
+        if subject_safe and size[1] > size[0]:
+            placement = plan_caption_placement(root, [segment.name], [seconds])
+            if placement["status"] == "positioned":
+                vf = "ass=captions_positioned.ass"
+        output = root / "captioned.mp4"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-xerror",
+                        "-threads", "1", *INPUT_OPTIONS, "-i", segment.name,
+                        "-map", "0:v:0", "-an", "-sn", "-dn", "-filter_threads", "1",
+                        "-vf", vf, "-frames:v", str(round(seconds*30)),
+                        "-c:v", "libx264", "-threads", "2", "-preset", "veryfast",
+                        "-crf", "22", "-fs", str(web_handoff.MAX_BYTES), output.name],
+                       cwd=root, check=True, capture_output=True, timeout=60)
+        result = _probe(output)["streams"][0]
+        if int(result["nb_frames"]) != round(seconds*30):
+            raise ValueError("Incomplete caption preflight")
+        return assess_editorial_clip(_frames(output, seconds, root / "sample.png"),
+                                    scene["query"], scene["narration"], verifier)
+
+
+def choose_footage(entries, scene, verifier, used, fallback, output, seconds, size, cut_seconds=None, *, reference_discovery=None, caption_lines=None, subject_safe=False):
     """Return (chosen match, semantic evidence, audit), with fail-closed fallback.
 
     Only the existing exact-reference API may acquire external bytes.
     Never fetch an extracted URL, loop short clips, or replace a stronger motion proxy.
     Source identities are consumed by the caller only after selection.
     """
-    report = {"method": "shot_bound_cropped_handoff_segments_v2", "chosen": "explainer",
+    report = {"method": "shot_bound_cropped_handoff_segments_v3", "chosen": "explainer",
               "attempts": [], "requires_human_review": True,
               "purposeful_motion_verified": False}
     if verifier is None or not (entries or reference_discovery) or not math.isfinite(seconds) or not .8 <= seconds <= MAX_SECONDS:
@@ -152,6 +188,13 @@ def choose_footage(entries, scene, verifier, used, fallback, output, seconds, si
                             or motion["candidate_seconds"] < .60 * seconds
                             or motion["candidate_seconds"] < baseline["candidate_seconds"]):
                         raise ValueError("Insufficient decoded motion evidence")
+                    if caption_lines is not None:
+                        stage = "caption_semantics"
+                        captioned = captioned_evidence(output, seconds, size, caption_lines,
+                                                      subject_safe, scene, verifier)
+                        segment["captioned_semantic_evidence"] = captioned
+                        if not captioned["accepted"]:
+                            raise ValueError("Rejected captioned candidate")
                     selected = True
                     segment["status"] = "selected"
                     attempt["status"] = "selected"
