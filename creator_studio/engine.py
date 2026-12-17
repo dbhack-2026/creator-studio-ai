@@ -17,6 +17,7 @@ from .quality import frame_duration, scene_filter, caption_filter, inspect_expor
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .caption_audit import audit_captions
+from .caption_placement import plan_caption_placement
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion, sample_shot
@@ -847,9 +848,18 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         audio_input = ["-stream_loop","-1","-i",str(music)]
         audio_filter = ["-filter_complex",mix_filter(duration(folder/"joined.mp4")),"-map","0:v:0","-map","[out]"]
         credits.append({**credit,"kind":"music"})
+    # Keep the original plain SRT. The opt-in local portrait path uses
+    # an internally generated ASS only when decoded bands justify a move.
+    placement = None
+    caption_vf = caption_filter(h>w)
+    if not cloud_mode() and h>w and os.getenv("CREATOR_SUBJECT_SAFE_CAPTIONS")=="1":
+        placement = plan_caption_placement(folder, segments,
+                                           [s["duration_seconds"] for s in visual_sources])
+        if placement["status"]=="positioned":
+            caption_vf = "ass=captions_positioned.ass"
     # libass burns phrase captions into final export. SRT is also retained separately.
     run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4",*audio_input,"-vf",
-         caption_filter(h>w),
+         caption_vf,
          "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
          *audio_filter,"-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
@@ -872,6 +882,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
     result["caption_timing_review"] = audit_captions(folder/"captions.srt", quality["duration"])
+    if placement is not None:
+        result["caption_placement_review"] = placement
     if measured_caption_scenes:
         result["caption_precision"] = "measured neural chunk boundaries where available; estimated within chunks and fallback scenes"
     result["narration_engine"] = spec["tts"]
