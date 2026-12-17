@@ -19,9 +19,12 @@ ROWS=[
     ("Privacy", "A visible recording indicator and clear controls would help protect the people nearby.", "cause_effect","camera","shield"),
     ("What changes", "The phone may remain useful while glasses handle a few carefully chosen tasks.", "interaction","glasses","phone"),
 ]
+# Explicit editorial choices per authored beat; no inference from keywords.
+ACTIONS={2:"inspect",4:"present",6:"compare"}
+
 def build_spec(tts="kokoro"):
     return {"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
-            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t}} for h,n,i,s,t in ROWS]}
+            "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)

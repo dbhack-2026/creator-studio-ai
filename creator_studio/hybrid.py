@@ -16,12 +16,13 @@ STYLES={"interaction":"character","spatial":"miniature","cause_effect":"metaphor
 ICONS={"phone","glasses","battery","bulb","volcano","lava","train","station",
        "coin","wallet","camera","shield","chip","map","person"}
 SPATIAL={"train","person","volcano"}
+INTERACTION_ACTIONS={"compare","inspect","present"}
 MAX_FRAMES=1200
 MAX_SHOT_SECONDS=8
 FPS=30
 
 def validate_explainer(value):
-    if not isinstance(value,dict) or set(value)!={"intent","subject","target"}:
+    if not isinstance(value,dict) or set(value) not in ({"intent","subject","target"},{"intent","subject","target","action"}):
         raise ValueError("Explainer requires intent, subject and target")
     intent,subject,target=(value[k] for k in ("intent","subject","target"))
     if not all(isinstance(v,str) for v in (intent,subject,target)) or intent not in STYLES or subject not in ICONS or target not in ICONS or subject==target:
@@ -31,7 +32,13 @@ def validate_explainer(value):
         (subject=="train" and target!="station") or
         (subject=="person" and target not in ("map","station"))):
         raise ValueError("Spatial template requires a compatible subject and destination")
-    return {"intent":intent,"subject":subject,"target":target}
+    result = {"intent":intent,"subject":subject,"target":target}
+    if "action" in value:
+        action=value["action"]
+        if intent!="interaction" or not isinstance(action,str) or action not in INTERACTION_ACTIONS:
+            raise ValueError("Unsupported character action")
+        result["action"]=action
+    return result
 
 def style_for(plan):
     return STYLES[plan["intent"]]
@@ -110,8 +117,71 @@ def icon(c,name,x,y,s=1):
     elif name=="person":
         E(0,-35,18,18,"#b98568");R(-24,-18,48,55,TEAL,11);L([(-10,37),(-12,57)],INK,9);L([(10,37),(12,57)],INK,9)
 
+def _ease(t):
+    t=max(0.,min(1.,t))
+    return t*t*(3-2*t)
+
+
+def _hand(c, shoulder, elbow, wrist, color=TEAL):
+    c.line([shoulder,elbow,wrist],color,22)
+    c.ellipse(*wrist,12,12,"#c68d6b")
+
+
+def character_action(plan,size,t):
+    """Distinct authored staging and attached hand/prop paths, no camera movement.
+
+    Actions describe visual staging, not a claim of a scientifically accurate
+    mechanism. Keep the lower caption band clear in every composition.
+    """
+    action=plan["action"]
+    c=Canvas(size,"#d7ece8" if action=="compare" else "#e9e3d1" if action=="inspect" else "#c9dfeb")
+    u=_ease(t)
+    if action=="compare":
+        # Two-handed demonstration: lift alternative objects on opposite sides.
+        c.rect(32,170,476,510,"#e9f5ed",32)
+        c.line([(48,626),(492,626)],"#98bcb0",4)
+        c.ellipse(270,350,48,55,"#c68d6b");c.ellipse(270,310,46,24,INK)
+        c.ellipse(253,350,5,6,INK);c.ellipse(287,350,5,6,INK)
+        c.rect(205,411,130,215,TEAL,28)
+        c.line([(253,375),(270,380),(287,375)],INK,3)
+        a=(96+65*u,505-160*u)
+        b=(444-65*u,340+150*u)
+        _hand(c,(215,437),(135,480-65*u),a)
+        _hand(c,(325,437),(405,410+65*u),b)
+        icon(c,plan["subject"],a[0],a[1]-64,1.08)
+        icon(c,plan["target"],b[0],b[1]-64,1.08)
+    elif action=="inspect":
+        # Overhead workbench: hands bring an object and a reference together.
+        c.rect(28,210,484,480,"#b48d66",26)
+        c.rect(49,234,442,432,"#f4ead4",19)
+        for x in (66,474):
+            c.line([(x,264),(x,636)],"#d8cbb0",3)
+        a=(125+96*u,365+73*u)
+        b=(416-44*u,555-57*u)
+        _hand(c,(72,642),(104,535),a,INK)
+        _hand(c,(480,642),(440,565),b,TEAL)
+        icon(c,plan["subject"],a[0],a[1]-62,1.30)
+        icon(c,plan["target"],b[0],b[1]-62,1.12)
+    else:
+        # Side-on presentation: lift a prop from a pedestal and hold it beside the reference.
+        c.rect(300,190,202,480,"#eef1dd",26)
+        c.rect(310,558,175,28,"#7fa6a2",8)
+        c.rect(351,586,95,74,"#91b8ac",10)
+        c.ellipse(129,303,48,55,"#c68d6b");c.ellipse(122,270,45,27,INK)
+        c.ellipse(149,305,5,6,INK)
+        c.rect(77,361,112,277,TEAL,26)
+        a=(373-130*u,515-236*u)
+        _hand(c,(169,389),(230+55*(1-u),460-80*u),a)
+        icon(c,plan["subject"],a[0],a[1]-65,1.25)
+        icon(c,plan["target"],406,390,1.1)
+        c.line([(103,637),(103,681)],INK,24);c.line([(162,637),(162,681)],INK,24)
+    return c.image
+
+
 def draw_frame(plan,size,t):
     """All key objects are visible throughout the shot. t spans [0,1]."""
+    if "action" in plan:
+        return character_action(plan,size,t)
     style=style_for(plan); c=Canvas(size,"#d5eee2" if style=="character" else "#123642" if style=="miniature" else "#f5dfb5")
     if style=="character":
         # Keep character feet and secondary objects above the burned-caption band.
