@@ -21,7 +21,7 @@ ROWS=[
     ("What changes", "The phone may remain useful while glasses handle a few carefully chosen tasks.", "interaction","glasses","phone"),
 ]
 # Explicit editorial choices per authored beat; no inference from keywords.
-ACTIONS={2:"inspect",4:"present",6:"compare"}
+ACTIONS={2:"fit",4:"present",6:"compare"}
 MECHANISMS={3:"power",5:"recording"}
 ENVIRONMENTS={1:"street"}
 

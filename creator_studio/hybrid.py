@@ -17,6 +17,9 @@ ICONS={"phone","glasses","battery","bulb","volcano","lava","train","station",
        "coin","wallet","camera","shield","chip","map","person"}
 SPATIAL={"train","person","volcano"}
 INTERACTION_ACTIONS={"compare","inspect","present"}
+PERFORMANCE_PAIRS={"fit":{("glasses","map"),("glasses","phone")},
+                   "observe":{("volcano","lava")},
+                   "consult":{("map","train"),("map","station")}}
 # Explicit spatial story staging, never inferred from keywords.
 ENVIRONMENT_PAIRS={"street":{("person","map")}, "platform":{("train","station")},
                    "volcanic_landscape":{("volcano","lava")}}
@@ -41,7 +44,8 @@ def validate_explainer(value):
     result = {"intent":intent,"subject":subject,"target":target}
     if "action" in value:
         action=value["action"]
-        if intent!="interaction" or not isinstance(action,str) or action not in INTERACTION_ACTIONS:
+        if (intent!="interaction" or not isinstance(action,str) or (action not in INTERACTION_ACTIONS and
+                (subject,target) not in PERFORMANCE_PAIRS.get(action,set()))):
             raise ValueError("Unsupported character action")
         result["action"]=action
     if "mechanism" in value:
@@ -152,6 +156,8 @@ def character_action(plan,size,t):
     mechanism. Keep the lower caption band clear in every composition.
     """
     action=plan["action"]
+    if action in PERFORMANCE_PAIRS:
+        return performance_frame(plan,size,t)
     c=Canvas(size,"#d7ece8" if action=="compare" else "#e9e3d1" if action=="inspect" else "#c9dfeb")
     u=_ease(t)
     if action=="compare":
@@ -193,6 +199,135 @@ def character_action(plan,size,t):
         icon(c,plan["subject"],a[0],a[1]-65,1.25)
         icon(c,plan["target"],406,390,1.1)
         c.line([(103,637),(103,681)],INK,24);c.line([(162,637),(162,681)],INK,24)
+    return c.image
+
+
+def _mix(a,b,u):
+    return tuple(x+(y-x)*u for x,y in zip(a,b))
+
+
+def _actor(c,x,y,look,t,smile=False):
+    """Reusable upper-body actor with independently posed gaze and expression."""
+    skin="#d8a078"; shadow="#ae7056"; hair="#273a46"
+    # Neck and tailored jacket; torso remains stable while hands act.
+    c.rect(x-29,y+57,58,67,shadow,15)
+    c.poly([(x-54,y+103),(x+56,y+103),(x+101,y+158),(x+109,y+314),
+            (x-109,y+314),(x-100,y+158)],"#3b7377")
+    c.poly([(x-54,y+103),(x,y+160),(x-22,y+219),(x-78,y+130)],"#548b89")
+    c.poly([(x+56,y+103),(x,y+160),(x+22,y+219),(x+78,y+130)],"#295b64")
+    c.poly([(x-26,y+112),(x,y+153),(x+26,y+112),(x+10,y+224),(x-10,y+224)],"#e9dfc8")
+    c.ellipse(x-68,y+5,16,25,shadow);c.ellipse(x+68,y+5,16,25,shadow)
+    c.ellipse(x,y,70,82,skin)
+    c.ellipse(x-4,y-57,67,39,hair)
+    c.poly([(x-67,y-55),(x-53,y-12),(x-39,y-40),(x+47,y-56),(x+65,y-21),(x+72,y-60)],hair)
+    # Blink is brief; pupils move with intended eye-line, not random motion.
+    blink=abs(t-.22)<.022 or abs(t-.78)<.022
+    for dx in (-29,29):
+        ey=y-5
+        c.line([(x+dx-13,ey-21),(x+dx+12,ey-20+(4 if smile else 0))],hair,4)
+        if blink:
+            c.line([(x+dx-14,ey),(x+dx+14,ey)],hair,4)
+        else:
+            c.ellipse(x+dx,ey,16,9,"#fff0d6")
+            c.ellipse(x+dx+look[0]*7,ey+look[1]*4,6,7,hair)
+    c.line([(x,y+5),(x-5,y+22),(x+6,y+23)],shadow,4)
+    if smile:
+        c.line([(x-19,y+40),(x,y+49),(x+19,y+40)],"#834d49",5)
+    else:
+        c.line([(x-15,y+43),(x+15,y+43)],"#834d49",4)
+
+
+def _arm(c,shoulder,elbow,wrist,front=True):
+    c.line([shoulder,elbow,wrist],"#285861" if front else "#32666b",32)
+    c.line([elbow,wrist],"#417b7e",23)
+    c.ellipse(*wrist,14,17,"#d8a078")
+
+
+def performance_frame(plan,size,t):
+    """Authored contact actions with staged anticipation, contact and response."""
+    action=plan["action"]
+    c=Canvas(size,"#243e4d")
+    # All scene motion belongs to the acting subject or interacted-with prop.
+    _sky(c,"#263b4d","#b9a88b")
+    if action=="fit":
+        # Warm interior, close shot: lift the actual frame from hand to eyes,
+        # then release it and look toward a deliberately drawn information cue.
+        c.rect(25,170,132,310,"#516d73",12)
+        c.rect(36,180,110,288,"#b1c2b5",8)
+        c.line([(91,181),(91,467)],"#6e918e",6)
+        c.rect(374,194,143,315,"#526b6d",9)
+        c.rect(389,208,114,287,"#788d87",4)
+        for y in (286,382,468):
+            c.line([(390,y),(502,y)],"#354e56",7)
+        u=_ease(t/.58); release=_ease((t-.58)/.40)
+        eye=(237,341)
+        prop=_mix((237,630),eye,u)
+        lean=36*math.sin(math.pi*u)
+        _actor(c,237,346+lean,(.75*release,.8*(1-u)),t,t>.62)
+        # Both hands track the temples during lift; then withdraw, leaving
+        # glasses stationary on the face. No floating frame after release.
+        left=_mix((prop[0]-72,prop[1]+3),(114,657),release)
+        right=_mix((prop[0]+72,prop[1]+3),(365,657),release)
+        _arm(c,(165,470+lean),(110,541-85*u),left,False)
+        _arm(c,(308,470+lean),(376,540-82*u),right)
+        # Transparent lenses preserve eyes once the glasses are worn.
+        for xx in (-33,33):
+            c.line([(prop[0]+xx-27,prop[1]-19),(prop[0]+xx+27,prop[1]-19),
+                    (prop[0]+xx+24,prop[1]+17),(prop[0]+xx-23,prop[1]+17),
+                    (prop[0]+xx-27,prop[1]-19)],"#513c60",7)
+        c.line([(prop[0]-6,prop[1]-7),(prop[0]+6,prop[1]-7)],"#513c60",6)
+        # Small illustrated information cue anchored beside line of sight.
+        if t>.60:
+            c.rect(379,317,128,103,"#d9e9d6",12)
+            icon(c,plan["target"],443,369,.71)
+        c.rect(0,701,540,259,"#243e4d")
+    elif action=="observe":
+        # Scientist at a specimen bench: attention moves from the model to
+        # a cooled sample, which is picked up from a stationary tray.
+        c.rect(293,197,211,302,"#56757c",12)
+        c.rect(306,210,185,276,"#97adb0",7)
+        for x in (332,368,405,441):
+            c.line([(x,214),(x,483)],"#809b9b",2)
+        reach=_ease(t/.30); lift=_ease((t-.30)/.62)
+        lean=46*reach*(1-lift)
+        _actor(c,152+lean,329+lean*.45,(.9,.7*(1-lift)),t,t>.65)
+        c.rect(0,620,540,340,"#735c47")
+        c.rect(0,608,540,22,"#c0a078")
+        # Scale model and separate sample dish on the same fixed tabletop.
+        c.ellipse(365,606,117,15,"#4d4d45")
+        icon(c,plan["subject"],333,523,1.33)
+        c.ellipse(445,598,58,14,"#d5ddcf")
+        # The sample is stationary until contact, then carried to eye level.
+        sample=_mix((447,567),(273,353),lift)
+        wrist=_mix((251,604),(425,586),reach) if t<.30 else (sample[0]-22,sample[1]+19)
+        _arm(c,(225+lean,461+lean*.45),(270+27*reach,538-43*lift),wrist)
+        # A cooled volcanic rock specimen, not a person handling molten lava.
+        sx,sy=sample
+        c.poly([(sx-24,sy+16),(sx-26,sy-3),(sx-10,sy-21),(sx+13,sy-18),
+                (sx+26,sy+6),(sx+13,sy+21)],"#5d5754")
+        c.poly([(sx-10,sy-21),(sx+13,sy-18),(sx+26,sy+6),(sx+3,sy+9)],"#93644f")
+        c.line([(sx-17,sy+4),(sx-4,sy-6),(sx+8,sy+8),(sx+15,sy+6)],"#b78565",5)
+        if t>=.30:
+            c.ellipse(wrist[0]+10,wrist[1]-6,12,9,"#d8a078")
+    else:
+        # Traveler at a station window: raise and study the map, then look up
+        # toward the train/station sign. Hands stay attached to map edges.
+        c.rect(272,187,248,280,"#263e4b",18)
+        c.rect(287,202,218,250,"#a7bdb6",9)
+        c.poly([(289,380),(373,299),(449,350),(504,313),(504,450),(289,450)],"#66868a")
+        c.line([(289,425),(504,425)],"#4d626b",8)
+        icon(c,plan["target"],397,386,1.35)
+        c.line([(397,204),(397,449)],"#385761",6)
+        u=_ease((t-.08)/.53); look=_ease((t-.60)/.28)
+        lean=30*u*(1-look)
+        _actor(c,174+lean*.4,343+lean,(.35+.65*look,.8*(1-look)),t,t>.66)
+        center=_mix((190,653),(230,496),u)
+        _arm(c,(102+lean*.4,474+lean),(80,566),(center[0]-64,center[1]+14),False)
+        _arm(c,(247+lean*.4,474+lean),(296,553),(center[0]+64,center[1]+13))
+        icon(c,"map",*center,1.15)
+        c.ellipse(center[0]-62,center[1]+13,11,13,"#d8a078")
+        c.ellipse(center[0]+62,center[1]+13,11,13,"#d8a078")
+        c.rect(0,701,540,259,"#243e4d")
     return c.image
 
 
