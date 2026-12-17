@@ -93,10 +93,18 @@ def main():
     audio=inspect_audio(video)
     print(json.dumps({"quality":report["quality"],"hybrid":report["hybrid_review"],"audio":audio,
                       "caption_measured_scenes":report["caption_measured_scenes"],"background_music":report["background_music"],
+                      "audio_mastering":report.get("audio_mastering"),
                       "narration":report["narration_engine"],"duplicate_review":report.get("duplicate_review")},indent=2))
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=120)
-    if not 30<=report["duration"]<=60 or not audio["passes"] or report["caption_measured_scenes"]!=len(ROWS):
-        raise RuntimeError("Hybrid technical preview gate failed")
+    failures=[]
+    if not 30<=report["duration"]<=60:
+        failures.append("duration")
+    if not audio["passes"]:
+        failures.append("decoded audio loudness/true peak")
+    if report["caption_measured_scenes"]!=len(ROWS):
+        failures.append("measured captions")
+    if failures:
+        raise RuntimeError("Hybrid technical preview gate failed: "+", ".join(failures))
     if args.mixed_studio and len(report["hybrid_review"]["alternative_decisions"])!=len(STUDIO_SUBJECTS):
         raise RuntimeError("Mixed pilot failed authored shot comparison")
     if args.mechanism_studio and len(report["hybrid_review"]["alternative_decisions"])!=1:

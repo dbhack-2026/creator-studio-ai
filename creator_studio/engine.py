@@ -28,7 +28,7 @@ from .hybrid import validate_explainer, render_explainer, style_for, identity as
 from .hybrid_footage import choose_footage
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
 from .local_media import local_candidates
-from .audio_mix import music_config, mix_filter
+from .audio_mix import music_config, mix_filter, repair_encoded_peak
 from . import commons, openverse, archive_media, pexels, web_handoff, commons_reference
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
@@ -853,6 +853,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
          "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
          *audio_filter,"-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
+    mastering = None
+    # This additional bounded remediation is local-only; cloud runtime and
+    # limits remain unchanged. The technical preview still gates actual audio.
+    if not cloud_mode():
+        mastering = repair_encoded_peak(folder/"final.mp4", folder/"joined.mp4",
+                                       music if music_root else None,
+                                       duration(folder/"joined.mp4"), w, h)
     quality = inspect_export(folder/"final.mp4", w, h)
     result = {"duration":quality["duration"],"width":w,"height":h,"quality":quality,
               "video":"final.mp4","captions":"captions.srt","credits":credits,"warnings":warnings,
@@ -860,6 +867,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["provenance"] = [{"scene_index": i, "claim": scene["narration"],
                              "source_url": scene.get("source_url"), "verification": "unverified"}
                             for i, scene in enumerate(spec["scenes"])]
+    if mastering is not None:
+        result["audio_mastering"] = mastering
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
     result["caption_timing_review"] = audit_captions(folder/"captions.srt", quality["duration"])
@@ -870,6 +879,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["visual_sources"] = visual_sources
     result["editorial_review"] = review_shots(visual_sources)
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
+    if mastering is not None and not (mastering.get("after") or {}).get("passes"):
+        result["quality_review"]["blockers"].append("encoded_audio_gate_unverified_or_failed")
     audit_duplicates = not cloud_mode() and os.getenv("CREATOR_EXPORT_DUPLICATE_REVIEW") == "1"
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"], audit_duplicates=audit_duplicates)
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
