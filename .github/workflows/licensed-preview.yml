@@ -131,7 +131,7 @@ jobs:
         if: startsWith(github.ref, 'refs/heads/candidate/hybrid-')
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
-        run: python -m creator_studio.hybrid_demo "$RUNNER_TEMP/hybrid"
+        run: python -m creator_studio.hybrid_demo "$RUNNER_TEMP/hybrid" --mixed-studio
       - name: Check explicit delivery authorization
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
         env:

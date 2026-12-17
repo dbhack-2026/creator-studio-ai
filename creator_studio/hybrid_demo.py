@@ -5,6 +5,7 @@ import os
 import subprocess
 import tempfile
 from pathlib import Path
+from contextlib import nullcontext
 from unittest.mock import patch
 from .engine import render
 from .limits import cloud_mode, compact_mode
@@ -23,21 +24,41 @@ ROWS=[
 ACTIONS={2:"inspect",4:"present",6:"compare"}
 MECHANISMS={3:"power",5:"recording"}
 
-def build_spec(tts="kokoro"):
-    return {"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
+STUDIO_SUBJECTS={0:"smart glasses",4:"camera lens"}
+
+def build_spec(tts="kokoro", mixed_studio=False):
+    result={"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
             "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {}),**({"mechanism":MECHANISMS[k]} if k in MECHANISMS else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
+    if mixed_studio:
+        for k,subject in STUDIO_SUBJECTS.items():
+            scene=result["scenes"][k]
+            scene.pop("explainer")
+            scene.update(query=subject,studio_motion=True)
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
+    p.add_argument("--mixed-studio",action="store_true",help="Mix selected original Blender clips into the pilot")
     args=p.parse_args()
     if cloud_mode() or compact_mode() or args.output.exists():
         p.error("Use a new directory in local CPU mode")
     from .original_score import generate
-    with tempfile.TemporaryDirectory(prefix="creator-hybrid-score-") as tmp:
-        generate(Path(tmp))
-        with patch.dict(os.environ,{"CREATOR_HYBRID_EXPLAINER":"1","CREATOR_SEMANTIC_MODEL":"","CREATOR_LOCAL_MUSIC":tmp}):
-            report=render(build_spec(),args.output,1080)
+    from .local_originals import prepare_originals
+    spec=build_spec(mixed_studio=args.mixed_studio)
+    with tempfile.TemporaryDirectory(prefix="creator-hybrid-") as tmp:
+        root=Path(tmp)
+        score=root/"score"
+        score.mkdir()
+        generate(score)
+        with patch.dict(os.environ,{"CREATOR_HYBRID_EXPLAINER":"1","CREATOR_SEMANTIC_MODEL":"","CREATOR_LOCAL_MUSIC":str(score)}):
+            rows=[(s["heading"],s["narration"],s.get("query","")) for s in spec["scenes"]]
+            settings={"CREATOR_STUDIO_ANIMATE":"1","CREATOR_SUBJECT_MOTION":"1",
+                      "CREATOR_STUDIO_EXTENDED_MOTION":"1","CREATOR_STUDIO_ADAPTIVE_DURATION":"1",
+                      "CREATOR_ANIMATION_PROFILE":"draft"} if args.mixed_studio else {}
+            with patch.dict(os.environ,settings):
+                with prepare_originals(root,rows) if args.mixed_studio else nullcontext():
+                    report=render(spec,args.output,1080)
     video=args.output/"final.mp4"
     audio=inspect_audio(video)
     print(json.dumps({"quality":report["quality"],"hybrid":report["hybrid_review"],"audio":audio,
@@ -46,6 +67,8 @@ def main():
     subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=120)
     if not 30<=report["duration"]<=60 or not audio["passes"] or report["caption_measured_scenes"]!=len(ROWS):
         raise RuntimeError("Hybrid technical preview gate failed")
+    if args.mixed_studio and report["hybrid_review"]["studio_shots"]!=len(STUDIO_SUBJECTS):
+        raise RuntimeError("Mixed pilot failed original motion coverage")
     # This tests rendering, not factual relevance or publication readiness.
 if __name__=="__main__":
     main()

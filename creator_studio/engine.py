@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import re
 import shutil
@@ -17,7 +18,7 @@ from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
-from .frame_motion import review_export_motion
+from .frame_motion import review_export_motion, sample_shot
 from .continuity import original_playback, review_original_continuity
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
@@ -70,6 +71,11 @@ def validate(spec: dict) -> dict:
             if s.get("graphic") is not None:
                 raise ValueError("Explainer and graphic are mutually exclusive")
             scene["explainer"] = validate_explainer(s["explainer"])
+        if "studio_motion" in s:
+            if (s["studio_motion"] is not True or not query or
+                    s.get("graphic") is not None or s.get("explainer") is not None):
+                raise ValueError("Studio motion requires a subject query and no alternate visual direction")
+            scene["studio_motion"] = True
         source = s.get("source_url")
         if source is not None:
             if not isinstance(source, str) or len(source) > 2048 or any(c.isspace() or ord(c) < 32 for c in source):
@@ -332,6 +338,44 @@ def preferred_studio_motion(root, query, length, size, budget):
     return accepted
 
 
+def select_studio_motion(root, query, used, output, size):
+    """Select a bounded local original animation; no network or silent fallback."""
+    if not root:
+        raise ValueError("Studio motion requires an operator-prepared asset directory")
+    candidates = [item for item in local_candidates(Path(root),query)
+                  if item.get("kind")=="video" and item.get("license")=="original"
+                  and item.get("visual_type")=="studio_3d" and not item.get("provider")
+                  and isinstance(item.get("source"),str)
+                  and re.fullmatch(r"original:[a-zA-Z0-9:_-]{1,140}",item["source"])
+                  and item["source"] not in used]
+    for match in candidates[:3]:
+        source=Path(match["url"])
+        try:
+            if not 0<source.stat().st_size<=MAX_BYTES:
+                continue
+            shutil.copyfile(source,output)
+            if not 0<output.stat().st_size<=MAX_BYTES:
+                raise ValueError("Studio clip exceeds size limit")
+            info=json.loads(run(["ffprobe","-v","error","-protocol_whitelist","file,pipe",
+                "-format_whitelist","mov","-select_streams","v:0",
+                "-show_entries","stream=width,height,codec_name:format=duration","-of","json",str(output)],timeout=10))
+            streams=info["streams"]
+            seconds=float(info["format"]["duration"])
+            if (len(streams)!=1 or streams[0]["codec_name"]!="h264" or
+                not 360<=min(streams[0]["width"],streams[0]["height"])<=max(streams[0]["width"],streams[0]["height"])<=1920 or
+                not .8<seconds<=8):
+                raise ValueError("Studio clip outside bounds")
+            evidence=sample_shot(output,0.,seconds,output_size=size)
+            if evidence.get("status")!="sampled" or evidence.get("candidate_seconds",0)<=0:
+                raise ValueError("Studio clip lacks decoded subject-motion candidate evidence")
+            with output.open("rb") as stream:
+                digest=hashlib.file_digest(stream,"sha256").hexdigest()
+            return match, evidence, digest
+        except (OSError, ValueError, KeyError, RuntimeError, subprocess.SubprocessError):
+            output.unlink(missing_ok=True)
+    raise ValueError("No unused, matching original studio clip passed motion checks")
+
+
 def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
@@ -343,6 +387,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     explainer_count = sum("explainer" in s for s in spec["scenes"])
     if explainer_count and (cloud_mode() or compact_mode() or os.getenv("CREATOR_HYBRID_EXPLAINER")!="1" or explainer_count>8 or spec["format"]!="vertical"):
         raise ValueError("Explainers require explicit bounded local vertical mode")
+    studio_count=sum(s.get("studio_motion",False) for s in spec["scenes"])
+    if studio_count and (cloud_mode() or compact_mode() or os.getenv("CREATOR_HYBRID_EXPLAINER")!="1"
+                         or spec["format"]!="vertical" or studio_count>3 or len(spec["scenes"])>8):
+        raise ValueError("Studio motion requires bounded local hybrid mode")
     explainer_frames=0
     folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
@@ -404,7 +452,17 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         graphic = scene.get("graphic")
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         explainer=scene.get("explainer")
-        if explainer:
+        studio_digest=None
+        if scene.get("studio_motion"):
+            match, motion_selection, studio_digest=select_studio_motion(
+                os.getenv("CREATOR_STUDIO_MEDIA"),scene["query"],used_stock,visual,(w,h))
+            selected_match=match
+            used_stock.add(match["source"])
+            asset_identity=match["source"]
+            asset_subject=match.get("subject")
+            credits.append({k:match[k] for k in ("source","photographer","license","license_url") if k in match})
+            use_stock=selected_original=selected_studio=True
+        elif explainer:
             n=round(length*EXPLAINER_FPS)
             if explainer_frames+n>EXPLAINER_MAX_FRAMES:
                 raise ValueError("Explainer render frame budget exceeded")
@@ -619,6 +677,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if explainer:
             visual_sources[-1].update(kind="original_animated_explainer",animated_2d=True,explainer_direction=explainer,
                                       explainer_style=style_for(explainer),semantic_evidence=None)
+        if studio_digest:
+            visual_sources[-1].update(studio_motion_requested=True,asset_sha256=studio_digest,
+                                      asset_bytes=visual.stat().st_size,
+                                      relevance_verification="authored_subject_match_only")
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -642,7 +704,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         playback_filter = ""
         if explainer:
             inputs = ["-i",str(visual)]
-        elif use_stock and selected_studio and continuous_original_motion:
+        elif use_stock and selected_studio and (continuous_original_motion or scene.get("studio_motion")):
             source_seconds = duration(visual)
             playback_filter, playback = original_playback(source_seconds, length)
             visual_sources[-1]["playback_plan"] = playback
@@ -703,13 +765,16 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     audit_duplicates = not cloud_mode() and os.getenv("CREATOR_EXPORT_DUPLICATE_REVIEW") == "1"
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"], audit_duplicates=audit_duplicates)
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
-    if explainer_count:
+    if explainer_count or studio_count:
         result["quality_review"]["blockers"].append("hybrid_direction_unverified")
         result["hybrid_review"]={"status":"experimental_requires_human_review","native_generated_frames":explainer_frames,
                                  "styles":sorted({s["explainer_style"] for s in visual_sources if "explainer_style" in s}),
                                  "explainer_candidate_seconds":result["frame_motion_review"].get("explainer_candidate_seconds"),
+                                 "studio_candidate_seconds":round(sum(row["candidate_seconds"] for shot,row in zip(visual_sources,result["frame_motion_review"].get("shots",[])) if shot.get("studio_motion_requested")),3) if studio_count else None,
+                                 "studio_shots":sum(v.get("studio_motion_requested",False) for v in visual_sources),
+                                 "studio_screen_seconds":round(sum(v["duration_seconds"] for v in visual_sources if v.get("studio_motion_requested")),3),
                                  "semantic_verified":False,"requires_human_review":True}
-    if continuous_original_motion:
+    if continuous_original_motion or studio_count:
         result["continuity_review"] = review_original_continuity(folder/"final.mp4", visual_sources, quality["duration"])
     if audit_duplicates:
         result["duplicate_review"] = result["frame_motion_review"].pop("duplicate_review", {"status":"insufficient_evidence","requires_human_review":True})
