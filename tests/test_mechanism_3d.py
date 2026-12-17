@@ -1,0 +1,57 @@
+"""Explicit production direction; no automatic topic/asset substitution."""
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+from creator_studio.mechanism_3d import recipe, prepare_mechanism, FRAMES, FPS
+from creator_studio.hybrid_demo import build_spec
+from creator_studio.engine import validate
+
+
+class MechanismDirectionTests(unittest.TestCase):
+    def test_explicit_recipes_and_negative_topics(self):
+        for mechanism, subject, target in (("power","battery","chip"),
+                                            ("power","battery","bulb"),
+                                            ("rail","train","station")):
+            with self.subTest(subject=subject,target=target):
+                key, query=recipe(dict(mechanism=mechanism,subject=subject,target=target))
+                self.assertEqual(key,(mechanism,subject,target))
+                self.assertEqual(set(query.split()),set(key))
+        for mechanism, subject, target in (("power","battery","train"),
+                                            ("eruption","volcano","lava"),
+                                            ("trade","market","bond"),
+                                            ("rail","car","station"),
+                                            ("power","../../battery","chip"),
+                                            ("power",["battery"],"chip")):
+            with self.subTest(subject=subject):
+                with self.assertRaises(ValueError):
+                    recipe(dict(mechanism=mechanism,subject=subject,target=target))
+        self.assertEqual(FRAMES/FPS,4)
+
+    def test_opt_in_routing_and_budget(self):
+        base=build_spec()
+        revised=build_spec(mechanism_studio=True,cleared_footage=True)
+        self.assertEqual([s["narration"] for s in base["scenes"]],
+                         [s["narration"] for s in revised["scenes"]])
+        self.assertEqual([i for i,s in enumerate(revised["scenes"]) if s.get("studio_alternative")],[3])
+        self.assertEqual([i for i,s in enumerate(revised["scenes"]) if s.get("footage_alternative")],[1,6])
+        self.assertEqual(validate(revised)["scenes"][3]["query"],"battery power chip")
+        with self.assertRaises(ValueError):
+            build_spec(mechanism_studio=True,mixed_studio=True)
+
+    def test_cloud_blocks_before_io(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"CREATOR_CLOUD":"1"}):
+            with self.assertRaises(ValueError):
+                with prepare_mechanism(Path(tmp),dict(mechanism="power",subject="battery",target="chip")):
+                    self.fail("cloud rendering must not occur")
+            self.assertEqual(list(Path(tmp).iterdir()),[])
+
+    def test_incomplete_frames_rejected(self):
+        from creator_studio.mechanism_3d import package_mechanism
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            (root/"frame-0001.png").touch()
+            with self.assertRaises(ValueError):
+                package_mechanism(root,dict(mechanism="power",subject="battery",target="chip"))
+            self.assertFalse((root/"manifest.json").exists())

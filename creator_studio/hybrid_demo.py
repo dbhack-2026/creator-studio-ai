@@ -35,13 +35,20 @@ STUDIO_SUBJECTS={0:"smart glasses",4:"camera lens"}
 # VR headset footage is not evidence of the proposed glasses capability.
 FOOTAGE_SUBJECTS={1:"person looking down at a smartphone",6:"hands using a smartphone"}
 
-def build_spec(tts="kokoro", mixed_studio=False, cleared_footage=False):
+def build_spec(tts="kokoro", mixed_studio=False, cleared_footage=False, mechanism_studio=False):
+    if mixed_studio and mechanism_studio:
+        raise ValueError("Choose one bounded original render batch")
     result={"title":"Could glasses replace your phone?","format":"vertical","tts":tts,"voice":"af_heart","stock":False,
             "scenes":[{"heading":h,"narration":n,"explainer":{"intent":i,"subject":s,"target":t,**({"action":ACTIONS[k]} if k in ACTIONS else {}),**({"mechanism":MECHANISMS[k]} if k in MECHANISMS else {}),**({"environment":ENVIRONMENTS[k]} if k in ENVIRONMENTS else {}),**({"coverage":COVERAGE[k]} if k in COVERAGE else {})}} for k,(h,n,i,s,t) in enumerate(ROWS)]}
     if mixed_studio:
         for k,subject in STUDIO_SUBJECTS.items():
             scene=result["scenes"][k]
             scene.update(query=subject,studio_alternative=True)
+    if mechanism_studio:
+        from .mechanism_3d import recipe
+        scene=result["scenes"][3]
+        _,query=recipe({k:scene["explainer"][k] for k in ("mechanism","subject","target")})
+        scene.update(query=query,studio_alternative=True)
     if cleared_footage:
         result["stock"]=True
         for k,subject in FOOTAGE_SUBJECTS.items():
@@ -51,16 +58,19 @@ def build_spec(tts="kokoro", mixed_studio=False, cleared_footage=False):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("output",type=Path)
-    p.add_argument("--mixed-studio",action="store_true",help="Mix selected original Blender clips into the pilot")
+    original=p.add_mutually_exclusive_group()
+    original.add_argument("--mixed-studio",action="store_true",help="Mix selected original Blender clips into the pilot")
+    original.add_argument("--mechanism-studio",action="store_true",help="Compare original mechanism animation with the authored flat beat")
     p.add_argument("--cleared-footage",action="store_true",help="Try shot-bound locally acquired footage; requires local verifier and reviewed handoff")
     args=p.parse_args()
     if cloud_mode() or compact_mode() or args.output.exists():
         p.error("Use a new directory in local CPU mode")
     from .original_score import generate
     from .local_originals import prepare_originals
+    from .mechanism_3d import prepare_mechanism
     if args.cleared_footage and not (os.getenv("CREATOR_SEMANTIC_MODEL") and os.getenv("CREATOR_WEB_HANDOFF")):
         p.error("Cleared footage requires CREATOR_SEMANTIC_MODEL and CREATOR_WEB_HANDOFF")
-    spec=build_spec(mixed_studio=args.mixed_studio,cleared_footage=args.cleared_footage)
+    spec=build_spec(mixed_studio=args.mixed_studio,cleared_footage=args.cleared_footage,mechanism_studio=args.mechanism_studio)
     with tempfile.TemporaryDirectory(prefix="creator-hybrid-") as tmp:
         root=Path(tmp)
         score=root/"score"
@@ -72,7 +82,12 @@ def main():
                       "CREATOR_STUDIO_EXTENDED_MOTION":"1","CREATOR_STUDIO_ADAPTIVE_DURATION":"1",
                       "CREATOR_ANIMATION_PROFILE":"draft"} if args.mixed_studio else {}
             with patch.dict(os.environ,settings):
-                with prepare_originals(root,rows) if args.mixed_studio else nullcontext():
+                if args.mechanism_studio:
+                    plan={k:spec["scenes"][3]["explainer"][k] for k in ("mechanism","subject","target")}
+                    assets=prepare_mechanism(root,plan)
+                else:
+                    assets=prepare_originals(root,rows) if args.mixed_studio else nullcontext()
+                with assets:
                     report=render(spec,args.output,1080)
     video=args.output/"final.mp4"
     audio=inspect_audio(video)
@@ -84,6 +99,8 @@ def main():
         raise RuntimeError("Hybrid technical preview gate failed")
     if args.mixed_studio and len(report["hybrid_review"]["alternative_decisions"])!=len(STUDIO_SUBJECTS):
         raise RuntimeError("Mixed pilot failed authored shot comparison")
+    if args.mechanism_studio and len(report["hybrid_review"]["alternative_decisions"])!=1:
+        raise RuntimeError("Mechanism pilot failed authored shot comparison")
     # This tests rendering, not factual relevance or publication readiness.
 if __name__=="__main__":
     main()
