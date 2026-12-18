@@ -7,7 +7,7 @@ import random
 
 SUBJECTS = ("smart glasses", "augmented reality headset", "printed circuit board", "camera lens", "smartphone street", "mobile phone", "city skyline", "microchip", "city street pedestrian", "people talking")
 
-def generate(root: Path):
+def generate(root: Path, *, animate_characters=False, subjects=()):
     root.mkdir(parents=True, exist_ok=False)
     manifest = []
     compositions = ("centered-product", "centered-product", "engineering-overhead",
@@ -100,4 +100,15 @@ def generate(root: Path):
         name=f"concept-{i}.png"
         im.save(root/name)
         manifest.append({"file":name,"tags":subject,"source":f"original:creator-studio-concept-{i}","photographer":"Creator Studio AI","license":"original","composition_id":compositions[i]})
+    if animate_characters:
+        from .character_motion import DIRECTIONS, encode_clip
+        requested = {" ".join(s.lower().split()) for s in subjects}
+        for item in manifest:
+            direction = DIRECTIONS.get(item["tags"])
+            if direction and item["tags"] in requested:
+                name = Path(item["file"]).stem + "-motion.mp4"
+                encode_clip(root / name, direction)
+                item.update(file=name, duration=4., visual_type="character_animation",
+                            composition_id="editorial-" + direction)
     (root/"manifest.json").write_text(json.dumps(manifest),encoding="utf-8")
+

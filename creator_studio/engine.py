@@ -383,6 +383,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         use_photo = False
         selected_original = False
         selected_studio = False
+        selected_character = False
         asset_subject = None
         semantic_evidence = None
         asset_identity = None
@@ -575,6 +576,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     use_photo=match.get("kind")=="image"
                     selected_original=match.get("license")=="original"
                     selected_studio=selected_original and match.get("visual_type")=="studio_3d"
+                    selected_character=selected_original and not match.get("provider") and match.get("visual_type")=="character_animation" and not use_photo
                     use_stock=not use_photo
                 if not (use_stock or use_photo):
                     warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
@@ -594,7 +596,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             visual = folder/f"card-{i:02}.png"
             card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
-        visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if selected_character or (use_photo and selected_original) else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        if selected_character:
+            visual_sources[-1]["animated_illustration"] = True
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -616,7 +620,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         # A selected shifted interval fits entirely inside its source. Never
         # silently loop to an unverified part of the clip after the seek.
         playback_filter = ""
-        if use_stock and selected_studio and continuous_original_motion:
+        if use_stock and (selected_character or (selected_studio and continuous_original_motion)):
             source_seconds = duration(visual)
             playback_filter, playback = original_playback(source_seconds, length)
             visual_sources[-1]["playback_plan"] = playback
@@ -683,4 +687,5 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                                         continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
     return result
+
 

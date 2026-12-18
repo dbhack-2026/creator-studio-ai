@@ -89,7 +89,10 @@ def prepare_originals(root: Path, rows=()):
             {"asset_id": "original:studio-composition-4", "prefix": "board-",
              "motion_source": "original:studio-board-motion"}]
         package_animations(studio, fps, shots, extended=extended)
-    generate(concepts)
+    if os.getenv("CREATOR_CHARACTER_MOTION") == "1":
+        generate(concepts, animate_characters=True, subjects=[q for _, _, q in rows])
+    else:
+        generate(concepts)
     values = {"CREATOR_STUDIO_MEDIA": str(studio), "CREATOR_LOCAL_MEDIA": str(concepts)}
     previous = {key: os.environ.get(key) for key in values}
     try:
@@ -101,3 +104,4 @@ def prepare_originals(root: Path, rows=()):
                 os.environ.pop(key, None)
             else:
                 os.environ[key] = value
+

@@ -144,6 +144,7 @@ def review_export_motion(video, shots, export_duration):
     records=[]
     candidate=0.
     sampled=0.
+    illustration_candidate=0.
     for i,(shot,duration) in enumerate(zip(shots,durations)):
         # Preserve provenance eligibility, but NEVER use type as proof of motion.
         eligible=(shot.get("kind")=="original_3d" and shot.get("animated_3d") is True
@@ -153,11 +154,17 @@ def review_export_motion(video, shots, export_duration):
         sampled+=evidence.get("sampled_seconds",0.)
         if eligible:
             candidate+=evidence["candidate_seconds"]
-        records.append({"scene_index":i,"duration_seconds":duration,"provenance_eligible":eligible,**evidence})
+        illustration = (shot.get("kind") == "original_illustration" and
+                        shot.get("animated_illustration") is True and
+                        shot.get("asset_license") == "original")
+        if illustration:
+            illustration_candidate += evidence["candidate_seconds"]
+        records.append({"animated_illustration_eligible":illustration,"scene_index":i,"duration_seconds":duration,"provenance_eligible":eligible,**evidence})
         cursor+=duration
     return {"status":("sampled" if all(s["status"]=="sampled" for s in records) else "partial_evidence") if sampled>0 else "insufficient_pixel_evidence",
             "method":"decoded_final_export_gray_translation_scale_residual_v1",
             "candidate_screen_fraction":round(min(1.,candidate/export_duration),4),
             "sampled_screen_fraction":round(min(1.,sampled/export_duration),4),
-            "candidate_seconds":round(candidate,3),"export_duration_seconds":export_duration,
+            "candidate_seconds":round(candidate,3),"animated_illustration_candidate_seconds":round(illustration_candidate,3),"export_duration_seconds":export_duration,
             "shots":records,"requires_human_review":True,"purposeful_motion_verified":False}
+
