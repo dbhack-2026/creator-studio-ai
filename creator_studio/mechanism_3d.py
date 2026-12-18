@@ -9,6 +9,7 @@ RECIPES = {
     ("power", "battery", "chip"): "battery power chip",
     ("power", "battery", "bulb"): "battery power bulb",
     ("rail", "train", "station"): "rail train station",
+    ("recording", "camera", "shield"): "recording camera shield",
 }
 FRAMES = 48
 FPS = 12
@@ -41,6 +42,13 @@ def circuit_choreography():
              "start_y": 1.32, "end_y": -.74},
         ),
     }
+
+
+def shutter_choreography():
+    """Illustrative physical shutter, not a claim about a commercial device."""
+    return {"lens_x": -.65, "lens_radius": .68, "open_x": 1.38,
+            "closed_x": -.65, "shutter_half_width": .80,
+            "start_frame": 5, "closed_frame": 39, "end_frame": FRAMES}
 
 
 def package_mechanism(studio, plan):
@@ -89,3 +97,4 @@ def prepare_mechanism(root, plan):
             os.environ.pop("CREATOR_STUDIO_MEDIA", None)
         else:
             os.environ["CREATOR_STUDIO_MEDIA"] = previous
+

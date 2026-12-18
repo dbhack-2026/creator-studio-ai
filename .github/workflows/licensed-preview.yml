@@ -131,7 +131,14 @@ jobs:
         if: startsWith(github.ref, 'refs/heads/candidate/hybrid-')
         env:
           HF_HOME: ${{ runner.temp }}/kokoro-models
-        run: python -m creator_studio.hybrid_demo "$RUNNER_TEMP/hybrid" --mixed-studio
+        run: |
+          # The focused privacy candidate has the same narration, but renders
+          # one 48-frame mechanism batch rather than the four-shot studio batch.
+          case "$GITHUB_REF" in
+            refs/heads/candidate/hybrid-privacy-*) mode=--privacy-studio ;;
+            *) mode=--mixed-studio ;;
+          esac
+          python -m creator_studio.hybrid_demo "$RUNNER_TEMP/hybrid" "$mode"
       - name: Check explicit delivery authorization
         if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
         env:

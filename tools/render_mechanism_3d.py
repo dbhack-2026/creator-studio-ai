@@ -1,11 +1,12 @@
 """Fixed-camera, symbolic original mechanisms. Run with Blender, not Python."""
 import sys
+import math
 from pathlib import Path
 import bpy
 from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from creator_studio.mechanism_3d import recipe, circuit_choreography, FRAMES, FPS
+from creator_studio.mechanism_3d import recipe, circuit_choreography, shutter_choreography, FRAMES, FPS
 
 folder, mechanism, subject, target = sys.argv[sys.argv.index("--")+1:]
 recipe(dict(mechanism=mechanism, subject=subject, target=target))
@@ -144,6 +145,44 @@ if mechanism=="power":
         socket=glow.node_tree.nodes["Principled BSDF"].inputs["Emission Strength"]
     for f,v in [(1,0),(dock,0),(42,1.8),(FRAMES,1.8)]:
         socket.default_value=v;socket.keyframe_insert(data_path="default_value",frame=f)
+elif mechanism=="recording":
+    # An original conceptual camera module, stationary lens and moving opaque
+    # mechanical cover. The indicator represents an illustrative interlock.
+    plan=shutter_choreography()
+    lx=plan["lens_x"]
+    body=box("camera enclosure",(0,0,.40),(4.9,2.8,.70),slate,.20)
+    box("inset camera face",(0,0,.79),(4.55,2.45,.12),navy,.15)
+    glass=mat("blue optical glass",(.035,.16,.24),.65)
+    rubber=mat("opaque shutter",(.12,.16,.20),.35)
+    red=mat("recording indicator",(.95,.045,.025),0,2.)
+    def disc(name,x,y,z,r,depth,material):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=64,radius=r,depth=depth,location=(x,y,z))
+        ob=bpy.context.object;ob.name=name;ob.data.materials.append(material)
+        bevel=ob.modifiers.new("machined edge","BEVEL");bevel.width=.025;bevel.segments=3
+        for polygon in ob.data.polygons:polygon.use_smooth=True
+        return ob
+    disc("lens bezel",lx,0,.91,.78,.20,metal)
+    disc("lens dark ring",lx,0,1.025,.69,.06,black)
+    disc("optical surface",lx,0,1.06,.58,.07,glass)
+    disc("inner optical element",lx,0,1.105,.30,.05,glass)
+    for y in (-.87,.87):
+        box("stationary shutter guide",(.40,y,1.04),(3.80,.13,.16),metal,.03)
+    # The opaque panel travels across the guides, never through the lens.
+    start=plan["open_x"]; end=plan["closed_x"]
+    cover=box("opaque sliding shutter",(start,0,1.24),(2*plan["shutter_half_width"],1.64,.20),rubber,.10)
+    pieces=[cover]
+    for xoff in (-.32,-.16,0,.16,.32):
+        pieces.append(box("machined grip",(start+xoff,0,1.36),(.075,.78,.055),metal,.021))
+    for ob in pieces:
+        x,y,z=ob.location
+        move(ob,[(1,(x,y,z)),(plan["start_frame"],(x,y,z)),
+                 (plan["closed_frame"],(x+end-start,y,z)),(FRAMES,(x+end-start,y,z))])
+    disc("indicator bezel",1.92,-1.02,.91,.18,.09,metal)
+    lamp=disc("recording indicator",1.92,-1.02,.981,.135,.06,red)
+    node=red.node_tree.nodes["Principled BSDF"]
+    for f,v in [(1,2.),(plan["closed_frame"]-1,2.),(plan["closed_frame"],0.),(FRAMES,0.)]:
+        socket=node.inputs["Emission Strength"];socket.default_value=v;socket.keyframe_insert(data_path="default_value",frame=f)
+        socket=node.inputs["Base Color"];socket.default_value=(.95,.045,.025,1) if v else (.09,.015,.012,1);socket.keyframe_insert(data_path="default_value",frame=f)
 else:
     # Original railway model: train enters a stationary platform.
     for x in (-.48,.48):
@@ -172,5 +211,11 @@ area("rim",(4,2,5),900,(1,.82,.59),4)
 area("fill",(0,4,6),800,(.72,.85,1),5)
 bpy.ops.object.camera_add(location=(1.7,-5.3,10))
 camera=bpy.context.object;aim(camera,(0,-.60,.25));camera.data.type="ORTHO";camera.data.ortho_scale=8.4
+if mechanism=="recording":
+    camera.location=(.15,-3.1,10)
+    aim(camera,(0,0,.7))
+    camera.rotation_euler.rotate_axis("Z", math.pi/2)
+    camera.data.ortho_scale=6.6
 scene.camera=camera
 bpy.ops.render.render(animation=True)
+
