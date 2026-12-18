@@ -1,0 +1,297 @@
+"""Local clip revision workspace. Render, review, approve, then assemble.
+No hosted routes or automatic approvals. One local writer per workspace.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import uuid
+from pathlib import Path
+
+from .engine import atomic_json, render, run, validate, timestamp
+from .limits import cloud_mode, storage_check
+from .quality import inspect_export
+
+MAX_VERSIONS = 6
+MAX_SCENES = 30
+MAX_EXPORTS = 6
+_ID = re.compile(r"[a-zA-Z0-9_-]{1,64}")
+_VERSION = re.compile(r"[0-9a-f]{32}")
+
+
+def _local():
+    if cloud_mode():
+        raise ValueError("Clip workspaces are local-only")
+
+
+def _safe_child(parent, name, pattern):
+    if not isinstance(name, str) or not pattern.fullmatch(name):
+        raise ValueError("Invalid workspace identifier")
+    child = parent / name
+    if child.is_symlink():
+        raise ValueError("Workspace symlinks are not supported")
+    return child
+
+
+def _directory(parent, name, pattern):
+    child = _safe_child(parent, name, pattern)
+    child.mkdir(exist_ok=True)
+    return child
+
+
+def _workspace(root):
+    _local()
+    root = Path(root).resolve()
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _load(path):
+    if path.is_symlink():
+        raise ValueError("Workspace symlinks are not supported")
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _sha(path):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("Clip file missing or unsafe")
+    with path.open("rb") as f:
+        h = hashlib.sha256()
+        for block in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def _input(plan, scene_id, resolution):
+    if type(resolution) is not int or resolution not in (360, 720, 1080):
+        raise ValueError("Unsupported resolution")
+    normalized = validate(plan)
+    if normalized.get("schema_version") != 1:
+        raise ValueError("Clip workspace requires Scene Plan v1")
+    scene = next((s for s in normalized["scenes"] if s["scene_id"] == scene_id), None)
+    if scene is None:
+        raise ValueError("Scene not in plan")
+    # Standalone clips never depend on the order or contents of other scenes.
+    spec = {**normalized, "stock": scene["media_strategy"] == "stock", "scenes": [scene]}
+    payload = json.dumps({"clip_contract": 1, "resolution": resolution, "spec": spec},
+                         sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return spec, hashlib.sha256(payload.encode()).hexdigest()
+
+
+def _version_dir(root, scene_id, version):
+    clips = _safe_child(root, "clips", _ID)
+    scene = _safe_child(clips, scene_id, _ID)
+    return _safe_child(scene, version, _VERSION)
+
+
+def _checked(root, scene_id, version):
+    folder = _version_dir(root, scene_id, version)
+    record = _load(folder / "clip.json")
+    if record["scene_id"] != scene_id or record["version"] != version:
+        raise ValueError("Clip identity mismatch")
+    if (record["video_sha256"] != _sha(folder / "final.mp4") or
+            record["captions_sha256"] != _sha(folder / "captions.srt")):
+        raise ValueError("Clip content changed since generation")
+    return folder, record
+
+
+def render_clip(plan, workspace, scene_id, resolution=360):
+    """Always create a new immutable version; do not overwrite approved clips."""
+    root = _workspace(workspace)
+    if os.getenv("CREATOR_LOCAL_MUSIC"):
+        raise ValueError("Clip versions do not support per-clip background music; mix music after assembly")
+    spec, fingerprint = _input(plan, scene_id, resolution)
+    storage_check(root)
+    clips = _directory(root, "clips", _ID)
+    scene = _safe_child(clips, scene_id, _ID)
+    if not scene.exists() and len(list(clips.iterdir())) >= MAX_SCENES:
+        raise ValueError("Workspace scene limit reached")
+    scene.mkdir(exist_ok=True)
+    if len(list(scene.iterdir())) >= MAX_VERSIONS:
+        raise ValueError("Clip version limit reached; archive workspace before continuing")
+    version = uuid.uuid4().hex
+    folder = _safe_child(scene, version, _VERSION)
+    folder.mkdir()
+    try:
+        result = render(spec, folder, resolution)
+        evidence = result["visual_sources"][0]
+        record = {"schema_version": 1, "scene_id": scene_id, "version": version,
+                  "input_sha256": fingerprint, "resolution": resolution,
+                  "video_sha256": _sha(folder / "final.mp4"),
+                  "captions_sha256": _sha(folder / "captions.srt"),
+                  "quality": result["quality"], "visual_source": evidence,
+                  "media_request_fulfilled": evidence["media_request_fulfilled"],
+                  "credits": result["credits"]}
+        # Keep only review video, captions, result and immutable version metadata.
+        for path in folder.iterdir():
+            if path.name not in {"final.mp4", "captions.srt", "result.json"} and path.is_file():
+                path.unlink()
+        atomic_json(folder / "clip.json", record)
+        return record
+    except Exception:
+        shutil.rmtree(folder)
+        raise
+
+
+def approve_clip(workspace, scene_id, version):
+    """Explicit human/operator approval, not a semantic quality certification."""
+    root = _workspace(workspace)
+    folder, record = _checked(root, scene_id, version)
+    if not record["media_request_fulfilled"]:
+        raise ValueError("Requested media was not fulfilled; regenerate rather than approve a fallback")
+    approval = {"scene_id": scene_id, "version": version,
+                "input_sha256": record["input_sha256"], "video_sha256": record["video_sha256"],
+                "captions_sha256": record["captions_sha256"]}
+    if (folder / "approval.json").is_symlink():
+        raise ValueError("Workspace symlinks are not supported")
+    atomic_json(folder / "approval.json", approval)
+    return approval
+
+
+def _approved(folder, record):
+    path = folder / "approval.json"
+    if not path.exists():
+        return False
+    approval = _load(path)
+    return all(approval.get(k) == record[k] for k in
+               ("scene_id", "version", "input_sha256", "video_sha256", "captions_sha256"))
+
+
+def clip_status(plan, workspace, resolution=360):
+    """List current and stale versions so an operator can select approved clips."""
+    root = _workspace(workspace)
+    normalized = validate(plan)
+    if normalized.get("schema_version") != 1:
+        raise ValueError("Clip workspace requires Scene Plan v1")
+    result = {}
+    clips = _safe_child(root, "clips", _ID)
+    for scene in normalized["scenes"]:
+        scene_id = scene["scene_id"]
+        _, fingerprint = _input(normalized, scene_id, resolution)
+        folder = _safe_child(clips, scene_id, _ID)
+        rows = []
+        if folder.exists():
+            for entry in sorted(folder.iterdir()):
+                try:
+                    path, record = _checked(root, scene_id, entry.name)
+                    rows.append({**record, "approved": _approved(path, record),
+                                 "matches_plan": record["input_sha256"] == fingerprint})
+                except (OSError, ValueError, KeyError):
+                    rows.append({"version": entry.name, "approved": False, "matches_plan": False,
+                                 "status": "unreadable_or_modified"})
+        result[scene_id] = rows
+    return result
+
+
+def _srt_seconds(value):
+    h, m, s = value.replace(",", ".").split(":")
+    return int(h) * 3600 + int(m) * 60 + float(s)
+
+
+def _shift_captions(text, offset, limit, entries):
+    for block in text.strip().split("\n\n"):
+        lines = block.splitlines()
+        if len(lines) < 3 or " --> " not in lines[1]:
+            raise ValueError("Invalid clip captions")
+        start, end = map(_srt_seconds, lines[1].split(" --> "))
+        if not 0 <= start < end <= limit + .1:
+            raise ValueError("Caption timing outside clip")
+        entries.append(f"{len(entries)+1}\n{timestamp(offset+start)} --> {timestamp(offset+min(end,limit))}\n" +
+                       "\n".join(lines[2:]) + "\n")
+
+
+def assemble_approved(plan, workspace, versions, resolution=360):
+    """Assemble only explicitly selected, approved, current versions in plan order."""
+    root = _workspace(workspace)
+    if type(resolution) is not int or resolution not in (360, 720, 1080):
+        raise ValueError("Unsupported resolution")
+    normalized = validate(plan)
+    if normalized.get("schema_version") != 1 or not isinstance(versions, dict):
+        raise ValueError("Scene plan and selected versions required")
+    if set(versions) != {s["scene_id"] for s in normalized["scenes"]}:
+        raise ValueError("Select exactly one approved version per scene")
+    selected, entries, cursor = [], [], 0.
+    w, h = ((resolution, resolution*16//9) if normalized["format"] == "vertical"
+            else (resolution*16//9, resolution))
+    w, h = w//2*2, h//2*2
+    for scene in normalized["scenes"]:
+        scene_id = scene["scene_id"]
+        _, fingerprint = _input(normalized, scene_id, resolution)
+        folder, record = _checked(root, scene_id, versions[scene_id])
+        if not _approved(folder, record):
+            raise ValueError(f"Scene {scene_id} is not approved")
+        if record["input_sha256"] != fingerprint or not record["media_request_fulfilled"]:
+            raise ValueError(f"Scene {scene_id} approval is stale or media is unfulfilled")
+        quality = inspect_export(folder / "final.mp4", w, h)
+        seconds = quality["duration"]
+        _shift_captions((folder / "captions.srt").read_text(encoding="utf-8"), cursor, seconds, entries)
+        selected.append((folder, {**record, "start_seconds": round(cursor, 6), "duration_seconds": seconds}))
+        cursor += seconds
+    if cursor >= 599:
+        raise ValueError("Combined video exceeds duration limit")
+    storage_check(root)
+    exports = _directory(root, "exports", _ID)
+    if len(list(exports.iterdir())) >= MAX_EXPORTS:
+        raise ValueError("Workspace export limit reached")
+    export_id = uuid.uuid4().hex
+    out = _directory(exports, export_id, _VERSION)
+    try:
+        names = []
+        for i, (folder, _) in enumerate(selected):
+            name = f"clip-{i:02}.mp4"
+            os.link(folder / "final.mp4", out / name)
+            names.append(name)
+        (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
+        run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
+             "-c", "copy", "-movflags", "+faststart", "final.mp4"], cwd=out, timeout=180)
+        quality = inspect_export(out / "final.mp4", w, h)
+        # Check full decode, not merely container metadata.
+        run(["ffmpeg", "-v", "error", "-xerror", "-i", "final.mp4", "-f", "null", "-"], cwd=out, timeout=180)
+        if abs(quality["duration"] - cursor) > max(.15, .05*len(selected)):
+            raise RuntimeError("Assembled duration does not match selected clips")
+        (out / "captions.srt").write_text("\n".join(entries), encoding="utf-8")
+        for name in names + ["concat.txt"]:
+            (out / name).unlink()
+        result = {"export_id": export_id, "quality": quality, "clips": [r for _, r in selected],
+                  "video_sha256": _sha(out / "final.mp4"), "assembly": "stream_copy",
+                  "editorially_verified": False}
+        atomic_json(out / "result.json", result)
+        return result
+    except Exception:
+        shutil.rmtree(out)
+        raise
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    for name in ("render", "approve", "assemble", "status"):
+        cmd = sub.add_parser(name)
+        cmd.add_argument("--workspace", type=Path, required=True)
+        if name != "approve":
+            cmd.add_argument("--plan", type=Path, required=True)
+            cmd.add_argument("--resolution", type=int, choices=[360,720,1080], default=360)
+        if name in ("render", "approve"):
+            cmd.add_argument("--scene-id", required=True)
+        if name == "approve":
+            cmd.add_argument("--version", required=True)
+        if name == "assemble":
+            cmd.add_argument("--versions", type=Path, required=True)
+    args = parser.parse_args()
+    if args.command == "approve":
+        result = approve_clip(args.workspace, args.scene_id, args.version)
+    elif args.command == "render":
+        result = render_clip(_load(args.plan), args.workspace, args.scene_id, args.resolution)
+    elif args.command == "status":
+        result = clip_status(_load(args.plan), args.workspace, args.resolution)
+    else:
+        result = assemble_approved(_load(args.plan), args.workspace, _load(args.versions), args.resolution)
+    print(json.dumps(result, indent=2, ensure_ascii=False))
+
+
+if __name__ == "__main__":
+    main()
