@@ -120,7 +120,7 @@ def render_clip(plan, workspace, scene_id, resolution=360):
         result = render(spec, folder, resolution)
         evidence = result["visual_sources"][0]
         record = {"schema_version": 1, "scene_id": scene_id, "version": version,
-                  "input_sha256": fingerprint, "resolution": resolution,
+                  "input_sha256": fingerprint, "resolution": resolution, "evaluation_required": True,
                   "video_sha256": _sha(folder / "final.mp4"),
                   "captions_sha256": _sha(folder / "captions.srt"),
                   "quality": result["quality"], "visual_source": evidence,
@@ -131,7 +131,9 @@ def render_clip(plan, workspace, scene_id, resolution=360):
             if path.name not in {"final.mp4", "captions.srt", "result.json"} and path.is_file():
                 path.unlink()
         atomic_json(folder / "clip.json", record)
-        return record
+        from .clip_quality import evaluate_clip
+        evaluation = evaluate_clip(plan, root, scene_id, version, resolution)
+        return {**record, "evaluation": evaluation}
     except Exception:
         shutil.rmtree(folder)
         raise
@@ -143,6 +145,7 @@ def approve_clip(workspace, scene_id, version):
     folder, record = _checked(root, scene_id, version)
     if not record["media_request_fulfilled"]:
         raise ValueError("Requested media was not fulfilled; regenerate rather than approve a fallback")
+    _enforce_evaluation(folder, record)
     approval = {"scene_id": scene_id, "version": version,
                 "input_sha256": record["input_sha256"], "video_sha256": record["video_sha256"],
                 "captions_sha256": record["captions_sha256"]}
@@ -150,6 +153,21 @@ def approve_clip(workspace, scene_id, version):
         raise ValueError("Workspace symlinks are not supported")
     atomic_json(folder / "approval.json", approval)
     return approval
+
+
+def _enforce_evaluation(folder, record):
+    # Legacy versions can still be reviewed by an operator; newly generated
+    # versions always have an evaluation. Never ignore a known blocking issue.
+    path = folder / "evaluation.json"
+    if not path.exists() and record.get("evaluation_required"):
+        raise ValueError("Clip evaluation is missing")
+    if path.exists():
+        evaluation = _load(path)
+        if any(evaluation.get(k) != record[k] for k in
+               ("scene_id", "version", "input_sha256", "video_sha256", "captions_sha256")):
+            raise ValueError("Clip evaluation is stale")
+        if evaluation.get("status") != "review_required":
+            raise ValueError("Clip has blocking quality findings")
 
 
 def _approved(folder, record):
@@ -224,6 +242,7 @@ def assemble_approved(plan, workspace, versions, resolution=360):
         folder, record = _checked(root, scene_id, versions[scene_id])
         if not _approved(folder, record):
             raise ValueError(f"Scene {scene_id} is not approved")
+        _enforce_evaluation(folder, record)
         if record["input_sha256"] != fingerprint or not record["media_request_fulfilled"]:
             raise ValueError(f"Scene {scene_id} approval is stale or media is unfulfilled")
         quality = inspect_export(folder / "final.mp4", w, h)
