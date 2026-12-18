@@ -2,3 +2,5 @@
 kokoro>=0.9.4,<1
 soundfile>=0.12,<1
 numpy>=1.26,<3
+# Last successful CPU narration runtime; 2.16 removed torch.jit.script used by the spaCy plugin.
+torch==2.15.0
