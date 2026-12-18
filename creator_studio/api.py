@@ -64,6 +64,17 @@ def create_job(project:Project):
     except RuntimeError as exc:
         raise HTTPException(429,str(exc)) from exc
 
+@app.post("/jobs/scene-plan",status_code=202)
+def create_scene_plan_job(plan: dict):
+    try:
+        if plan.get("schema_version") != 1:
+            raise ValueError("Provide scene plan schema_version 1")
+        return submit(plan)
+    except ValueError as exc:
+        raise HTTPException(400,str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(429,str(exc)) from exc
+
 @app.get("/jobs/{job_id}")
 def get_job(job_id:str):
     try:
@@ -86,3 +97,4 @@ def asset(job_id:str,asset:str):
     if not (folder/name).is_file():
         raise HTTPException(404,"Output missing")
     return FileResponse(folder/name,media_type=mime)
+

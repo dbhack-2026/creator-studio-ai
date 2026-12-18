@@ -30,6 +30,14 @@ def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical"
     return submit(dict(title=title,scenes=scenes,format=format,voice=voice,tts=tts,stock=stock))
 
 @mcp.tool()
+def create_video_from_plan(plan: dict[str, Any]) -> dict:
+    """Submit a version 1 declarative scene plan; stable scene IDs, subject/action/setting,
+    narration, and per-scene stock or original_graphic media strategy. No publishing."""
+    if plan.get("schema_version") != 1:
+        raise ValueError("Provide scene plan schema_version 1")
+    return submit(plan)
+
+@mcp.tool()
 def get_job_status(job_id:str)->dict:
     """Return persisted render status, credits for source footage, and local preview path if complete."""
     return status(job_id)
@@ -60,3 +68,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

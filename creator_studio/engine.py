@@ -33,6 +33,11 @@ MAX_BYTES = 80 * 1024 * 1024
 VOICES = {"af_heart", "am_michael", "bf_emma", "bm_george"}
 
 def validate(spec: dict) -> dict:
+    if not isinstance(spec, dict):
+        raise ValueError("Project must be an object")
+    if "schema_version" in spec:
+        from .scene_contract import compile_plan
+        return compile_plan(spec, validate)
     title = str(spec.get("title", "")).strip()
     if not title or len(title) > 160:
         raise ValueError("Title must be 1–160 characters")
@@ -637,6 +642,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         segments.append(segment.name)
         actual = duration(segment)
         visual_sources[-1]["duration_seconds"] = actual
+        if "schema_version" in spec:
+            kind = visual_sources[-1]["kind"]
+            fulfilled = (kind == "original_motion_graphic" if scene["media_strategy"] == "original_graphic"
+                         else kind in ("stock_footage", "licensed_photo"))
+            visual_sources[-1].update(
+                scene_id=scene["scene_id"], requested_media=scene["media_strategy"],
+                requested_subject=scene["subject"], requested_action=scene["action"],
+                requested_setting=scene["setting"], media_request_fulfilled=fulfilled,
+                start_seconds=round(cursor, 6), segment=segment.name)
         part, index, measured = timed_captions(scene["narration"], timings, cursor, actual, index)
         measured_caption_scenes += int(measured)
         entries.extend(part)
@@ -665,6 +679,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["provenance"] = [{"scene_index": i, "claim": scene["narration"],
                              "source_url": scene.get("source_url"), "verification": "unverified"}
                             for i, scene in enumerate(spec["scenes"])]
+    if "schema_version" in spec:
+        result["scene_contract_version"] = spec["schema_version"]
+        result["scene_contract_review"] = {
+            "all_media_requests_fulfilled": all(s["media_request_fulfilled"] for s in visual_sources),
+            "semantic_fidelity_verified": False,
+            "timing": "measured encoded scene durations",
+            "segment_retention": "local intermediates may be removed by cloud cleanup"}
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
     if measured_caption_scenes:
@@ -683,4 +704,5 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                                         continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
     return result
+
 

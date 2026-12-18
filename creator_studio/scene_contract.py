@@ -1,0 +1,77 @@
+"""Versioned, topic-independent, declarative scene input. No execution or URLs."""
+from __future__ import annotations
+
+import re
+
+PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes"}
+SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
+                "media_strategy", "graphic", "query", "visual"}
+
+
+def _text(value, field, maximum, required=True):
+    if not isinstance(value, str) or any(ord(c) < 32 for c in value):
+        raise ValueError(f"{field} must be text without control characters")
+    value = " ".join(value.split())
+    if len(value) > maximum or (required and not value):
+        raise ValueError(f"Invalid {field} length")
+    return value
+
+
+def compile_plan(plan, validate_legacy):
+    """Normalize v1 and delegate all existing rendering constraints to the engine.
+
+    Idempotent: queued jobs may validate their persisted normalized plan again.
+    """
+    if not isinstance(plan, dict) or set(plan) - PROJECT_FIELDS:
+        raise ValueError("Unknown scene plan fields")
+    if type(plan.get("schema_version")) is not int or plan["schema_version"] != 1:
+        raise ValueError("Unsupported scene plan version")
+    if type(plan.get("stock", False)) is not bool:
+        raise ValueError("stock must be a boolean")
+    title = _text(plan.get("title"), "title", 160)
+    for key, default, allowed in (
+        ("format", "vertical", ("vertical", "landscape")),
+        ("voice", "bm_george", ("af_heart", "am_michael", "bf_emma", "bm_george")),
+        ("tts", "espeak", ("espeak", "kokoro")),
+    ):
+        if plan.get(key, default) not in allowed:
+            raise ValueError(f"Unsupported {key}")
+    scenes = plan.get("scenes")
+    if not isinstance(scenes, list) or not 1 <= len(scenes) <= 30:
+        raise ValueError("Provide 1–30 scenes")
+    ids, metadata, legacy_scenes = set(), [], []
+    for scene in scenes:
+        if not isinstance(scene, dict) or set(scene) - SCENE_FIELDS:
+            raise ValueError("Unknown scene fields")
+        identity = scene.get("scene_id")
+        if not isinstance(identity, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", identity) or identity in ids:
+            raise ValueError("Each scene_id must be unique and contain only letters, digits, hyphens or underscores")
+        ids.add(identity)
+        subject = _text(scene.get("subject"), "subject", 60)
+        action = _text(scene.get("action"), "action", 35)
+        setting = _text(scene.get("setting"), "setting", 23)
+        strategy = scene.get("media_strategy")
+        if strategy not in ("stock", "original_graphic"):
+            raise ValueError("Unsupported media_strategy")
+        query = f"{subject} {action} {setting}" if strategy == "stock" else ""
+        if scene.get("query", query) != query or scene.get("visual", "auto") != "auto":
+            raise ValueError("Query and visual are compiler-managed")
+        raw = {"narration": _text(scene.get("narration"), "narration", 350),
+               "heading": _text(scene.get("heading", ""), "heading", 100, False),
+               "query": query, "visual": "auto"}
+        if strategy == "stock":
+            if not plan.get("stock", False) or scene.get("graphic") is not None:
+                raise ValueError("Stock scene requires stock opt-in and no standalone graphic")
+        else:
+            graphic = scene.get("graphic")
+            if not isinstance(graphic, dict) or graphic.get("placement", "standalone") != "standalone":
+                raise ValueError("Original graphic requires a standalone graphic")
+            raw["graphic"] = graphic
+        legacy_scenes.append(raw)
+        metadata.append(dict(scene_id=identity, subject=subject, action=action,
+                             setting=setting, media_strategy=strategy))
+    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes")},
+                              "title": title, "scenes": legacy_scenes})
+    for scene, meta in zip(legacy["scenes"], metadata):
+        scene.update(meta)
+    return {"schema_version": 1, **legacy}
