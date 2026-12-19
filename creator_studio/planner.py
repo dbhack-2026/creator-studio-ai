@@ -82,3 +82,84 @@ def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str
         "keywords":list(dict.fromkeys(re.findall(r"[a-zA-Z0-9]+",topic.lower())))[:8],
         "provenance":provenance,"review_required":True,"research_verified":False,
         "method":"offline template; supplied facts are not independently verified"}}
+
+
+
+def plan_script(title: str, script: str, *, stock=False, tts="espeak",
+                voice="bm_george", format="vertical") -> dict:
+    """Convert a user-authored English script into the existing adaptive contract.
+
+    This is deterministic, not factual research or a language model. All
+    narration and graphic labels come from the supplied script.
+    """
+    from .motion_design import validate_graphic
+    from .storycraft import caption_blocks
+
+    if not isinstance(title, str) or not isinstance(script, str):
+        raise ValueError("Title and script must be text")
+    title = " ".join(title.split())
+    script = " ".join(script.split())
+    if not 1 <= len(title) <= 160 or not 1 <= len(script) <= 9000:
+        raise ValueError("Title/script outside supported length")
+    if type(stock) is not bool:
+        raise ValueError("stock must be boolean")
+
+    def labels_for(text):
+        words = text.split()
+        # Prefer an actual clause boundary; fallback to bounded contiguous
+        # spoken phrases, never invent information or omit narration.
+        options = []
+        blocks = caption_blocks(text, max_words=5, max_chars=40)
+        if len(blocks) >= 2:
+            options.append([" ".join(blocks[0]), " ".join(blocks[-1])])
+        for n in range(min(5, len(words)//2), 0, -1):
+            options.append([" ".join(words[:n]), " ".join(words[-n:])])
+        for labels in options:
+            try:
+                return validate_graphic({"layout":"sequence","labels":labels}, text)["labels"]
+            except ValueError:
+                continue
+        raise ValueError("A scene needs two distinct spoken phrases; expand the script")
+
+    # Sentence boundaries preserve the supplied words. Long sentences are
+    # subdivided at word boundaries without changing the actual utterance.
+    chunks = []
+    for sentence in re.split(r"(?<=[.!?])\s+", script):
+        pending = []
+        for word in sentence.split():
+            if len(word) > 120:
+                raise ValueError("Script contains an excessively long token")
+            if pending and (len(pending) >= 16 or len(" ".join(pending + [word])) > 240):
+                chunks.append(" ".join(pending))
+                pending = []
+            pending.append(word)
+        if pending:
+            chunks.append(" ".join(pending))
+    # Attach short fragments to the next/previous beat where possible.
+    merged = []
+    for chunk in chunks:
+        if merged and (len(chunk.split()) < 3 or len(merged[-1].split()) < 3):
+            joined = merged[-1] + " " + chunk
+            if len(joined) <= 350 and len(joined.split()) <= 42:
+                merged[-1] = joined
+                continue
+        merged.append(chunk)
+    if not 1 <= len(merged) <= 30:
+        raise ValueError("Script exceeds the 30-scene limit")
+    subject = title[:60].strip()
+    scenes = []
+    for index, text in enumerate(merged, 1):
+        labels = labels_for(text)
+        if re.search(r"\b(versus|whereas|compared (?:with|to)|rather than|in contrast)\b", text, re.I):
+            goal, layout = "compare", "comparison"
+        elif re.search(r"\b(first|then|next|finally|after|before|step|process)\b", text, re.I):
+            goal, layout = "explain_process", "sequence"
+        else:
+            goal, layout = "show_action", "sequence"
+        action = labels[0][:35].strip()
+        scenes.append({"scene_id":f"scene-{index:02}", "narration":text,
+                       "subject":subject, "action":action, "setting":"context",
+                       "heading":labels[0], "media_strategy":"adaptive",
+                       "visual_goal":goal, "graphic":{"layout":layout,"labels":labels}})
+    return validate({"schema_version":1,"title":title,"scenes":scenes,
+                     "stock":stock,"tts":tts,"voice":voice,"format":format})

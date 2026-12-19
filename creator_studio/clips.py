@@ -224,6 +224,15 @@ def _shift_captions(text, offset, limit, entries):
 
 def assemble_approved(plan, workspace, versions, resolution=360):
     """Assemble only explicitly selected, approved, current versions in plan order."""
+    return _assemble(plan, workspace, versions, resolution, draft=False)
+
+
+def assemble_preview(plan, workspace, versions, resolution=360):
+    """Create a local unapproved review draft without weakening final approval."""
+    return _assemble(plan, workspace, versions, resolution, draft=True)
+
+
+def _assemble(plan, workspace, versions, resolution, *, draft):
     root = _workspace(workspace)
     if type(resolution) is not int or resolution not in (360, 720, 1080):
         raise ValueError("Unsupported resolution")
@@ -240,25 +249,29 @@ def assemble_approved(plan, workspace, versions, resolution=360):
         scene_id = scene["scene_id"]
         _, fingerprint = _input(normalized, scene_id, resolution)
         folder, record = _checked(root, scene_id, versions[scene_id])
-        if not _approved(folder, record):
+        approved = _approved(folder, record)
+        if not draft and not approved:
             raise ValueError(f"Scene {scene_id} is not approved")
+        if draft and not (folder / "evaluation.json").is_file():
+            raise ValueError(f"Scene {scene_id} needs evaluation before preview")
         _enforce_evaluation(folder, record)
         if record["input_sha256"] != fingerprint or not record["media_request_fulfilled"]:
             raise ValueError(f"Scene {scene_id} approval is stale or media is unfulfilled")
         quality = inspect_export(folder / "final.mp4", w, h)
         seconds = quality["duration"]
         _shift_captions((folder / "captions.srt").read_text(encoding="utf-8"), cursor, seconds, entries)
-        selected.append((folder, {**record, "start_seconds": round(cursor, 6), "duration_seconds": seconds}))
+        selected.append((folder, {**record, "approved": approved, "start_seconds": round(cursor, 6), "duration_seconds": seconds}))
         cursor += seconds
     if cursor >= 599:
         raise ValueError("Combined video exceeds duration limit")
     storage_check(root)
-    exports = _directory(root, "exports", _ID)
+    exports = _directory(root, "previews" if draft else "exports", _ID)
     if len(list(exports.iterdir())) >= MAX_EXPORTS:
         raise ValueError("Workspace export limit reached")
     export_id = uuid.uuid4().hex
     out = _directory(exports, export_id, _VERSION)
     try:
+        video_name = "preview.mp4" if draft else "final.mp4"
         names = []
         for i, (folder, _) in enumerate(selected):
             name = f"clip-{i:02}.mp4"
@@ -266,18 +279,34 @@ def assemble_approved(plan, workspace, versions, resolution=360):
             names.append(name)
         (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
         run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
-             "-c", "copy", "-movflags", "+faststart", "final.mp4"], cwd=out, timeout=180)
-        quality = inspect_export(out / "final.mp4", w, h)
+             "-c", "copy", "-movflags", "+faststart", video_name], cwd=out, timeout=180)
+        quality = inspect_export(out / video_name, w, h)
         # Check full decode, not merely container metadata.
-        run(["ffmpeg", "-v", "error", "-xerror", "-i", "final.mp4", "-f", "null", "-"], cwd=out, timeout=180)
+        run(["ffmpeg", "-v", "error", "-xerror", "-i", video_name, "-f", "null", "-"], cwd=out, timeout=180)
         if abs(quality["duration"] - cursor) > max(.15, .05*len(selected)):
             raise RuntimeError("Assembled duration does not match selected clips")
         (out / "captions.srt").write_text("\n".join(entries), encoding="utf-8")
         for name in names + ["concat.txt"]:
             (out / name).unlink()
+        from .caption_audit import audit_captions
+        from .editorial import review_shots
+        from .quality import inspect_audio
+        from .frame_motion import review_export_motion
         result = {"export_id": export_id, "quality": quality, "clips": [r for _, r in selected],
-                  "video_sha256": _sha(out / "final.mp4"), "assembly": "stream_copy",
+                  "video": video_name, "review_status": "draft_not_approved" if draft else "operator_approved",
+                  "video_sha256": _sha(out / video_name), "assembly": "stream_copy",
+                  "caption_audit": audit_captions(out / "captions.srt", quality["duration"]),
+                  "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
                   "editorially_verified": False}
+        timeline = [{**r["visual_source"], "duration_seconds":r["duration_seconds"]}
+                    for _,r in selected]
+        motion = review_export_motion(out / video_name, timeline, quality["duration"], audit_duplicates=True)
+        result["duplicate_review"] = motion.pop("duplicate_review", {"status":"unavailable"})
+        result["motion_review"] = motion
+        try:
+            result["audio_audit"] = inspect_audio(out / video_name)
+        except Exception:
+            result["audio_audit"] = {"status": "unavailable"}
         atomic_json(out / "result.json", result)
         return result
     except Exception:

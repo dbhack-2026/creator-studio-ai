@@ -110,7 +110,7 @@ def timestamp(seconds: float) -> str:
 def captions_for(text: str, start: float, length: float, index: int) -> tuple[list[str], int]:
     # Sentence/phrase timing is proportional within a measured scene, not word alignment.
     words = text.split()
-    blocks = caption_blocks(text)
+    blocks = caption_blocks(text, duration=length)
     if not words:
         return [], index
     elapsed = 0
