@@ -398,6 +398,18 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         interval_evidence = None
         alternatives = 0
         graphic = scene.get("graphic")
+        adaptive = scene.get("media_strategy") == "adaptive"
+        adaptive_attempts = 0
+        adaptive_route = adaptive_reason = None
+        authored_graphic = graphic
+        if adaptive:
+            from .visual_strategy import route
+            adaptive_route, adaptive_reason = route(scene, stock_enabled=spec["stock"],
+                                                    verifier_available=verifier is not None)
+            if adaptive_route == "stock":
+                graphic = None
+            elif adaptive_route == "hybrid":
+                graphic = {**graphic, "placement": "overlay"}
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         if (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
             try:
@@ -425,6 +437,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     providers.insert(0, lambda: web_handoff.candidates(handoff_entries, scene["query"], scene["narration"]))
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
                 for match in iter_stock_candidates(providers, used_stock, length, previous, stop_after_provider=lambda: deferred is not None):
+                    if adaptive:
+                        if adaptive_attempts >= 6:
+                            break
+                        adaptive_attempts += 1
+                        # Adaptive visual substitution requires pixel admission;
+                        # do not silently use unverified authored assets instead.
+                        if match.get("kind") == "image" or not requires_pixel_gate(match):
+                            continue
                     if deferred is not None:
                         if match.get("kind")=="image" or alternatives>=2 or not motion_budget.reserve_alternative():
                             break
@@ -546,6 +566,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             i, provider, stage, type(exc).__name__)
                         visual.unlink(missing_ok=True)
                         continue
+                    if adaptive and (semantic_evidence or {}).get("accepted") is not True:
+                        visual.unlink(missing_ok=True)
+                        continue
                     if match.get("kind") != "image" and motion_budget.enabled:
                         if candidate_motion is None:
                             candidate_motion = motion_budget.assess(visual, clip_seconds, length, (w,h))
@@ -582,13 +605,35 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     selected_studio=selected_original and match.get("visual_type")=="studio_3d"
                     use_stock=not use_photo
                 if not (use_stock or use_photo):
-                    warnings.append(f"Scene {i}: no unused usable stock footage; using title card")
+                    warnings.append(f"Scene {i}: no unused usable stock footage; " + ("using authored alternative" if adaptive else "using title card"))
             except Exception as exc:
-                warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); using title card")
+                warnings.append(f"Scene {i}: stock unavailable ({type(exc).__name__}); " + ("using authored alternative" if adaptive else "using title card"))
+        if adaptive and adaptive_route in ("stock", "hybrid") and not (use_stock or use_photo):
+            adaptive_route, adaptive_reason = "original_graphic", "no_admitted_moving_media"
+            graphic, overlay_requested = authored_graphic, False
+            selected_match = semantic_evidence = asset_identity = asset_subject = motion_selection = interval_evidence = None
+        elif adaptive and adaptive_route in ("stock", "hybrid"):
+            adaptive_reason = "admitted_moving_media"
         reveal = ""
         annotations = []
         if overlay_requested and (use_stock or use_photo):
-            annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
+            if adaptive:
+                try:
+                    annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
+                except (ValueError, OSError):
+                    annotations = []
+                if len(annotations) != len(graphic["labels"]):
+                    # Incomplete annotations must not be counted as hybrid.
+                    adaptive_route, adaptive_reason = "original_graphic", "annotations_unavailable"
+                    graphic, overlay_requested, annotations = authored_graphic, False, []
+                    if asset_identity is not None:
+                        used_stock.discard(asset_identity)
+                        credits.pop()
+                    use_stock = use_photo = selected_original = selected_studio = False
+                    selected_match = semantic_evidence = asset_identity = asset_subject = motion_selection = interval_evidence = None
+                    source_start = 0.
+            else:
+                annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         if graphic and not overlay_requested:
@@ -644,8 +689,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         visual_sources[-1]["duration_seconds"] = actual
         if "schema_version" in spec:
             kind = visual_sources[-1]["kind"]
-            fulfilled = (kind == "original_motion_graphic" if scene["media_strategy"] == "original_graphic"
-                         else kind in ("stock_footage", "licensed_photo"))
+            if adaptive:
+                from .visual_strategy import evidence
+                fulfilled = (kind == "original_motion_graphic" if adaptive_route == "original_graphic"
+                             else kind == "stock_footage" and (semantic_evidence or {}).get("accepted") is True
+                             and (adaptive_route != "hybrid" or len(annotations) == len(graphic["labels"])))
+                visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason, adaptive_attempts))
+            else:
+                fulfilled = (kind == "original_motion_graphic" if scene["media_strategy"] == "original_graphic"
+                             else kind in ("stock_footage", "licensed_photo"))
             visual_sources[-1].update(
                 scene_id=scene["scene_id"], requested_media=scene["media_strategy"],
                 requested_subject=scene["subject"], requested_action=scene["action"],

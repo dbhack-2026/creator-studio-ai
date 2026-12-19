@@ -93,6 +93,8 @@ def assess_clip(path, captions, spec, record):
             issue("still_photo", "review", "Check whether moving footage is needed.")
     elif source.get("kind") == "original_motion_graphic":
         issue("standalone_graphic", "review", "Assess whether the graphic explains the narration rather than behaving like a slide.")
+    if source.get("allowed_alternative") is True:
+        issue("adaptive_graphic_alternative", "review", "Review whether the authored alternative communicates the intended visual goal.")
     if spec["tts"] != "kokoro":
         issue("preview_voice", "review", "Use neural narration for a release candidate and review pronunciation.")
     blocking = [i for i in issues if i["severity"] == "blocking"]

@@ -1,0 +1,29 @@
+"""Conservative, topic-independent routing for explicitly adaptive scenes."""
+
+GOALS = ("show_action", "explain_process", "compare")
+
+
+def route(scene, *, stock_enabled, verifier_available):
+    """Choose only capabilities that the existing renderer really supports.
+
+    One shot is insufficient evidence for a two-sided comparison. Prefer a
+    spoken-label comparison graphic. Other goals permit verified photographic
+    media; a user-authored standalone graphic is the explicit alternative.
+    """
+    goal = scene["visual_goal"]
+    if goal == "compare":
+        return "original_graphic", "comparison_layout_preferred"
+    if not stock_enabled:
+        return "original_graphic", "stock_not_enabled"
+    if not verifier_available:
+        return "original_graphic", "semantic_model_unavailable"
+    return ("stock" if goal == "show_action" else "hybrid"), "try_verified_media"
+
+
+def evidence(goal, selected, reason, attempts):
+    return {
+        "visual_goal": goal, "selected_strategy": selected,
+        "strategy_reason": reason, "stock_candidates_considered": attempts,
+        "allowed_alternative": selected == "original_graphic" and goal != "compare",
+        "editorial_quality_verified": False,
+    }

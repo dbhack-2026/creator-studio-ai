@@ -1,0 +1,32 @@
+# Adaptive visual strategy v1
+
+A Scene Plan v1 scene may explicitly opt into `media_strategy: "adaptive"` with one of three visual goals. The scene still requires a validated standalone graphic with distinct narration-grounded labels. No topic-specific branches, arbitrary URLs, or paid generation calls are introduced.
+
+| Goal | Preferred visual | Explicit alternative |
+|---|---|---|
+| show_action | Semantically admitted moving footage | Authored standalone graphic |
+| explain_process | Moving footage with timed annotations | Authored sequence graphic |
+| compare | Authored comparison graphic | Same, no discovery necessary |
+
+For example:
+
+```json
+{
+  "scene_id": "explain",
+  "subject": "dough",
+  "action": "ferments",
+  "setting": "kitchen",
+  "narration": "Mix flour and let dough rise.",
+  "media_strategy": "adaptive",
+  "visual_goal": "explain_process",
+  "graphic": {"layout": "sequence", "labels": ["Mix flour", "dough rise"]}
+}
+```
+
+Add that scene to an existing Scene Plan v1. Set project-level `stock: true` only to authorize stock retrieval. The existing local semantic model must be configured to attempt adaptive stock. Without stock opt-in, the model, or admitted moving footage, the renderer uses the authored alternative without inventing a different subject. Existing rights/provider gates are unchanged, and adaptive moving footage additionally requires sampled subject and narration admission. This release does not attempt still-photo candidates or unverified studio assets for adaptive footage. Six candidates at most are considered per adaptive scene; existing motion selection and storage limits remain.
+
+Hybrid overlays are drawn using the existing timed narration-grounded annotations. If the complete expected set cannot be produced, the renderer instead creates the authored standalone graphic, dropping credit and identity for the unused asset. No strict stock request is silently converted; existing `stock` and `original_graphic` behavior is unchanged.
+
+The output evidence records the requested visual goal, selected strategy, reason and candidate count. For adaptive scenes, fulfillment means the explicit allowed strategy was rendered, not that the intended action was semantically established by the graphic. The quality evaluator flags an adaptive alternative for editorial review. Semantic admission is a sampled model heuristic, not a guarantee of relevance or artistic quality. Approval remains explicit. Clip fingerprints stay bound to the unchanged plan and stock opt-in, so adaptive routing can choose a different supported strategy without requiring a new scene ID.
+
+Tests use actual local FFmpeg encodes, a synthetic moving fixture and stubbed semantic admission for verified-path branching. No test claims to establish real-world footage relevance or professional quality. Future work: stronger dynamic animation and illustration capabilities, automatic visual-goal planning, perceptual ranking and actual semantic model integration tests.

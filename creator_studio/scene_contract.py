@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import re
+from .visual_strategy import GOALS
 
 PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
-                "media_strategy", "graphic", "query", "visual"}
+                "media_strategy", "graphic", "query", "visual", "visual_goal"}
 
 
 def _text(value, field, maximum, required=True):
@@ -51,9 +52,11 @@ def compile_plan(plan, validate_legacy):
         action = _text(scene.get("action"), "action", 35)
         setting = _text(scene.get("setting"), "setting", 23)
         strategy = scene.get("media_strategy")
-        if strategy not in ("stock", "original_graphic"):
+        if strategy not in ("stock", "original_graphic", "adaptive"):
             raise ValueError("Unsupported media_strategy")
-        query = f"{subject} {action} {setting}" if strategy == "stock" else ""
+        query = f"{subject} {action} {setting}" if strategy in ("stock", "adaptive") else ""
+        if strategy != "adaptive" and "visual_goal" in scene:
+            raise ValueError("visual_goal requires adaptive strategy")
         if scene.get("query", query) != query or scene.get("visual", "auto") != "auto":
             raise ValueError("Query and visual are compiler-managed")
         raw = {"narration": _text(scene.get("narration"), "narration", 350),
@@ -67,9 +70,19 @@ def compile_plan(plan, validate_legacy):
             if not isinstance(graphic, dict) or graphic.get("placement", "standalone") != "standalone":
                 raise ValueError("Original graphic requires a standalone graphic")
             raw["graphic"] = graphic
+        goal = None
+        if strategy == "adaptive":
+            goal = scene.get("visual_goal")
+            if goal not in GOALS:
+                raise ValueError("Adaptive scene requires a supported visual_goal")
+            if goal == "compare" and graphic.get("layout") != "comparison":
+                raise ValueError("Comparison goal requires a comparison graphic")
+            if goal == "explain_process" and graphic.get("layout") != "sequence":
+                raise ValueError("Process goal requires a sequence graphic")
         legacy_scenes.append(raw)
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
-                             setting=setting, media_strategy=strategy))
+                             setting=setting, media_strategy=strategy,
+                             **({"visual_goal": goal} if goal is not None else {})))
     legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes")},
                               "title": title, "scenes": legacy_scenes})
     for scene, meta in zip(legacy["scenes"], metadata):
