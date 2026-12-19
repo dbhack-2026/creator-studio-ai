@@ -23,7 +23,7 @@ For example:
 }
 ```
 
-Add that scene to an existing Scene Plan v1. Set project-level `stock: true` only to authorize stock retrieval. The existing local semantic model must be configured to attempt adaptive stock. Without stock opt-in, the model, or admitted moving footage, the renderer uses the authored alternative without inventing a different subject. Existing rights/provider gates are unchanged, and adaptive moving footage additionally requires sampled subject and narration admission. This release does not attempt still-photo candidates or unverified studio assets for adaptive footage. Six candidates at most are considered per adaptive scene; existing motion selection and storage limits remain.
+Add that scene to an existing Scene Plan v1. Set project-level `stock: true` only to authorize stock retrieval. The existing local semantic model must be configured to attempt adaptive stock. Without stock opt-in or the model, or when neither moving footage nor a still passes admission, the renderer uses the authored alternative without inventing a different subject. Existing rights/provider gates are unchanged, and adaptive moving footage additionally requires sampled subject and narration admission. Adaptive footage still excludes unverified studio assets. At most six moving candidates and three still candidates are considered per adaptive scene; existing motion selection and storage limits remain.
 
 Hybrid overlays are drawn using the existing timed narration-grounded annotations. If the complete expected set cannot be produced, the renderer instead creates the authored standalone graphic, dropping credit and identity for the unused asset. No strict stock request is silently converted; existing `stock` and `original_graphic` behavior is unchanged.
 
@@ -45,3 +45,21 @@ sequences are bounded, cleaned up, and encoded to the requested resolution.
 Adaptive clip fingerprints change so the old static clips are not silently
 reused. Existing approvals remain immutable but belong to the old version.
 Manual editorial review remains mandatory.
+
+## Verified still context (stock-enabled adaptive clip contract 3)
+
+If moving footage cannot be admitted, reuse the existing photo discovery,
+rights and subject/narration pixel gates. Keep the first admitted still in
+reserve until moving-media discovery is exhausted. Independent bounded
+budgets prevent rejected moving candidates from starving photo discovery.
+Correct EXIF orientation before semantic crop evaluation and reject crops
+with either native dimension below 70% of the target. The existing camera
+filter animates only the admitted still; this is not subject motion.
+
+A still is reported as `photo_context` (show action) or `photo_explainer`
+(process with complete timed annotations). Both require editorial review;
+comparisons remain authored and no strict request is changed. Only the
+selected asset receives credit/identity. Stock-enabled adaptive fingerprints
+are revised; offline and strict clips retain their existing fingerprints.
+Synthetic image and video fixtures exercise real encoded output with
+stubbed semantic admission; production semantic accuracy is not established.

@@ -20,10 +20,11 @@ def route(scene, *, stock_enabled, verifier_available):
     return ("stock" if goal == "show_action" else "hybrid"), "try_verified_media"
 
 
-def evidence(goal, selected, reason, attempts):
+def evidence(goal, selected, reason, attempts, photo_attempts=0):
     return {
         "visual_goal": goal, "selected_strategy": selected,
         "strategy_reason": reason, "stock_candidates_considered": attempts,
-        "allowed_alternative": selected == "original_graphic" and goal != "compare",
+        "photo_candidates_considered": photo_attempts,
+        "allowed_alternative": selected in ("original_graphic", "photo_context", "photo_explainer") and goal != "compare",
         "editorial_quality_verified": False,
     }

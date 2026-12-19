@@ -75,6 +75,69 @@ class AdaptiveStrategyTests(unittest.TestCase):
                     frames.append(image.convert("RGB"))
             self.assertGreater(sum(ImageStat.Stat(ImageChops.difference(*frames)).mean), 3)
 
+    def test_verified_still_fallback_prioritizes_motion_and_preserves_review(self):
+        # Synthetic image/video fixtures exercise real codecs and routing.
+        # Pixel-model acceptance is stubbed, not a claim of factual relevance.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            photo = root / "photo.png"
+            video = root / "motion.mp4"
+            run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=s=720x1280:r=30",
+                 "-frames:v","1","-threads","1",str(photo)])
+            run(["ffmpeg","-v","error","-f","lavfi","-i","testsrc2=s=360x640:r=30",
+                 "-t","8","-c:v","libx264","-threads","1",str(video)])
+            common = {"license":"CC0","photographer":"test fixture","subject":"dough ferments kitchen"}
+            still = {**common,"url":str(photo),"kind":"image","source":"fixture-still"}
+            moving = {**common,"url":str(video),"kind":"video","source":"fixture-motion","duration":8}
+            still_cap = Capability("local","image",lambda:[still])
+            video_cap = Capability("local","video",lambda:[moving])
+            with patch.dict(os.environ, {"CREATOR_SEMANTIC_MODEL":str(root), "CREATOR_LOCAL_MEDIA":str(root),
+                                         "CREATOR_CLOUD":"0", "CREATOR_MOTION_SELECTION":"0"}), \
+                 patch("creator_studio.engine.SemanticVerifier"), \
+                 patch("creator_studio.engine.assess_editorial_image",return_value={"accepted":True}), \
+                 patch("creator_studio.engine.assess_editorial_clip",return_value={"accepted":True}), \
+                 patch("creator_studio.engine.capabilities",return_value=[still_cap]) as caps:
+                clip = render_clip(adaptive("show_action"),root/"workspace","explain")
+                shot = clip["visual_source"]
+                self.assertEqual(shot["selected_strategy"],"photo_context")
+                self.assertEqual(shot["kind"],"licensed_photo")
+                self.assertTrue(shot["media_request_fulfilled"])
+                self.assertTrue(shot["still_context_only"])
+                self.assertFalse(shot["subject_motion_verified"])
+                self.assertIn("adaptive_still_alternative",{x["code"] for x in clip["evaluation"]["issues"]})
+                self.assertFalse(clip["evaluation"]["automatic_approval"])
+                report = render(adaptive(),root/"photo-explainer",360)
+                shot = report["visual_sources"][0]
+                self.assertEqual(shot["selected_strategy"],"photo_explainer")
+                self.assertEqual(shot["annotation_status"],"rendered")
+                self.assertEqual(len(report["credits"]),1)
+                self.assertEqual(shot["photo_candidates_considered"],1)
+                self.assertFalse((root/"photo-explainer"/"photo-fallback-01.png").exists())
+                caps.return_value = [still_cap,video_cap]
+                report = render(adaptive("show_action"),root/"prefer-motion",360)
+                self.assertEqual(report["visual_sources"][0]["selected_strategy"],"stock")
+                self.assertEqual([c["source"] for c in report["credits"]],["fixture-motion"])
+                self.assertFalse((root/"prefer-motion"/"photo-fallback-01.png").exists())
+                caps.return_value = [still_cap]
+                with patch("creator_studio.engine.assess_editorial_image",return_value={"accepted":False}):
+                    report = render(adaptive(),root/"rejected-still",360)
+                self.assertEqual(report["visual_sources"][0]["selected_strategy"],"original_graphic")
+                self.assertFalse(report["credits"])
+                # A small crop must never reach semantic admission.
+                tiny = root/"tiny.png"
+                Image.new("RGB",(80,80),"red").save(tiny)
+                caps.return_value = [Capability("local","image",lambda:[{**still,"url":str(tiny)}])]
+                with patch("creator_studio.engine.assess_editorial_image") as score:
+                    report = render(adaptive(),root/"too-small",360)
+                score.assert_not_called()
+                self.assertEqual(report["visual_sources"][0]["selected_strategy"],"original_graphic")
+                # Six moving candidates cannot starve the independent still budget.
+                caps.return_value = [Capability("local","video",lambda:[
+                    {**moving,"url":str(root/f"missing-{i}.mp4"),"source":f"missing-{i}"} for i in range(8)]),still_cap]
+                report = render(adaptive("show_action"),root/"video-budget",360)
+                self.assertEqual(report["visual_sources"][0]["stock_candidates_considered"],6)
+                self.assertEqual(report["visual_sources"][0]["selected_strategy"],"photo_context")
+
     def test_actual_stock_and_overlay_and_rejection(self):
         # Locally generated synthetic video fixture, not real-world footage.
         # The score admission is stubbed to exercise decision logic; no model

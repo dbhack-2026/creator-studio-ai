@@ -400,6 +400,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         graphic = scene.get("graphic")
         adaptive = scene.get("media_strategy") == "adaptive"
         adaptive_attempts = 0
+        photo_attempts = 0
+        photo_fallback = None
         adaptive_route = adaptive_reason = None
         authored_graphic = graphic
         if adaptive:
@@ -438,12 +440,20 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 previous = visual_sources[-1].get("composition_id") if visual_sources else None
                 for match in iter_stock_candidates(providers, used_stock, length, previous, stop_after_provider=lambda: deferred is not None):
                     if adaptive:
-                        if adaptive_attempts >= 6:
+                        # Separate bounded photo and moving-media budgets. Keep
+                        # an admitted still in reserve while looking for actual footage.
+                        is_image = match.get("kind") == "image"
+                        if adaptive_attempts >= 6 and (photo_fallback is not None or photo_attempts >= 3):
                             break
-                        adaptive_attempts += 1
-                        # Adaptive visual substitution requires pixel admission;
-                        # do not silently use unverified authored assets instead.
-                        if match.get("kind") == "image" or not requires_pixel_gate(match):
+                        if is_image:
+                            if deferred is not None or photo_fallback is not None or photo_attempts >= 3:
+                                continue
+                            photo_attempts += 1
+                        else:
+                            if adaptive_attempts >= 6:
+                                continue
+                            adaptive_attempts += 1
+                        if not requires_pixel_gate(match) or (is_image and match.get("license") == "original"):
                             continue
                     if deferred is not None:
                         if match.get("kind")=="image" or alternatives>=2 or not motion_budget.reserve_alternative():
@@ -478,6 +488,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                             with Image.open(source) as photo:
                                 if photo.width * photo.height > 25000000:
                                     raise ValueError("Image exceeds pixel limit")
+                                if adaptive:
+                                    photo = ImageOps.exif_transpose(photo)
+                                    # Account for the actual delivered crop, not the
+                                    # source dimensions that may be mostly discarded.
+                                    cropped_width = min(photo.width, photo.height * w / h)
+                                    cropped_height = min(photo.height, photo.width * h / w)
+                                    if min(cropped_width / w, cropped_height / h) < .70:
+                                        raise ValueError("Image crop resolution too low")
                                 if verifier is not None and requires_pixel_gate(match):
                                     stage = "image_semantics"
                                     evidence = assess_editorial_image(verification_crop(photo, w, h), scene["query"], scene["narration"], verifier)
@@ -569,6 +587,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     if adaptive and (semantic_evidence or {}).get("accepted") is not True:
                         visual.unlink(missing_ok=True)
                         continue
+                    if adaptive and match.get("kind") == "image":
+                        # The still is useful context, not a demonstrated action.
+                        # Do not spend its credit/identity until selection.
+                        backup = folder/f"photo-fallback-{i:02}.png"
+                        visual.replace(backup)
+                        photo_fallback = (backup, match, semantic_evidence)
+                        if adaptive_attempts >= 6:
+                            break
+                        continue
                     if match.get("kind") != "image" and motion_budget.enabled:
                         if candidate_motion is None:
                             candidate_motion = motion_budget.assess(visual, clip_seconds, length, (w,h))
@@ -594,6 +621,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     backup,selected_match,semantic_evidence,motion_selection,source_start,interval_evidence=deferred
                     visual=folder/f"stock-{i:02}.mp4"
                     backup.replace(visual)
+                if adaptive and photo_fallback is not None:
+                    backup, photo_match, photo_evidence = photo_fallback
+                    if selected_match is None:
+                        selected_match, semantic_evidence = photo_match, photo_evidence
+                        visual = folder/f"photo-{i:02}.png"
+                        backup.replace(visual)
+                    else:
+                        backup.unlink(missing_ok=True)
                 if selected_match is not None:
                     match=selected_match
                     used_stock.add(match.get("source") or match["url"])
@@ -613,7 +648,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             graphic, overlay_requested = authored_graphic, False
             selected_match = semantic_evidence = asset_identity = asset_subject = motion_selection = interval_evidence = None
         elif adaptive and adaptive_route in ("stock", "hybrid"):
-            adaptive_reason = "admitted_moving_media"
+            if use_photo:
+                adaptive_route = "photo_explainer" if overlay_requested else "photo_context"
+                adaptive_reason = "admitted_still_no_moving_media"
+            else:
+                adaptive_reason = "admitted_moving_media"
         reveal = ""
         annotations = []
         if overlay_requested and (use_stock or use_photo):
@@ -658,6 +697,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         if interval_evidence is not None:
             visual_sources[-1].update(source_start_seconds=source_start,
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
+        if adaptive and use_photo:
+            visual_sources[-1].update(composition_method="verified_still_camera_motion",
+                subject_motion_verified=False, still_context_only=True)
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
                 composition_id="graphic:" + (animated_graphic or graphic["layout"]),
@@ -700,9 +742,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             if adaptive:
                 from .visual_strategy import evidence
                 fulfilled = (kind == "original_motion_graphic" if adaptive_route == "original_graphic"
-                             else kind == "stock_footage" and (semantic_evidence or {}).get("accepted") is True
-                             and (adaptive_route != "hybrid" or len(annotations) == len(graphic["labels"])))
-                visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason, adaptive_attempts))
+                             else kind == ("licensed_photo" if adaptive_route in ("photo_context", "photo_explainer") else "stock_footage")
+                             and (semantic_evidence or {}).get("accepted") is True
+                             and (adaptive_route not in ("hybrid", "photo_explainer") or len(annotations) == len(graphic["labels"])))
+                visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason,
+                    adaptive_attempts, photo_attempts))
             else:
                 fulfilled = (kind == "original_motion_graphic" if scene["media_strategy"] == "original_graphic"
                              else kind in ("stock_footage", "licensed_photo"))
