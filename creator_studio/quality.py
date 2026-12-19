@@ -84,3 +84,38 @@ def inspect_audio(path: Path) -> dict:
     return {"integrated_lufs": loudness if valid else None,
             "true_peak_dbtp": peak if valid else None,
             "passes": valid and -20 <= loudness <= -12 and peak <= -0.5}
+
+
+def master_export_audio(path: Path, width: int, height: int) -> dict:
+    """Measure encoded AAC and make at most one audio-only correction.
+
+    AAC encoding can introduce peaks beyond a pre-encode limiter. Keep
+    extra headroom on the correction, preserve the encoded video stream,
+    and replace the original only upon independently measured acceptance.
+    """
+    import tempfile
+    from .audio_mix import MASTER_FILTER
+
+    path = Path(path)
+    before = inspect_audio(path)
+    result = {"status": "passed" if before["passes"] else "unrepairable",
+              "before": before, "after": before, "attempted": False}
+    if before["passes"] or before["integrated_lufs"] is None or before["true_peak_dbtp"] is None:
+        return result
+
+    original = inspect_export(path, width, height)
+    with tempfile.TemporaryDirectory(prefix="audio-master-", dir=path.parent) as temp:
+        candidate = Path(temp) / "corrected.mp4"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-xerror", "-i", str(path),
+                        "-map", "0:v:0", "-map", "0:a:0", "-c:v", "copy",
+                        "-af", MASTER_FILTER, "-c:a", "aac", "-ar", "48000",
+                        "-movflags", "+faststart", str(candidate)],
+                       check=True, capture_output=True, text=True, timeout=180)
+        measured = inspect_audio(candidate)
+        corrected = inspect_export(candidate, width, height)
+        result.update(attempted=True, candidate=measured, status="correction_rejected")
+        # Do not accept duration changes or a failed loudness/peak check.
+        if measured["passes"] and abs(corrected["duration"] - original["duration"]) <= 0.1:
+            candidate.replace(path)
+            result.update(status="corrected", after=measured)
+    return result

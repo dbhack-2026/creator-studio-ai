@@ -2,6 +2,9 @@
 from pathlib import Path
 import json
 
+# Reserve codec headroom; measured post-encode acceptance is unchanged.
+MASTER_FILTER = "loudnorm=I=-16:TP=-3:LRA=11"
+
 def music_config(root):
     root = Path(root).resolve()
     meta = json.loads((root/"music.json").read_text(encoding="utf-8"))
@@ -18,4 +21,4 @@ def mix_filter(seconds):
             "[1:a]aformat=sample_rates=48000:channel_layouts=mono,volume=0.16,"
             f"atrim=duration={seconds:.3f},afade=t=in:d={fade:.3f},afade=t=out:st={seconds-fade:.3f}:d={fade:.3f}[bed];"
             "[bed][key]sidechaincompress=threshold=0.025:ratio=6:attack=20:release=350[duck];"
-            "[voice][duck]amix=inputs=2:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[out]")
+            f"[voice][duck]amix=inputs=2:duration=first:normalize=0,{MASTER_FILTER}[out]")

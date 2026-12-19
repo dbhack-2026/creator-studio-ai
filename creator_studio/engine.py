@@ -12,7 +12,7 @@ from urllib.parse import urlparse, urlsplit
 
 import requests
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-from .quality import frame_duration, scene_filter, caption_filter, inspect_export
+from .quality import frame_duration, scene_filter, caption_filter, inspect_export, master_export_audio
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
 from .visual_plan import capabilities, selection_evidence
@@ -24,7 +24,7 @@ from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, asses
 from .visuals import VISUALS, draw_illustration
 from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph, render_adaptive_graphic
 from .local_media import local_candidates
-from .audio_mix import music_config, mix_filter
+from .audio_mix import MASTER_FILTER, music_config, mix_filter
 from . import commons, openverse, archive_media, pexels, web_handoff, commons_reference
 
 ROOT = Path(os.getenv("CREATOR_DATA", "data")).resolve()
@@ -720,7 +720,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     run(["ffmpeg","-y","-v","error","-f","concat","-safe","1","-i","concat.txt","-c","copy","joined.mp4"],cwd=folder)
     music_root = os.getenv("CREATOR_LOCAL_MUSIC") if not cloud_mode() else None
     audio_input = []
-    audio_filter = ["-af","loudnorm=I=-16:TP=-1.5:LRA=11"]
+    audio_filter = ["-af",MASTER_FILTER]
     if music_root:
         music, credit = music_config(music_root)
         audio_input = ["-stream_loop","-1","-i",str(music)]
@@ -732,9 +732,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
          "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
          *audio_filter,"-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)
+    audio_mastering = master_export_audio(folder/"final.mp4", w, h)
+    if not audio_mastering["after"]["passes"]:
+        warnings.append("Encoded audio did not pass mastering acceptance")
     quality = inspect_export(folder/"final.mp4", w, h)
     result = {"duration":quality["duration"],"width":w,"height":h,"quality":quality,
               "video":"final.mp4","captions":"captions.srt","credits":credits,"warnings":warnings,
+              "audio_mastering":audio_mastering,
               "caption_precision":"estimated phrase timings within measured scene durations"}
     result["provenance"] = [{"scene_index": i, "claim": scene["narration"],
                              "source_url": scene.get("source_url"), "verification": "unverified"}

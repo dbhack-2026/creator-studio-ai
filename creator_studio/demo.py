@@ -80,11 +80,16 @@ def render_demo(args, rows):
         if not finished.is_file() or finished.stat().st_size == 0:
             raise RuntimeError("Finishing did not produce an output")
         candidate = finished
-    from .quality import inspect_export, inspect_audio
+    from .quality import inspect_export, inspect_audio, master_export_audio
+    if args.finish:
+        print(json.dumps({"finished_audio_mastering": master_export_audio(candidate, 1080, 1920)}), flush=True)
     verified = inspect_export(candidate, 1080, 1920)
     audio = inspect_audio(candidate)
-    if not 30 <= verified["duration"] <= 60 or not audio["passes"]:
-        raise RuntimeError("Candidate failed duration or audio gate")
+    print(json.dumps({"acceptance_duration_seconds": verified["duration"], "acceptance_audio": audio}), flush=True)
+    if not 30 <= verified["duration"] <= 60:
+        raise RuntimeError("Candidate failed duration gate")
+    if not audio["passes"]:
+        raise RuntimeError(f"Candidate failed audio gate: {audio}")
     from .demo_acceptance import validate_demo
     validate_demo(result, verified, audio, hybrid=args.multi_shot)
     subprocess.run(["ffmpeg", "-v", "error", "-xerror", "-i", str(candidate),
