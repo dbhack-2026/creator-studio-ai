@@ -150,3 +150,117 @@ def overlay_graph(base_filter, overlays):
         chain += (f";[base{i}][{i+2}:v]overlay=x={x}:y={y}:"
                   f"enable='between(t,{start:.3f},{end:.3f})'[base{i+1}]")
     return chain + f";[base{len(overlays)}]format=yuv420p[vout]"
+
+
+
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run):
+    """Animate narration-grounded phrases, not fabricated subject illustrations.
+
+    Only use a relationship diagram for an actual comparison or explicit
+    sequence; an isolated action remains kinetic typography. Encode a bounded
+    temporary frame sequence through the existing FFmpeg runner.
+    """
+    import math
+    import tempfile
+    from pathlib import Path
+
+    graphic = validate_graphic(graphic, narration)
+    labels = graphic["labels"]
+    words = _words(narration)
+    offsets = [next(i for i in range(len(words)) if words[i:i+len(_words(label))] == _words(label))
+               for label in labels]
+    # A single sentence starting with "first"/"then" is not two stages.
+    sequential = goal == "explain_process" and any(
+        word in ("then", "next", "finally", "afterward", "afterwards")
+        for word in words[offsets[0]+1:offsets[-1]+1])
+    method = ("animated_comparison" if goal == "compare" else
+              "animated_sequence" if sequential else "kinetic_narration")
+    w, h = size
+    unit = min(w, h)
+    base = (18, 26, 39)
+    accent = (94, 224, 206)
+    secondary = (244, 188, 112)
+    white = (244, 246, 249)
+    muted = (137, 157, 176)
+    bg = Image.new("RGB", size, base)
+    draw = ImageDraw.Draw(bg)
+    # Subtle depth without a generic science/technology illustration.
+    for y in range(h):
+        t = y / h
+        draw.line((0,y,w,y), fill=(18+int(9*t),26+int(13*t),39+int(17*t)))
+    draw.line((int(w*.09),int(h*.15),int(w*.91),int(h*.15)),fill=(62,79,94),width=max(1,unit//240))
+    _fit(draw, title[:40], (int(w*.09),int(h*.075),int(w*.82),int(h*.06)), font,
+         color=muted, max_size=int(unit*.043))
+    vertical = h > w
+    count = len(labels)
+    plates = []
+    for i, label in enumerate(labels):
+        pw = int(w*(.80 if vertical or method == "kinetic_narration" else (.25 if count == 3 else .38)))
+        ph = int(h*(.28 if method == "kinetic_narration" else .12 if count == 3 else .17))
+        plate = Image.new("RGBA",(pw,ph))
+        _fit(ImageDraw.Draw(plate), label, (0,0,pw,ph),font,color=white,
+             max_size=int(unit*(.10 if method == "kinetic_narration" else .068)),center=True)
+        plates.append(plate)
+
+    def ease(value):
+        t = max(0., min(1., value))
+        return t*t*(3-2*t)
+
+    starts = [offset/len(words)*seconds for offset in offsets]
+    starts[0] = 0.
+    # Cap intermediate frame count and clean all PNGs on success/failure.
+    fps = min(12, max(1, int(360/max(seconds, .1))))
+    frames = math.ceil(seconds*fps)
+    with tempfile.TemporaryDirectory(prefix="motion-", dir=Path(path).parent) as temp:
+        for n in range(frames):
+            t = n/fps
+            image = bg.copy()
+            d = ImageDraw.Draw(image)
+            active = max(i for i, start in enumerate(starts) if start <= t)
+            if method == "kinetic_narration":
+                p = ease((t-starts[active])/.36)
+                plate = plates[active]
+                x = (w-plate.width)//2
+                y = int(h*.43-plate.height/2 + (1-p)*unit*.08)
+                d.rounded_rectangle((int(w*.13),int(h*.62),int(w*(.13+.74*p)),int(h*.63)),
+                                    radius=max(1,unit//180),fill=accent)
+                image.paste(plate,(x,y),plate)
+            else:
+                # Two distinct zones for contrast; a connecting line only for
+                # explicit ordering. No implied quantitative values.
+                if vertical:
+                    centers = [(w*.5,h*(.30+i*.32/max(1,count-1))) for i in range(count)]
+                else:
+                    centers = [(w*((.2+i*.60/max(1,count-1)) if count == 3 else (.27+i*.46/max(1,count-1))),h*.44) for i in range(count)]
+                if method == "animated_sequence":
+                    for a,b in zip(centers,centers[1:]):
+                        d.line((a,b),fill=(62,79,94),width=max(2,unit//110))
+                    if active:
+                        a,b=centers[active-1],centers[active]
+                        progress=ease((t-starts[active])/.48)
+                        d.line((a,(a[0]+(b[0]-a[0])*progress,a[1]+(b[1]-a[1])*progress)),
+                               fill=accent,width=max(3,unit//80))
+                else:
+                    if vertical:
+                        d.line((w*.12,h*.50,w*.88,h*.50),fill=muted,width=max(1,unit//240))
+                    else:
+                        d.line((w*.50,h*.25,w*.50,h*.66),fill=muted,width=max(1,unit//240))
+                for i, (cx,cy) in enumerate(centers):
+                    if t < starts[i]:
+                        continue
+                    p = ease((t-starts[i])/.40)
+                    plate = plates[i]
+                    color = accent if i == 0 or method == "animated_sequence" else secondary
+                    # Clear the line beneath the text and use an accent marker.
+                    pad = int(unit*(.015 if count == 3 else .025))
+                    d.rounded_rectangle((cx-plate.width/2-pad,cy-plate.height/2-pad,
+                                         cx+plate.width/2+pad,cy+plate.height/2+pad),
+                                        radius=pad,fill=(25,37,52))
+                    d.line((cx-unit*.14,cy-plate.height/2-pad,cx-unit*.14+unit*.28*p,cy-plate.height/2-pad),
+                           fill=color,width=max(2,unit//100))
+                    image.paste(plate,(int(cx-plate.width/2),int(cy-plate.height/2+(1-p)*unit*.04)),plate)
+            image.save(Path(temp)/f"{n:04}.png",compress_level=1)
+        run(["ffmpeg","-y","-v","error","-framerate",str(fps),"-i",str(Path(temp)/"%04d.png"),
+             "-vf","fps=30,tpad=stop_mode=clone:stop_duration=0.1,format=yuv420p","-c:v","libx264","-preset","veryfast","-threads","1",
+             "-t",f"{seconds:.6f}",str(path)],timeout=180)
+    return method

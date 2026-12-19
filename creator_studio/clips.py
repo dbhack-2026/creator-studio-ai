@@ -77,7 +77,7 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
-    payload = json.dumps({"clip_contract": 1, "resolution": resolution, "spec": spec},
+    payload = json.dumps({"clip_contract": 2 if scene["media_strategy"] == "adaptive" else 1, "resolution": resolution, "spec": spec},
                          sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return spec, hashlib.sha256(payload.encode()).hexdigest()
 

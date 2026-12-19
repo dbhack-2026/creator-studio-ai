@@ -30,3 +30,18 @@ Hybrid overlays are drawn using the existing timed narration-grounded annotation
 The output evidence records the requested visual goal, selected strategy, reason and candidate count. For adaptive scenes, fulfillment means the explicit allowed strategy was rendered, not that the intended action was semantically established by the graphic. The quality evaluator flags an adaptive alternative for editorial review. Semantic admission is a sampled model heuristic, not a guarantee of relevance or artistic quality. Approval remains explicit. Clip fingerprints stay bound to the unchanged plan and stock opt-in, so adaptive routing can choose a different supported strategy without requiring a new scene ID.
 
 Tests use actual local FFmpeg encodes, a synthetic moving fixture and stubbed semantic admission for verified-path branching. No test claims to establish real-world footage relevance or professional quality. Future work: stronger dynamic animation and illustration capabilities, automatic visual-goal planning, perceptual ranking and actual semantic model integration tests.
+
+## Native animated fallback (clip contract 2)
+
+Adaptive scenes now render either kinetic narration phrases, an ordered
+sequence (only when there is an explicit internal ordering cue), or a
+two-part comparison. This is integrated into the existing FFmpeg scene
+renderer, not a separate demo/export route. Strict authored graphics retain
+the original layout. Stock admission and annotations are unchanged.
+Composition metadata names the actual technique; an animated phrase is
+not evidence of depicted subject/action, verified claims or professional
+quality. Timing is estimated from spoken word offsets. Temporary frame
+sequences are bounded, cleaned up, and encoded to the requested resolution.
+Adaptive clip fingerprints change so the old static clips are not silently
+reused. Existing approvals remain immutable but belong to the old version.
+Manual editorial review remains mandatory.

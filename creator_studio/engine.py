@@ -22,7 +22,7 @@ from .continuity import original_playback, review_original_continuity
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
-from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph
+from .motion_design import validate_graphic, draw_graphic, reveal_filter, draw_overlays, overlay_graph, render_adaptive_graphic
 from .local_media import local_candidates
 from .audio_mix import music_config, mix_filter
 from . import commons, openverse, archive_media, pexels, web_handoff, commons_reference
@@ -636,7 +636,12 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
-        if graphic and not overlay_requested:
+        animated_graphic = None
+        if graphic and not overlay_requested and adaptive:
+            visual = folder/f"graphic-{i:02}.mp4"
+            animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
+                spec["title"], scene["visual_goal"], (w,h), font, length, run)
+        elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font)
             reveal = reveal_filter(background, regions, length)
@@ -655,7 +660,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
-                composition_id="graphic:" + graphic["layout"], composition_method="authored_layout",
+                composition_id="graphic:" + (animated_graphic or graphic["layout"]),
+                composition_method=animated_graphic or "authored_layout",
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")
         if overlay_requested:
@@ -670,6 +676,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             source_seconds = duration(visual)
             playback_filter, playback = original_playback(source_seconds, length)
             visual_sources[-1]["playback_plan"] = playback
+            inputs = ["-i",str(visual)]
+        elif animated_graphic:
             inputs = ["-i",str(visual)]
         elif use_stock and source_start > 0:
             inputs = ["-ss",f"{source_start:.6f}","-i",str(visual)]

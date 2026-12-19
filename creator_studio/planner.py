@@ -110,6 +110,12 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         # spoken phrases, never invent information or omit narration.
         options = []
         blocks = caption_blocks(text, max_words=5, max_chars=40)
+        comparison = re.split(r"\b(?:versus|whereas|compared (?:with|to)|rather than|in contrast)\b", text, maxsplit=1, flags=re.I)
+        if len(comparison) == 2 and all(part.strip() for part in comparison):
+            options.append([" ".join(comparison[0].split()[-5:]), " ".join(comparison[1].split()[:5])])
+        if 2 <= len(words) <= 10:
+            middle = (len(words)+1)//2
+            options.append([" ".join(words[:middle]), " ".join(words[middle:])])
         if len(blocks) >= 2:
             options.append([" ".join(blocks[0]), " ".join(blocks[-1])])
         for n in range(min(5, len(words)//2), 0, -1):

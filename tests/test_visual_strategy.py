@@ -54,6 +54,27 @@ class AdaptiveStrategyTests(unittest.TestCase):
                 self.assertEqual(result["visual_sources"][0]["strategy_reason"], "comparison_layout_preferred")
                 discover.assert_not_called()
 
+    def test_explicit_sequence_encodes_real_motion_and_cleans_frames(self):
+        from creator_studio.engine import font
+        from creator_studio.motion_design import render_adaptive_graphic
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            video = root / "sequence.mp4"
+            method = render_adaptive_graphic(video,
+                {"layout":"sequence","labels":["Mix flour", "then add water", "finally knead dough"]},
+                "Mix flour then add water finally knead dough", "Bread", "explain_process",
+                (640,360), font, 3.0, run)
+            self.assertEqual(method, "animated_sequence")
+            self.assertEqual(list(root.iterdir()), [video])
+            frames = []
+            for i, t in enumerate((0.4,2.8)):
+                frame = root / f"frame-{i}.png"
+                run(["ffmpeg","-v","error","-ss",str(t),"-i",str(video),"-frames:v","1",str(frame)])
+                with Image.open(frame) as image:
+                    self.assertEqual(image.size, (640,360))
+                    frames.append(image.convert("RGB"))
+            self.assertGreater(sum(ImageStat.Stat(ImageChops.difference(*frames)).mean), 3)
+
     def test_actual_stock_and_overlay_and_rejection(self):
         # Locally generated synthetic video fixture, not real-world footage.
         # The score admission is stubbed to exercise decision logic; no model

@@ -40,6 +40,9 @@ class ProductionTests(unittest.TestCase):
                 self.assertFalse(result["published"])
                 self.assertFalse(list(root.rglob("approval.json")))
                 self.assertTrue(all(not c["approved"] for c in result["preview"]["clips"]))
+                methods = [c["visual_source"]["composition_method"] for c in result["preview"]["clips"]]
+                self.assertEqual(methods, ["kinetic_narration", "animated_comparison" if i == 2 else "kinetic_narration"])
+                self.assertTrue(all(not c["visual_source"]["editorial_quality_verified"] for c in result["preview"]["clips"]))
                 plan = plan_script(title, script)
                 with self.assertRaisesRegex(ValueError, "not approved"):
                     assemble_approved(plan, root, result["selected_versions"])
