@@ -5,7 +5,7 @@ import pytest
 from creator_studio import engine
 
 def test_job_reuses_pipeline(tmp_path, monkeypatch):
-    created, used = [], []
+    created, used, mastered = [], [], []
     def factory(**kwargs):
         obj = object()
         created.append((kwargs, obj))
@@ -18,9 +18,19 @@ def test_job_reuses_pipeline(tmp_path, monkeypatch):
     monkeypatch.setattr(engine, "card", lambda *a: None)
     monkeypatch.setattr(engine, "run", lambda *a, **kw: "")
     monkeypatch.setattr(engine, "inspect_export", lambda *a: {"duration": 2.0})
+    def master(path, width, height):
+        mastered.append((path, width, height))
+        audio = {"integrated_lufs": -16.0, "true_peak_dbtp": -2.0, "passes": True}
+        return {"status": "passed", "before": audio, "after": audio, "attempted": False}
+    # The encoder is mocked and creates no MP4; isolate the new I/O boundary.
+    monkeypatch.setattr(engine, "master_export_audio", master)
     spec = {"title":"Demo", "tts":"kokoro", "scenes":[{"narration":"One."},{"narration":"Two."}]}
-    engine.render(spec, tmp_path/"first")
-    engine.render(spec, tmp_path/"second")
+    first = engine.render(spec, tmp_path/"first")
+    second = engine.render(spec, tmp_path/"second")
+    assert mastered == [(tmp_path/"first"/"final.mp4", 1080, 1920),
+                        (tmp_path/"second"/"final.mp4", 1080, 1920)]
+    assert first["audio_mastering"]["after"]["passes"]
+    assert second["audio_mastering"]["after"]["passes"]
     assert len(created) == 2
     assert created[0][0] == {"lang_code":"b", "device":"cpu"}
     assert used == [created[0][1]]*2 + [created[1][1]]*2
