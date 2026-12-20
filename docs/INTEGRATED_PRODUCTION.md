@@ -109,3 +109,59 @@ discovery also encountered an import error because the local environment
 does not have pytest; pytest-only regressions and the full suite are deferred
 to CI. Existing documentary workflow still exercises its legacy plan, so even
 a green documentary build is not live evidence for this v1 retrieval change.
+
+## Animation-first fallback — 2026-12-20
+
+User direction: real-world footage is optional when a strong, relevant
+original animation can explain the narration. Continue to prefer appropriate
+moving footage when available, but prioritize actual animated visual
+explanation rather than slides or a still-only fallback. Do not treat a lack
+of footage by itself as the reason to abandon a useful animation. The
+existing quality/rights/voice review stays in force; schematic motion is not
+automatically meaningful original 3D or editorial approval.
+
+Exact baseline: main 0449bb696a31e2c9716cff2048fc474434896ea9; integration
+parent a38373dc8a707717040f7fd0971012deb2ae1d0f, CI 50571640256: 249 passed,
+5 skipped, 101 subtests. Earlier real documentary 50570089663: technical
+pass, 0 footage, 7.5/40.869s decoded candidate motion (18.35%), editorial
+needs work. Baseline integrated adaptive graphics mostly revealed static
+text. New optional `graphic.motion` on standalone sequence graphics accepts
+only `stage_progression`, `rotation`, `separation`. These are data-driven
+abstract diagrams, not generated code, topic-specific models, physical
+simulations, or literal reconstructions. Rotation/separation need an
+explicit creative-direction choice. The offline planner selects abstract
+stage progression only when an ordering connective occurs between actual
+label starts. Existing plans and stock/overlay behavior remain compatible.
+When an adaptive scene explicitly requests motion, try moving media before
+the schematic, not still photos; retain old behavior for plans without
+motion. Existing frame cap (360 intermediate frames, <=12fps), cleanup,
+30fps encoding, caption and audio pipeline are retained. Stage progress is
+timed to estimated spoken label starts; not independently aligned speech.
+
+Controlled 360p actual before/after exports with unchanged narration,
+settings and Flite substitution for local missing eSpeak:
+- Turbine rotation: 3.400s shot; independent localized motion proxy
+  0 -> 2.5s; decoded body-region RGB changes at three separated intervals
+  0.00/0.01/20.40 -> 12.49/9.87/7.97.
+- Water freezing progression: 3.200s shot; 1.0 -> 1.5s; RGB
+  0.00/6.58/1.73 -> 14.13/7.07/0.00. Final hold is intentional;
+  the token arrives at the estimated spoken stage, not continuously moving
+  for the sake of a motion metric.
+- Railway separation: 2.467s shot; 0 -> 1.5s; RGB
+  0.00/0.01/14.35 -> 13.76/13.44/9.71.
+Total diagnostic localized motion: 1.0 -> 5.5s / 9.067s of shot time
+(11.0% -> 60.7% on this slice, not a whole-video measure or verified
+purposeful subject motion). All six final MP4s decoded. Contact sheet and
+native vertical 1080x1920 30fps H264/AAC 3.500s rotation export decoded and
+visually inspected; labels and captions visibly separated, schematic
+still basic and not a photorealistic rotor or professional animation.
+Three new unittest methods, four integrated production methods and five
+adaptive strategy methods passed locally; Python compilation passed.
+Local FastAPI/pytest/Kokoro unavailable; full CI pending. No upload,
+deployment, publishing, paid resources or main promotion. The current
+legacy documentary workflow is not evidence of this updated v1 route.
+Next: use validated declarative native 3D primitives and authored
+mechanisms to depict visible cause/effect, add camera/material/lighting
+direction and varied compositions without per-topic code, validate
+actual edited neural video across unrelated topics. Do not count schematic
+screen time as verified 3D or lower editorial gates.

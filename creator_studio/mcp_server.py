@@ -32,7 +32,10 @@ def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical"
 @mcp.tool()
 def create_video_from_plan(plan: dict[str, Any]) -> dict:
     """Submit a version 1 declarative scene plan; stable scene IDs, subject/action/setting,
-    narration, and per-scene stock or original_graphic media strategy. No publishing."""
+    narration, and per-scene stock, adaptive or original_graphic media strategy.
+    Standalone sequence graphics optionally accept motion: stage_progression, rotation,
+    or separation for abstract schematic animation; never a literal subject reconstruction.
+    No publishing."""
     if plan.get("schema_version") != 1:
         raise ValueError("Provide scene plan schema_version 1")
     return submit(plan)

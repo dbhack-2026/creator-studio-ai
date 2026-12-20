@@ -21,6 +21,7 @@ class Graphic(BaseModel):
     layout: Literal["sequence", "comparison"]
     placement: Literal["standalone", "overlay"] = "standalone"
     labels: list[str] = Field(min_length=2,max_length=3)
+    motion: Literal["stage_progression", "rotation", "separation"] | None = None
 
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)
@@ -58,7 +59,7 @@ def home():
 @app.post("/jobs",status_code=202)
 def create_job(project:Project):
     try:
-        return submit(project.model_dump())
+        return submit(project.model_dump(exclude_none=True))
     except ValueError as exc:
         raise HTTPException(400,str(exc)) from exc
     except RuntimeError as exc:

@@ -411,7 +411,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
             if adaptive_route == "stock":
                 graphic = None
             elif adaptive_route == "hybrid":
-                graphic = {**graphic, "placement": "overlay"}
+                graphic = {k:v for k,v in graphic.items() if k != "motion"}
+                graphic["placement"] = "overlay"
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         if (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
             try:
@@ -434,7 +435,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     studio=(lambda q: local_candidates(Path(studio_root), q)) if studio_root else None,
                     studio_motion=(lambda q: preferred_studio_motion(studio_root, q, length, (w,h), motion_budget)) if studio_root and prefer_studio_motion else None,
                     local=(lambda q: local_candidates(Path(local_root), q)) if local_root else None)
-                providers = [step.discover for step in plan]
+                providers = [step.discover for step in plan if not (adaptive and authored_graphic.get("motion") and step.kind == "image")]
                 if exact_references is not None:
                     providers.insert(0, lambda: exact_references.discover(scene["query"],scene["narration"]))
                 if handoff_entries:
@@ -448,6 +449,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                         if adaptive_attempts >= 6 and (photo_fallback is not None or photo_attempts >= 3):
                             break
                         if is_image:
+                            if authored_graphic.get("motion"):
+                                continue
                             if deferred is not None or photo_fallback is not None or photo_attempts >= 3:
                                 continue
                             photo_attempts += 1
@@ -678,10 +681,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
-        if graphic and not overlay_requested and adaptive:
+        if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"
             animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
-                spec["title"], scene["visual_goal"], (w,h), font, length, run)
+                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font)
@@ -708,6 +711,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 composition_method=animated_graphic or "authored_layout",
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")
+        if animated_graphic and animated_graphic.startswith("schematic_"):
+            visual_sources[-1].update(schematic_motion=graphic["motion"], schematic_is_abstract=True,
+                subject_motion_verified=False, graphic_timing="estimated_narration_word_offsets")
         if overlay_requested:
             visual_sources[-1].update(annotation_status="rendered" if annotations else "omitted_no_media_or_duration",
                 annotation_labels=graphic["labels"], annotation_timing="estimated_narration_word_offsets",

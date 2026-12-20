@@ -92,7 +92,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
     This is deterministic, not factual research or a language model. All
     narration and graphic labels come from the supplied script.
     """
-    from .motion_design import validate_graphic
+    from .motion_design import validate_graphic, _words
     from .storycraft import caption_blocks
 
     if not isinstance(title, str) or not isinstance(script, str):
@@ -163,9 +163,18 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         else:
             goal, layout = "show_action", "sequence"
         action = labels[0][:35].strip()
+        graphic = {"layout":layout,"labels":labels}
+        # Explicit narrated chronology permits an abstract progression.
+        # Do not infer physical rotation/separation from arbitrary words.
+        words = _words(text)
+        offsets = [next(i for i in range(len(words)) if words[i:i+len(_words(label))] == _words(label))
+                   for label in labels]
+        if goal == "explain_process" and any(word in ("then","next","finally","afterward","afterwards")
+                                               for word in words[offsets[0]+1:offsets[-1]+1]):
+            graphic["motion"]="stage_progression"
         scenes.append({"scene_id":f"scene-{index:02}", "narration":text,
                        "subject":subject, "action":action, "setting":"context",
                        "heading":labels[0], "media_strategy":"adaptive",
-                       "visual_goal":goal, "graphic":{"layout":layout,"labels":labels}})
+                       "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
                      "stock":stock,"tts":tts,"voice":voice,"format":format})

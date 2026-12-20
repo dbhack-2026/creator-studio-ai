@@ -2,6 +2,7 @@
 import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
+from .schematic_motion import MOTIONS, render_schematic
 
 LAYOUTS = ("sequence", "comparison")
 
@@ -11,7 +12,7 @@ def _words(text):
 
 
 def validate_graphic(value, narration):
-    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement"}:
+    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion"}:
         raise ValueError("Graphic needs layout and labels")
     layout, labels = value["layout"], value["labels"]
     placement = value.get("placement", "standalone")
@@ -19,6 +20,10 @@ def validate_graphic(value, narration):
         raise ValueError("Unsupported graphic placement")
     if layout not in LAYOUTS or not isinstance(labels, list) or not 2 <= len(labels) <= (2 if layout == "comparison" else 3):
         raise ValueError("Comparison needs two labels; sequence needs two or three")
+    motion = value.get("motion")
+    if "motion" in value and (motion not in MOTIONS or layout != "sequence" or placement != "standalone"
+                              or (motion != "stage_progression" and len(labels) != 2)):
+        raise ValueError("Unsupported standalone schematic motion")
     spoken = _words(narration)
     positions, normalized = [], []
     for label in labels:
@@ -34,7 +39,7 @@ def validate_graphic(value, narration):
         normalized.append(words)
     if positions != sorted(set(positions)):
         raise ValueError("Graphic labels must follow narration order")
-    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {})}
+    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {})}
 
 
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
@@ -169,6 +174,10 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     words = _words(narration)
     offsets = [next(i for i in range(len(words)) if words[i:i+len(_words(label))] == _words(label))
                for label in labels]
+    if graphic.get("motion"):
+        starts = [offset/len(words)*seconds for offset in offsets]
+        starts[0] = 0.
+        return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)
     # A single sentence starting with "first"/"then" is not two stages.
     sequential = goal == "explain_process" and any(
         word in ("then", "next", "finally", "afterward", "afterwards")
