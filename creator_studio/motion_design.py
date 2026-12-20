@@ -3,6 +3,7 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
 from .schematic_motion import MOTIONS, render_schematic
+from .studio_schematic import render_studio
 
 LAYOUTS = ("sequence", "comparison")
 
@@ -12,7 +13,7 @@ def _words(text):
 
 
 def validate_graphic(value, narration):
-    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion"}:
+    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion", "render_style"}:
         raise ValueError("Graphic needs layout and labels")
     layout, labels = value["layout"], value["labels"]
     placement = value.get("placement", "standalone")
@@ -24,6 +25,8 @@ def validate_graphic(value, narration):
     if "motion" in value and (motion not in MOTIONS or layout != "sequence" or placement != "standalone"
                               or (motion != "stage_progression" and len(labels) != 2)):
         raise ValueError("Unsupported standalone schematic motion")
+    if "render_style" in value and (value["render_style"] != "studio_3d" or not motion):
+        raise ValueError("studio_3d requires standalone schematic motion")
     spoken = _words(narration)
     positions, normalized = [], []
     for label in labels:
@@ -39,7 +42,7 @@ def validate_graphic(value, narration):
         normalized.append(words)
     if positions != sorted(set(positions)):
         raise ValueError("Graphic labels must follow narration order")
-    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {})}
+    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **({"render_style": value["render_style"]} if "render_style" in value else {})}
 
 
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
@@ -158,7 +161,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -177,6 +180,14 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     if graphic.get("motion"):
         starts = [offset/len(words)*seconds for offset in offsets]
         starts[0] = 0.
+        if graphic.get("render_style") == "studio_3d":
+            method, reason = render_studio(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)
+            if render_evidence is not None:
+                render_evidence.update(schematic_render_requested="studio_3d",
+                    schematic_render_actual="studio_3d" if method else "diagram_2d",
+                    schematic_render_reason=reason)
+            if method:
+                return method
         return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)
     # A single sentence starting with "first"/"then" is not two stages.
     sequential = goal == "explain_process" and any(

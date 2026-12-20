@@ -22,6 +22,7 @@ class Graphic(BaseModel):
     placement: Literal["standalone", "overlay"] = "standalone"
     labels: list[str] = Field(min_length=2,max_length=3)
     motion: Literal["stage_progression", "rotation", "separation"] | None = None
+    render_style: Literal["studio_3d"] | None = None
 
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)

@@ -165,3 +165,51 @@ mechanisms to depict visible cause/effect, add camera/material/lighting
 direction and varied compositions without per-topic code, validate
 actual edited neural video across unrelated topics. Do not count schematic
 screen time as verified 3D or lower editorial gates.
+
+### Local native 3D schematic fallback (candidate)
+
+The v1 scene contract now accepts `graphic.render_style: "studio_3d"`
+only with a validated standalone schematic motion. Set
+`CREATOR_SCHEMATIC_3D=1` and install Blender locally; the script planner
+then selects this style for explicit narrated chronology automatically.
+Rotation and separation remain explicit directions, never inferred from
+ambiguous verbs. The same scene renderer is available through MCP and API.
+Admitted moving footage still wins, and no cloud profile is changed.
+
+The trusted Blender worker builds original beveled meshes, material,
+three studio area lights and an orthographic camera. Rotation uses a
+grouped assembly, separation two components on an axle, and progression
+moves a token between stage markers at estimated narrated label onsets.
+All shapes are abstract. The union of rendered silhouettes is fitted to
+the caption-safe region at constant scale with no per-frame recropping.
+No external assets, generated Python, uploaded models or network calls.
+CPU limit: two Blender threads, 420x420 source, 16 samples, 8 distinct
+frames/sec, 1–6s per shot, <=48 frames, 180s Blender + 60s encoding timeouts.
+The output is 30fps (repeated native frames), not true 30fps 3D animation.
+A missing/failed/disabled/out-of-budget renderer falls back to the existing
+2D schematic, records requested/actual/reason, and removes temporary files.
+Neither route claims a literal subject, verified action or editorial pass.
+
+Exact baseline candidate 00b6e840: CI 252 passed/5 skipped; documentary
+workflow passed, neither proves quality of this new v1 route.
+Controlled local Blender 4.3.2, Flite test voice (Kokoro unavailable):
+six landscape final MP4s decoded, with identical shot durations (3.400,
+3.200, 2.467s). 2D -> 3D render wall time while three separate comparison
+jobs ran concurrently: 1.7 -> 25.5s rotor; 1.6 -> 17.0s progression;
+1.4 -> 14.9s separation. Body-region decoded RGB differences between
+three separated samples: 13.36/13.63 -> 10.63/10.49; 12.60/5.44 ->
+7.38/6.32; 17.85/20.27 -> 15.04/20.92. These demonstrate in-shot changes,
+not greater editorial quality. Contact sheet reviewed and object framing
+enlarged; one final vertical 1080x1920/30fps 3.400s H264 export decoded
+and inspected. Visible render noise/upscaling in portrait; simple
+schematics and low native frame rate are still draft quality.
+Local contract, planner, disabled/failed worker and manifest tests passed;
+optional native test is normally skipped in storage-free CI, separate
+native comparison above executed. Existing schematic (3), adaptive
+strategy (5), and production (4) unittest methods passed. No uploads,
+paid resources, publishing, deployment, or main promotion. New CI pending.
+
+Next: expand scene-directed geometry into meaningful topic-dependent
+visual metaphors and explicit camera/shot variation; improve sampling and
+motion cadence within a measured budget; verify full multi-clip edited
+narrative before editorial promotion.

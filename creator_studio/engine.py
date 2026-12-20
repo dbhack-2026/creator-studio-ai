@@ -681,10 +681,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
+        render_evidence = {}
         if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"
             animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
-                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run)
+                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font)
@@ -713,7 +714,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")
         if animated_graphic and animated_graphic.startswith("schematic_"):
             visual_sources[-1].update(schematic_motion=graphic["motion"], schematic_is_abstract=True,
-                subject_motion_verified=False, graphic_timing="estimated_narration_word_offsets")
+                subject_motion_verified=False, graphic_timing="estimated_narration_word_offsets", **render_evidence)
         if overlay_requested:
             visual_sources[-1].update(annotation_status="rendered" if annotations else "omitted_no_media_or_duration",
                 annotation_labels=graphic["labels"], annotation_timing="estimated_narration_word_offsets",

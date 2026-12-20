@@ -35,7 +35,8 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     narration, and per-scene stock, adaptive or original_graphic media strategy.
     Standalone sequence graphics optionally accept motion: stage_progression, rotation,
     or separation for abstract schematic animation; never a literal subject reconstruction.
-    No publishing."""
+    Optional render_style: studio_3d requests local CPU-native abstract geometry;
+    falls back to 2D when disabled or outside budget. No publishing."""
     if plan.get("schema_version") != 1:
         raise ValueError("Provide scene plan schema_version 1")
     return submit(plan)
