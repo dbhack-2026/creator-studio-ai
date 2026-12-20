@@ -57,3 +57,55 @@ no hidden fallback for strict media, clip reuse on repeated input, and the
 existing caption/duplicate audit. The local environment may substitute Flite
 speech for unavailable eSpeak; CI uses real eSpeak. Neither this offline
 graphic preview nor a passing test constitutes a professional video.
+
+## Structured footage retrieval experiment — 2026-12-20
+
+Baseline: main 0449bb696a31e2c9716cff2048fc474434896ea9 (documentary
+49828083603: 0 external clips, 9.5/40.869 seconds localized candidate motion)
+and integration parent 55ca4a362c69c8b916e3d7fc5a6877e68f1ed6dd
+(CI 50513922236: 247 passed, 5 skipped, 95 subtests; documentary
+50513922264: 0 external clips, 7.5/40.869 seconds localized candidate motion).
+Actual render logs include many rights/size rejections and sampled clip
+semantic failures. These old legacy-documentary results are not evidence of
+the new structured retrieval route.
+
+The v1 renderer now passes explicit subject/action/setting to the existing
+local-only verified Commons search. The previous search required every token
+of the combined query (including action and arbitrary setting labels) in
+provider metadata; this could reject relevant candidate clips before sampling.
+Structured retrieval requires the full subject anchor in metadata, ranks
+against the original full query and narration, and searches with up to three
+non-filler action/setting tokens. If that search reserves no candidate, a
+subject-only retry is allowed only within the existing 12 requests / 80 MiB
+render-wide reservation, preserving one request per remaining batch shot
+where possible. The original shot key, source identity, license restrictions,
+byte/hash checks, sample crop, full-query and narration semantic thresholds
+are unchanged. Legacy requests/cloud routing are unchanged. Aggregate
+rejection stages are logged without exposing candidate URLs. This is
+deterministic retrieval, not AI semantic discovery. Existing selected clip
+versions remain immutable/reusable; explicitly rerender failed clips to try
+the updated retrieval.
+
+Local controlled HTTP replay, actual 360p H264/AAC exports with identical
+script/narration/settings per comparison: wind turbine 0 -> 3.533 seconds,
+river glacier 0 -> 3.433 seconds, commuter railway 0 -> 3.533 seconds of
+synthetic source video routed into the final render (all three used standalone
+graphics before). Decoded center-region before/after RGB mean absolute
+differences: 126.5, 108.2, 112.4 / 255. All 9 exports decoded, all context
+negative clips rejected, no source credits for rejected clips. Rights,
+unrelated metadata and future-shot budget negatives passed. The source
+videos are generated test patterns; model scores are stubs, local narration
+is Flite, so these results demonstrate a routing defect fix, not actual
+real-world relevance, rights clearance, neural delivery, purposeful motion,
+or an editorial quality improvement. Local tests: 2 targeted methods (6
+cross-topic subtests), 4 scene-contract and 5 adaptive-strategy methods
+passed; all Python sources compiled. No new media retained/uploaded.
+Full CI and actual live v1 acquisition remain pending. Do not promote main
+until actual relevant footage is selected and independently reviewed across
+unrelated topics, with real neural exports and existing acceptance gates.
+Five additional exact-reference unittest methods passed (identity, rights,
+checksums, replayed cross-topic export and limits). The broad Commons test
+discovery also encountered an import error because the local environment
+does not have pytest; pytest-only regressions and the full suite are deferred
+to CI. Existing documentary workflow still exercises its legacy plan, so even
+a green documentary build is not live evidence for this v1 retrieval change.

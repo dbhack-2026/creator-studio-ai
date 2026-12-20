@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 from . import commons, web_handoff
-from .visual_plan import contextual_rank
+from .visual_plan import STOP, contextual_rank
 
 log = logging.getLogger(__name__)
 API = "https://commons.wikimedia.org/w/api.php"
@@ -191,7 +191,7 @@ class ReferenceDiscovery:
 
 
 class VerifiedVideoSearch:
-    """One category-independent official video search per shot, local opt-in.
+    """Bounded category-independent official video search, local opt-in.
 
     Unlike category membership, actual LicenseUrl decides eligibility. Reuse
     strict original identity, byte hash and probe rules from exact references.
@@ -206,10 +206,37 @@ class VerifiedVideoSearch:
         self.remaining_bytes = MAX_BYTES
         self.seen = set()
 
-    def discover(self, query, narration):
+    def discover(self, query, narration, *, subject=None, action="", setting="",
+                 future_shots=0):
+        """Use structured intent for retrieval only; full query binds the shot.
+
+        Legacy requests retain the previous behavior. Structured requests
+        require every subject token in metadata, rank action/setting in that
+        metadata, and may retry the subject alone if no candidate is reserved.
+        The renderer still verifies the original full query and narration.
+        """
+        if not subject:
+            return self._discover(query, narration, query, query)
+        anchor = " ".join(re.findall(r"[^\W_]+", subject[:60]))
+        if not anchor:
+            return []
+        base = set(anchor.casefold().split())
+        filler = STOP | {"a", "an", "the", "of", "in", "on", "and", "with",
+                         "for", "to", "context", "overview", "detail", "scene"}
+        extras = [word for word in re.findall(r"[^\W_]+", action + " " + setting)
+                  if word.casefold() not in base | filler and len(word) > 2]
+        # Bound query expansion and never interpret user text as search syntax.
+        extras = list(dict.fromkeys(word.casefold() for word in extras))[:3]
+        expression = " ".join([anchor, *extras])
+        matches = self._discover(query, narration, expression, anchor)
+        if not matches and extras and self.remaining > max(0, future_shots):
+            matches = self._discover(query, narration, anchor, anchor)
+        return matches
+
+    def _discover(self, query, narration, expression, anchor):
         if self.remaining <= 0 or self.remaining_bytes <= 0:
             return []
-        expression = " ".join(re.findall(r"[^\W_]+", query[:90]))
+        expression = " ".join(re.findall(r"[^\W_]+", expression[:90]))
         if not expression:
             return []
         self.remaining -= 1
@@ -232,6 +259,7 @@ class VerifiedVideoSearch:
             if not isinstance(pages,list):
                 return []
             eligible=[]
+            rejected = {"metadata": 0, "subject": 0, "budget_or_seen": 0}
             for page in pages[:self.MAX_RESULTS]:
                 try:
                     title=page.get("title","")
@@ -240,8 +268,10 @@ class VerifiedVideoSearch:
                     # No inferred rights or URLs from title/search rank.
                     match=verified_page(page,title)
                     if not match:
+                        rejected["metadata"] += 1
                         continue
-                    if commons.relevance(query,title)<=0 or commons.relevance(query,title+" "+match["description"])<1.0:
+                    if commons.relevance(anchor,title)<=0 or commons.relevance(anchor,title+" "+match["description"])<1.0:
+                        rejected["subject"] += 1
                         continue
                     eligible.append(match)
                 except (ValueError,TypeError,KeyError,AttributeError):
@@ -250,15 +280,17 @@ class VerifiedVideoSearch:
             for match in contextual_rank(eligible,query,narration):
                 title=match["title"]
                 if title in self.seen or match["asset_bytes"]>self.remaining_bytes:
+                    rejected["budget_or_seen"] += 1
                     continue
                 self.seen.add(title)
                 self.remaining_bytes-=match["asset_bytes"]
                 match["shot_key"]=web_handoff.shot_key(query,narration)
-                match["discovery_category"]="all_supported_rights_verified_search"
+                match["discovery_category"]=("structured_intent_verified_search" if anchor != query
+                                             else "all_supported_rights_verified_search")
                 accepted.append(match)
                 if len(accepted)>=self.MAX_PER_SEARCH:
                     break
-            log.warning("Commons verified search: %d eligible, %d reserved",len(eligible),len(accepted))
+            log.warning("Commons verified search: %d eligible, %d reserved; rejected=%s",len(eligible),len(accepted),rejected)
             return accepted
         except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
             log.warning("Commons verified search failed")
