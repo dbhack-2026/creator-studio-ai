@@ -23,9 +23,10 @@ class Graphic(BaseModel):
     labels: list[str] = Field(min_length=2,max_length=3)
     motion: Literal["stage_progression", "rotation", "separation"] | None = None
     render_style: Literal["studio_3d"] | None = None
-    studio_model: Literal["gear_pair", "transport_channel", "layer_stack"] | None = None
+    studio_model: Literal["gear_pair", "transport_channel", "layer_stack", "network_relay"] | None = None
     studio_camera: Literal["fixed", "arc"] | None = None
     studio_look: Literal["classic", "cinematic"] | None = None
+    studio_annotation: Literal["beat", "captions_only"] | None = None
 
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)

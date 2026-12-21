@@ -13,9 +13,10 @@ from .limits import cloud_mode
 from .schematic_motion import MOTIONS
 
 STUDIO_MODELS = {"gear_pair": "rotation", "transport_channel": "stage_progression",
-                 "layer_stack": "separation"}
+                 "layer_stack": "separation", "network_relay": "stage_progression"}
 STUDIO_CAMERAS = ("fixed", "arc")
 STUDIO_LOOKS = ("classic", "cinematic")
+STUDIO_ANNOTATIONS = ("beat", "captions_only")
 
 
 def native_profile(seconds, directed):
@@ -65,7 +66,7 @@ def studio_enabled():
     return not cloud_mode() and os.getenv("CREATOR_SCHEMATIC_3D") == "1"
 
 
-def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *, model=None, camera="fixed", look="classic", evidence=None):
+def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *, model=None, camera="fixed", look="classic", annotation="beat", evidence=None):
     """Return (actual method, reason); no partial frame or video is admitted."""
     if not studio_enabled():
         return None, "studio_disabled"
@@ -74,7 +75,7 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         return None, "blender_unavailable"
     if motion not in MOTIONS or not 1 <= seconds <= 6:
         return None, "studio_duration_outside_budget"
-    if (model is not None and STUDIO_MODELS.get(model) != motion) or camera not in STUDIO_CAMERAS or look not in STUDIO_LOOKS:
+    if (model is not None and STUDIO_MODELS.get(model) != motion) or camera not in STUDIO_CAMERAS or look not in STUDIO_LOOKS or annotation not in STUDIO_ANNOTATIONS:
         raise ValueError("Incompatible studio direction")
     fps, frames, native_size=native_profile(seconds, model is not None or camera != "fixed" or look != "classic")
     w,h=size
@@ -112,9 +113,13 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
                     max(b[2] for b in boxes),max(b[3] for b in boxes))
             bw,bh=bounds[2]-bounds[0],bounds[3]-bounds[1]
             cinematic=look=="cinematic"
-            scale=min(w*(.90 if cinematic else .82)/bw,h*(.53 if cinematic else .43)/bh)
+            captions_only=annotation=="captions_only"
+            # With no duplicate beat text, the animation can occupy more
+            # of the caption-safe stage. The export still burns narration captions.
+            scale=min(w*(.92 if captions_only else .90 if cinematic else .82)/bw,
+                      h*(.60 if captions_only else .53 if cinematic else .43)/bh)
             pw,ph=max(1,round(bw*scale)),max(1,round(bh*scale))
-            top=int(h*(.37 if cinematic else .34)-ph/2)
+            top=int(h*(.38 if captions_only else .37 if cinematic else .34)-ph/2)
             left=(w-pw)//2
             # A subtle composited grounding shadow gives the model a studio
             # surface without presenting it as real footage. It is constant
@@ -134,7 +139,9 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
                 im.paste(plate,(left,top),plate)
                 active=max(k for k,t in enumerate(starts) if t<=i/fps)
                 draw=ImageDraw.Draw(im)
-                if cinematic:
+                if captions_only:
+                    pass
+                elif cinematic:
                     # A compact beat annotation beneath the object. Keeps
                     # spoken captions separate and avoids a title-card look.
                     fit(draw,labels[active],(int(w*.07),int(h*.665),int(w*.86),int(h*.075)),
@@ -154,5 +161,6 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         evidence.update(schematic_model_actual=model or "generic", schematic_camera_actual=camera,
                         schematic_native_fps=fps, schematic_native_frames=frames,
                         schematic_native_size=native_size, schematic_look_actual=look,
-                        schematic_sample_limit=24 if look=="cinematic" else 16)
+                        schematic_sample_limit=24 if look=="cinematic" else 16,
+                        schematic_annotation_actual=annotation)
     return "schematic_3d_"+motion, "studio_rendered"

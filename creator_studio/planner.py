@@ -176,9 +176,15 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             if studio_enabled():
                 graphic["render_style"]="studio_3d"
                 graphic["studio_look"]="cinematic"
+                graphic["studio_annotation"]="captions_only"
                 # Only explicit transfer wording admits the channel metaphor.
                 # Chronology alone is not evidence of physical transport.
-                if re.search(r"\b(?:flows?|moves?|travels?|passes?) through\b",text,re.I):
+                if (re.search(r"\b(?:packets?|signals?|messages?|data)\b",text,re.I)
+                        and re.search(r"\b(?:relays?|routers?|networks?|nodes?)\b",text,re.I)
+                        and re.search(r"\b(?:moves?|flows?|travels?|passes?|routes?|forwards?|transmits?)\b",text,re.I)):
+                    graphic["studio_model"]="network_relay"
+                    graphic["studio_camera"]="arc"
+                elif re.search(r"\b(?:flows?|moves?|travels?|passes?) through\b",text,re.I):
                     graphic["studio_model"]="transport_channel"
                     graphic["studio_camera"]="arc"
         scenes.append({"scene_id":f"scene-{index:02}", "narration":text,

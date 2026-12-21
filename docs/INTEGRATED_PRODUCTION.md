@@ -363,3 +363,59 @@ were run separately and not inferred from unit tests.
   promotion. New CI pending. Next: richer geometry and more motion,
   reduce duplicate on-screen labels, try bounded noise reduction and
   verify release-quality neural narration on a multi-topic suite.
+
+### Network relay motion and caption-only studio composition (candidate)
+
+Prior candidate 16fa8b09 passed storage-free CI (268 passed, 7 skipped,
+107 subtests) and documentary preview. New enumerated
+`studio_model: network_relay` supports stage_progression with two or
+three narration-grounded labels. The native worker builds an original
+modular board with distinct linked stations, traversing amber packet,
+and illuminated stage/link state. No additional invented hops; stage
+onsets are estimated from narration word offsets, not measured protocol
+timing or a factual simulation. The planner selects this model only
+with explicit chronology plus a network-related subject, network cue,
+and transfer verb. Other explicit motion choices remain compatible.
+ 
+New optional `studio_annotation: beat|captions_only` preserves beat
+annotation by default on existing plans. The opt-in local planner uses
+captions_only for its eligible native schematic shots. This removes
+duplicative beat text while retaining actual burned narration captions
+and SRT. The object fits a larger fixed 92%-width/60%-height region,
+leaving caption clearance. Model and annotation requested/actual
+are recorded; a 2D fallback does not falsely claim the native network
+or requested annotation. Scene fingerprints include the new fields.
+API/MCP use bounded enumerations, no user scripts or arbitrary geometry.
+Same local-only flag, 480px native source, 8–12 unique fps, <=48 frames,
+two CPU threads, 180s worker timeout, no cloud/publishing change.
+
+Local unit methods: studio 16 passed / 3 optional native skipped;
+schematic 3, adaptive 5, clips 3, clip quality 6, production 4 passed
+(37 total). Python compilation passed. Optional actual network
+acceptance additionally checks amber marker screen displacement on
+decoded frames, which is not proof of semantic or physical fidelity.
+
+Native evidence using Blender 4.3.2, Flite test narration (Kokoro not
+available here), actual encoded output:
+- Same three-stage network narration, 360x640, 5.000s, 45 native
+  frames in both baseline generic/beat and final network/captions_only.
+  Generic wall 65.8s; revised network 110.7s. These runs overlapped
+  other CPU jobs with differing loads, so not a strict benchmark.
+- Automatic two-stage planner network, 640x360, 3.900s, 47 frames;
+  revised native wall 110.3s. Worker initially had too-small markers,
+  and revised larger packet/active top panels were re-rendered in both
+  orientations. All five MP4s (baseline, initial two, revised two)
+  decoded, final three contact sheets inspected.
+- Three-stage final decoded amber centroid x at 12/42/72/93%:
+  93.4 / 192.5 / 241.1 / 241.4 px (148px displacement over 360px
+  width), showing movement and arrival. This is a localized image
+  proxy, not independently verified subject motion. Bright pixels in
+  former annotation band 65–74% frame height: baseline 757/757/927/923,
+  revised 0/0/0/0, with spoken captions still visible beneath.
+  The revised geometry better communicates relay than a generic rail,
+  but still looks schematic, contains render grain, and is not full
+  documentary/photoreal quality. Rendering remains expensive.
+No retained private media, uploads, publishing, paid services or main
+promotion. New remote CI pending. Next: broaden semantic animation
+families beyond technical diagrams, improve camera/story transitions,
+and control native grain/cost and full-video motion quality.

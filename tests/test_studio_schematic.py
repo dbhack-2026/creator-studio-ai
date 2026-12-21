@@ -257,3 +257,94 @@ class CinematicStudioTests(unittest.TestCase):
         report=review_studio_look([look("cinematic"),fallback])
         self.assertEqual(report["status"],"review_required")
         self.assertEqual(report["missing_or_mismatched"],1)
+
+
+class NetworkRelayStudioTests(unittest.TestCase):
+    def test_network_contract_and_caption_only_identity(self):
+        from creator_studio.clips import _input
+        p=project(CASES[1])
+        g=p["scenes"][0]["graphic"]
+        g.update(render_style="studio_3d",studio_model="network_relay")
+        orig=_input(p,"shot-01",360)[1]
+        g["studio_annotation"]="captions_only"
+        self.assertEqual(validate(validate(p)),validate(p))
+        self.assertNotEqual(_input(p,"shot-01",360)[1],orig)
+        for bad in ("arbitrary",None,{}):
+            g["studio_annotation"]=bad
+            with self.assertRaises(ValueError):
+                validate(p)
+        g["studio_annotation"]="captions_only"
+        g["motion"]="rotation"
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_planner_only_selects_explicit_network_transfer(self):
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}):
+            p=plan_script("Network","First the packet enters the network, then the router forwards data.")
+            g=p["scenes"][0]["graphic"]
+            self.assertEqual(g["studio_model"],"network_relay")
+            self.assertEqual(g["studio_annotation"],"captions_only")
+            for script in ("First data is stored in a network, then it is archived.",
+                           "First cargo enters, then it moves through the channel."):
+                p=plan_script("Process",script)
+                self.assertNotEqual(p["scenes"][0]["graphic"].get("studio_model"),"network_relay")
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"1","CREATOR_SCHEMATIC_3D":"1"}):
+            p=plan_script("Network","First the packet enters the network, then the router forwards data.")
+            self.assertNotIn("studio_model",p["scenes"][0]["graphic"])
+
+    def test_fallback_does_not_claim_requested_network_or_annotation(self):
+        p=project(CASES[1])
+        p["scenes"][0]["graphic"].update(render_style="studio_3d",studio_model="network_relay",
+                                         studio_annotation="captions_only")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"CREATOR_SCHEMATIC_3D":"0"}):
+            folder=Path(tmp)/"video"
+            shot=render(p,folder,360)["visual_sources"][0]
+            self.assertEqual(shot["schematic_model_requested"],"network_relay")
+            self.assertEqual(shot["schematic_annotation_requested"],"captions_only")
+            self.assertIsNone(shot["schematic_model_actual"])
+            self.assertIsNone(shot["schematic_annotation_actual"])
+            self.assertFalse(shot["subject_motion_verified"])
+            run(["ffmpeg","-v","error","-i",str(folder/"final.mp4"),"-f","null","-"])
+
+    @unittest.skipUnless(os.getenv("CREATOR_TEST_NATIVE_3D")=="1","optional native network acceptance")
+    def test_decoded_three_stage_network(self):
+        p={"schema_version":1,"title":"Packet relay","format":"vertical","stock":False,
+           "scenes":[{"scene_id":"relay","subject":"packet","action":"moves through network","setting":"network relay",
+             "narration":"First the packet enters, then the router forwards it, finally the receiver accepts it.",
+             "media_strategy":"adaptive","visual_goal":"explain_process",
+             "graphic":{"layout":"sequence","labels":["packet enters","router forwards it","receiver accepts it"],
+                "motion":"stage_progression","render_style":"studio_3d","studio_model":"network_relay",
+                "studio_look":"cinematic","studio_camera":"arc","studio_annotation":"captions_only"}}]}
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}):
+            folder=Path(d)/"video"
+            report=render(p,folder,360)
+            shot=report["visual_sources"][0]
+            self.assertEqual(shot["schematic_model_actual"],"network_relay")
+            self.assertEqual(shot["schematic_annotation_actual"],"captions_only")
+            self.assertLessEqual(shot["schematic_native_frames"],48)
+            self.assertFalse(shot["subject_motion_verified"])
+            self.assertFalse(shot["editorial_quality_verified"])
+            self.assertTrue((folder/"captions.srt").read_text().strip())
+            run(["ffmpeg","-v","error","-xerror","-i",str(folder/"final.mp4"),"-f","null","-"])
+            # Measure a distinct amber marker in the decoded object region,
+            # not subtitle changes. This verifies screen displacement only.
+            from PIL import Image
+            xs=[]
+            for k,fraction in enumerate((.12,.93)):
+                frame=folder/f"marker-{k}.png"
+                run(["ffmpeg","-v","error","-ss",str(shot["duration_seconds"]*fraction),
+                     "-i",str(folder/"final.mp4"),"-frames:v","1",str(frame)])
+                with Image.open(frame) as image:
+                    im=image.convert("RGB")
+                    w,h=im.size
+                    px=im.load()
+                    amber=[]
+                    for y in range(int(h*.68)):
+                        for x in range(w):
+                            r,g,b=px[x,y]
+                            if r>135 and r>1.23*g and g>1.18*b:
+                                amber.append(x)
+                    self.assertGreater(len(amber),20)
+                    xs.append(sum(amber)/len(amber))
+            self.assertGreater(xs[1]-xs[0],w*.25)
+

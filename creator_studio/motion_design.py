@@ -3,7 +3,7 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
 from .schematic_motion import MOTIONS, render_schematic
-from .studio_schematic import render_studio, STUDIO_MODELS, STUDIO_CAMERAS, STUDIO_LOOKS
+from .studio_schematic import render_studio, STUDIO_MODELS, STUDIO_CAMERAS, STUDIO_LOOKS, STUDIO_ANNOTATIONS
 
 LAYOUTS = ("sequence", "comparison")
 
@@ -13,7 +13,7 @@ def _words(text):
 
 
 def validate_graphic(value, narration):
-    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion", "render_style", "studio_model", "studio_camera", "studio_look"}:
+    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion", "render_style", "studio_model", "studio_camera", "studio_look", "studio_annotation"}:
         raise ValueError("Graphic needs layout and labels")
     layout, labels = value["layout"], value["labels"]
     placement = value.get("placement", "standalone")
@@ -38,6 +38,9 @@ def validate_graphic(value, narration):
     if "studio_look" in value and (value.get("render_style") != "studio_3d"
                                    or value["studio_look"] not in STUDIO_LOOKS):
         raise ValueError("Unsupported studio look")
+    if "studio_annotation" in value and (value.get("render_style") != "studio_3d"
+                                          or value["studio_annotation"] not in STUDIO_ANNOTATIONS):
+        raise ValueError("Unsupported studio annotation")
     spoken = _words(narration)
     positions, normalized = [], []
     for label in labels:
@@ -53,7 +56,7 @@ def validate_graphic(value, narration):
         normalized.append(words)
     if positions != sorted(set(positions)):
         raise ValueError("Graphic labels must follow narration order")
-    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **{key: value[key] for key in ("render_style", "studio_model", "studio_camera", "studio_look") if key in value}}
+    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **{key: value[key] for key in ("render_style", "studio_model", "studio_camera", "studio_look", "studio_annotation") if key in value}}
 
 
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
@@ -194,15 +197,17 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
         if graphic.get("render_style") == "studio_3d":
             model, camera = graphic.get("studio_model"), graphic.get("studio_camera","fixed")
             look = graphic.get("studio_look","classic")
+            annotation = graphic.get("studio_annotation","beat")
             method, reason = render_studio(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit,
-                model=model, camera=camera, look=look, evidence=render_evidence)
+                model=model, camera=camera, look=look, annotation=annotation, evidence=render_evidence)
             if render_evidence is not None:
                 render_evidence.update(schematic_render_requested="studio_3d",
                     schematic_render_actual="studio_3d" if method else "diagram_2d",
                     schematic_render_reason=reason, schematic_model_requested=model or "generic",
-                    schematic_camera_requested=camera, schematic_look_requested=look)
+                    schematic_camera_requested=camera, schematic_look_requested=look,
+                    schematic_annotation_requested=annotation)
                 if not method:
-                    render_evidence.update(schematic_model_actual=None, schematic_camera_actual=None, schematic_look_actual=None)
+                    render_evidence.update(schematic_model_actual=None, schematic_camera_actual=None, schematic_look_actual=None, schematic_annotation_actual=None)
             if method:
                 return method
         return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)

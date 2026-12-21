@@ -117,7 +117,66 @@ def render(job):
         return t*t*(3-2*t)
 
     model=job.get("model")
-    if model == "gear_pair":
+    if model == "network_relay":
+        # Illustrative network stages, not a physical circuit or actual
+        # packet protocol. A single marker moves from node to node at
+        # the estimated spoken stage boundaries.
+        count=len(starts)
+        coords=[Vector((x,y,.31)) for x,y in (
+            [(-1.38,-.48),(1.38,.48)] if count==2 else
+            [(-1.38,-.58),(0,.60),(1.38,-.58)])]
+        cube((0,0,-.29),(4.15,2.30,.22),steel,.12)
+        dim=material("Inactive indicator",(.045,.105,.12),.25,.35)
+        active=material("Active indicator",(.025,.42,.27),.18,.23)
+        ap=active.node_tree.nodes.get("Principled BSDF")
+        ap.inputs["Emission Color"].default_value=(.025,.70,.36,1)
+        ap.inputs["Emission Strength"].default_value=.65
+        packet_mat=material("Moving packet",(.85,.26,.025),.35,.25)
+        pp=packet_mat.node_tree.nodes.get("Principled BSDF")
+        pp.inputs["Emission Color"].default_value=(1,.35,.025,1)
+        pp.inputs["Emission Strength"].default_value=.45
+
+        def cable(a,b,radius,mat):
+            delta=b-a
+            bpy.ops.mesh.primitive_cylinder_add(vertices=24,radius=radius,depth=delta.length,
+                                               location=(a+b)/2)
+            obj=bpy.context.object
+            obj.rotation_euler=delta.to_track_quat("Z","Y").to_euler()
+            return finish(obj,mat,.008)
+
+        # Links and edge traces are explicit relationships between the
+        # bounded stage nodes. There are no invented extra network hops.
+        links=[]
+        for a,b in zip(coords,coords[1:]):
+            aa,bb=a.copy(),b.copy()
+            aa.z=bb.z=.04
+            cable(aa,bb,.085,silver)
+            aa.z=bb.z=.105
+            links.append(cable(aa,bb,.035,dim))
+        lamps=[]
+        for pos in coords:
+            x,y,_=pos
+            cube((x,y,-.045),(.86,.72,.21),silver,.07)
+            cube((x,y,.095),(.77,.64,.20),teal,.06)
+            lamps.append(cube((x,y,.215),(.57,.44,.055),dim,.04))
+            for dx in (-.29,.29):
+                for dy in (-.23,.23):
+                    cylinder((x+dx,y+dy,.22),.035,.04,silver)
+            cube((x,y-.22,.246),(.36,.075,.045),silver,.013)
+        packet=cube(tuple(coords[0]+Vector((0,0,.12))),(.35,.31,.24),packet_mat,.055)
+        def move(t,p):
+            stage=max(i for i,x in enumerate(starts) if x<=t)
+            k=min(count-2,stage)
+            f=smooth((t-starts[k])/max(.001,starts[k+1]-starts[k]))
+            point=coords[k].lerp(coords[k+1],f)
+            point.z+=.12+.11*math.sin(math.pi*f)
+            packet.location=point
+            packet.rotation_euler.z=math.pi/4+.45*math.sin(math.pi*f)
+            for i,lamp in enumerate(lamps):
+                lamp.data.materials[0]=active if i==stage else dim
+            for i,link in enumerate(links):
+                link.data.materials[0]=active if i<stage or (i==k and f>0) else dim
+    elif model == "gear_pair":
         # Two toothed bodies on distinct axes, counter-rotating in an
         # illustrative equal ratio. Not an engineering-grade gear simulation.
         cube((0,0,-.36),(3.95,2.05,.22),steel,.12)
