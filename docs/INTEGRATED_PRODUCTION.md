@@ -419,3 +419,47 @@ No retained private media, uploads, publishing, paid services or main
 promotion. New remote CI pending. Next: broaden semantic animation
 families beyond technical diagrams, improve camera/story transitions,
 and control native grain/cost and full-video motion quality.
+
+### Automatic three-beat process direction (candidate)
+
+Parent b47ab71dfb3fbc306d017f115f3df7008bbc8b46: storage-free CI
+50734060992 passed 271 tests, 8 skipped, 107 subtests; documentary
+50734061030 technically passed at 40.869s, 9.5s measurable localized
+motion (23.25%), 0/11 photographic coverage, still needs editorial work.
+
+The script planner previously always produced two graphic labels, even
+when an explicitly narrated First / Then or Next / Finally process had
+three distinct clauses. It therefore bypassed the intermediate station
+in the native network relay or abstract stage progression. Preserve
+three bounded, contiguous spoken labels when that punctuation-delimited
+pattern appears within an existing scene. Comparisons, ambiguous
+chronology, incomplete stages and other patterns keep previous behavior.
+No extra scenes, invented facts, changed narration, model generation,
+cloud runtime changes or changes to approval rules. Longer scripts
+still use the existing scene chunking and native time/frame limits.
+
+Controlled actual encoded landscape 360p comparisons (synthetic five
+second tone, same narration, timing and settings): network relay,
+bread making and volcanic eruption each 2 -> 3 stage labels; six
+exports fully decoded. Mean decoded pixel change in the center station
+region (outside captions): 7.16, 7.05, 7.05 respectively; same duration
+and no credits. This demonstrates an extra visible stage, not increased
+overall motion, actual subject realism or professional editorial
+quality. Changes invalidate the affected per-clip input fingerprint
+while retaining the independent fingerprint of the unchanged clip.
+Three targeted local tests passed (including three encoded pairs);
+four surrounding contract/planning regressions passed, compileall
+passed. Local pytest unavailable; full remote CI pending.
+
+Actual automatic local native network export: Blender 4.3.2,
+360x640 portrait, 3.000s synthetic tone, 36 unique frames at 12fps,
+480px native source, 30fps output, actual network_relay and captions_only
+reported. Complete FFmpeg decode passed. Four sampled exported frames
+at 10/40/70/93% visually inspected: the amber packet moves from the
+first station through the middle to the final station, with captions
+showing each corresponding spoken clause. Amber centroid x (upper 68%
+only): 97.4 / 205.5 / 245.8 / 241.1 px. This is an image-coordinate
+proxy, not independent verification of factual/physical subject motion.
+No natural speech, real-world footage, full-HD, or full documentary
+quality improvement demonstrated by this diagnostic. No media upload,
+paid resources, publish, deployment or main promotion.

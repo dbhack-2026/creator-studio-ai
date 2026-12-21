@@ -85,6 +85,39 @@ def plan_story(topic: str, facts: list[str] | None = None, source_urls: list[str
         "method":"offline template; supplied facts are not independently verified"}}
 
 
+def explicit_three_stage_labels(text):
+    """Preserve an explicitly enumerated three-beat clause sequence.
+
+    Conservative: require First, a punctuation-delimited Then/Next and
+    Finally. Do not infer extra stages from incidental chronology words.
+    Every label is still a bounded contiguous phrase from the narration.
+    """
+    from .motion_design import validate_graphic, _words
+    if re.search(r"\b(versus|whereas|compared (?:with|to)|rather than|in contrast)\b", text, re.I):
+        return None
+    match = re.fullmatch(
+        r"(first\b[^;,.!?]+)[,;]\s*(?:and\s+)?((?:then|next)\b[^;,.!?]+)[,;]\s*(?:and\s+)?(finally\b[^;,.!?]+)[.!?]?",
+        text.strip(), flags=re.I)
+    if not match:
+        return None
+    labels=[]
+    for clause in match.groups():
+        if len(_words(clause)) < 3:
+            return None
+        phrase=clause.split()[:5]
+        label=" ".join(phrase)
+        while len(label)>40 or len(_words(label))>5:
+            phrase=phrase[:-1]
+            label=" ".join(phrase)
+        if len(_words(label))<3:
+            return None
+        labels.append(label)
+    try:
+        return validate_graphic({"layout":"sequence","labels":labels},text)["labels"]
+    except ValueError:
+        return None
+
+
 
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
@@ -110,6 +143,9 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         # Prefer an actual clause boundary; fallback to bounded contiguous
         # spoken phrases, never invent information or omit narration.
         options = []
+        three = explicit_three_stage_labels(text)
+        if three:
+            options.append(three)
         blocks = caption_blocks(text, max_words=5, max_chars=40)
         comparison = re.split(r"\b(?:versus|whereas|compared (?:with|to)|rather than|in contrast)\b", text, maxsplit=1, flags=re.I)
         if len(comparison) == 2 and all(part.strip() for part in comparison):
@@ -193,3 +229,4 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                        "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
                      "stock":stock,"tts":tts,"voice":voice,"format":format})
+
