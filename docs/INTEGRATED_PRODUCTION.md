@@ -275,3 +275,36 @@ produced zero new clips with identical selected versions. Optional
 native regression now captures this assembly and reuse behavior.
 No persistent test media, no upload, publishing, out-of-budget paid
 services, deployment or main promotion. New remote CI pending.
+
+
+### Preferred visual recovery (candidate)
+
+The previous candidate fbad8c2c passed storage-free CI (260 passed,
+7 skipped, 104 subtests) and documentary preview. The selected local
+executor failed startup (environment offline), so this change is made
+through the repository connector. No local tests or new native renders
+could be completed this turn.
+
+An actual decoded 2D fallback remains suitable for draft review after
+the requested native 3D renderer fails. However, an unapproved fallback
+with explicit studio_render_failed evidence is now eligible for bounded
+preferred-visual recovery rather than being permanently reused. Technical
+blocking issues remain blocking. Disabled/missing Blender and out-of-budget
+directions are not retried (the existing availability-aware fingerprints
+remain intact). A current approved version always wins; unapproved native
+success is preferred over missed studio direction. For a usable transient
+fallback, at most two current versions are attempted across repeated
+invocations. If we reach the budget, a duplicate or nonretryable technical
+failure, the prior playable version is retained and the outcome is explicit.
+No automatic approval, no mutation of existing clips, no change to other
+scenes or stock selection. A new direction/input fingerprint can be reviewed
+independently. Retrying a usable fallback on the first pass may cost a
+second render; max_attempts=1 still respects the invocation limit.
+
+CI regression tests inject native worker failure at the renderer boundary
+and exercise actual encoded 2D fallback, clip evaluation, persisted version
+reuse, known-unavailable conditions and retry bounds. A separate policy
+test models native recovery, preference and preservation of an approved
+fallback. This does not certify a rendered native 3D output or editorial
+quality. New CI is required; main unchanged, no publication or paid
+services.

@@ -108,9 +108,17 @@ def assess_clip(path, captions, spec, record):
     if spec["tts"] != "kokoro":
         issue("preview_voice", "review", "Use neural narration for a release candidate and review pronunciation.")
     blocking = [i for i in issues if i["severity"] == "blocking"]
+    # The fallback may be perfectly decodable, but the requested visual
+    # failed transiently. Keep it eligible for review/assembly, while
+    # permitting a bounded attempt to recover the preferred renderer.
+    retry_preferred_visual = (not blocking
+        and source.get("schematic_render_requested") == "studio_3d"
+        and source.get("schematic_render_actual") == "diagram_2d"
+        and source.get("schematic_render_reason") == "studio_render_failed")
     return {"schema_version": 1, "status": "blocked" if blocking else "review_required",
             "retry_same_input": bool(blocking) and all(i["retry_same_input"] for i in blocking),
             "issues": issues, "measurements": measurements,
+            "retry_preferred_visual": retry_preferred_visual,
             "professional_quality_verified": False, "automatic_approval": False}
 
 
@@ -142,7 +150,22 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
     current = [r for r in clip_status(plan, root, resolution)[scene_id] if r["matches_plan"]]
     evidence = []
     seen = set()
-    for record in sorted(current, key=lambda r: not r["approved"]):
+    fallback = None
+
+    def reviewed_fallback(attempts, reason):
+        return {"status": "operator_review", "new_renders": attempts,
+                "reviews": evidence, "selected_version": fallback["version"],
+                "approved": False, "visual_retry_status": reason}
+
+    def priority(record):
+        source = record.get("visual_source", {})
+        # An approved current version always wins. Among unapproved
+        # versions prefer a recovered native render to a missed direction.
+        return (not record["approved"],
+                source.get("schematic_render_requested") == "studio_3d"
+                and source.get("schematic_render_actual") != "studio_3d")
+
+    for record in sorted(current, key=priority):
         review = evaluate_clip(plan, root, scene_id, record["version"], resolution)
         evidence.append(review)
         seen.add(record["video_sha256"])
@@ -153,26 +176,60 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
                     "selected_version": record["version"] if review["status"] != "blocked" else None,
                     "approved": True}
         if review["status"] != "blocked":
+            if review.get("retry_preferred_visual"):
+                fallback = fallback or record
+                continue
             return {"status": "operator_review", "new_renders": 0, "reviews": evidence,
                     "selected_version": record["version"], "approved": False}
-    if evidence and not all(r["retry_same_input"] for r in evidence):
-        return {"status": "revise_input", "new_renders": 0, "reviews": evidence, "approved": False}
-    # Do not loop a previous duplicate result on subsequent invocations either.
-    if current and len(seen) < len(current):
-        return {"status": "no_progress", "new_renders": 0, "reviews": evidence, "approved": False}
-    for attempt in range(1, max_attempts + 1):
+
+    # A transiently failed preferred renderer gets at most two current
+    # versions total, even across repeated production invocations. Existing
+    # versions remain immutable; the decodable fallback is not discarded.
+    if fallback:
+        attempts_allowed = min(max_attempts, max(0, 2-len(current)))
+        if not attempts_allowed:
+            return reviewed_fallback(0, "fallback_retained_budget_exhausted")
+        if any(r["status"] == "blocked" and not r["retry_same_input"] for r in evidence):
+            return reviewed_fallback(0, "fallback_retained_input_revision_required")
+    else:
+        attempts_allowed = max_attempts
+        if evidence and not all(r["retry_same_input"] for r in evidence):
+            return {"status": "revise_input", "new_renders": 0, "reviews": evidence, "approved": False}
+        # Do not loop a previous duplicate result on subsequent invocations either.
+        if current and len(seen) < len(current):
+            return {"status": "no_progress", "new_renders": 0, "reviews": evidence, "approved": False}
+
+    for attempt in range(1, attempts_allowed + 1):
         record = render_clip(plan, root, scene_id, resolution)
         review = record["evaluation"]
         evidence.append(review)
         if review["status"] != "blocked":
-            return {"status": "operator_review", "new_renders": attempt, "reviews": evidence,
-                    "selected_version": record["version"], "approved": False}
+            if not review.get("retry_preferred_visual"):
+                return {"status": "operator_review", "new_renders": attempt, "reviews": evidence,
+                        "selected_version": record["version"], "approved": False,
+                        **({"visual_retry_status": ("preferred_visual_recovered" if record.get("visual_source", {}).get("schematic_render_actual") == "studio_3d" else "alternative_selected")} if fallback else {})}
+            fallback = fallback or record
+            # Count all current versions, including failed technical
+            # attempts. Never loop a deterministic duplicate fallback.
+            if record["video_sha256"] in seen:
+                return reviewed_fallback(attempt, "fallback_retained_duplicate")
+            seen.add(record["video_sha256"])
+            if len(current) + attempt >= 2:
+                return reviewed_fallback(attempt, "fallback_retained_budget_exhausted")
+            continue
         if not review["retry_same_input"]:
+            if fallback:
+                return reviewed_fallback(attempt, "fallback_retained_input_revision_required")
             return {"status": "revise_input", "new_renders": attempt, "reviews": evidence, "approved": False}
         if record["video_sha256"] in seen:
+            if fallback:
+                return reviewed_fallback(attempt, "fallback_retained_duplicate")
             return {"status": "no_progress", "new_renders": attempt, "reviews": evidence, "approved": False}
         seen.add(record["video_sha256"])
-    return {"status": "budget_exhausted", "new_renders": max_attempts, "reviews": evidence, "approved": False}
+    if fallback:
+        return reviewed_fallback(attempts_allowed, "fallback_retained_budget_exhausted" if len(current)+attempts_allowed >= 2 else "fallback_retained_attempt_limit")
+    return {"status": "budget_exhausted", "new_renders": attempts_allowed, "reviews": evidence, "approved": False}
+
 
 
 def main():
