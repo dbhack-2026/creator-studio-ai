@@ -25,6 +25,7 @@ class Graphic(BaseModel):
     render_style: Literal["studio_3d"] | None = None
     studio_model: Literal["gear_pair", "transport_channel", "layer_stack"] | None = None
     studio_camera: Literal["fixed", "arc"] | None = None
+    studio_look: Literal["classic", "cinematic"] | None = None
 
 class Scene(BaseModel):
     narration: str = Field(min_length=1,max_length=350)

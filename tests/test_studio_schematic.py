@@ -165,11 +165,11 @@ class DirectedStudioTests(unittest.TestCase):
             {"scene_id":"drive","subject":"gear pair","action":"rotates","setting":"conveyor mechanism",
              "narration":"The input gear turns, and the output gear rotates.","visual_goal":"show_action",
              "media_strategy":"adaptive","graphic":{"layout":"sequence","labels":["input gear turns","output gear rotates"],
-               "motion":"rotation","render_style":"studio_3d","studio_model":"gear_pair","studio_camera":"arc"}},
+               "motion":"rotation","render_style":"studio_3d","studio_model":"gear_pair","studio_camera":"arc","studio_look":"cinematic"}},
             {"scene_id":"transfer","subject":"cargo","action":"moves","setting":"conveyor channel",
              "narration":"First cargo enters, then moves through the channel.","visual_goal":"explain_process",
              "media_strategy":"adaptive","graphic":{"layout":"sequence","labels":["cargo enters","moves through the channel"],
-               "motion":"stage_progression","render_style":"studio_3d","studio_model":"transport_channel","studio_camera":"fixed"}}]}
+               "motion":"stage_progression","render_style":"studio_3d","studio_model":"transport_channel","studio_camera":"fixed","studio_look":"cinematic"}}]}
         with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,
                 {"CREATOR_SCHEMATIC_3D":"1","CREATOR_CLOUD":"0"}):
             root=Path(d)
@@ -177,9 +177,13 @@ class DirectedStudioTests(unittest.TestCase):
             self.assertEqual(report["status"],"preview_ready")
             self.assertEqual(report["new_renders"],2)
             self.assertEqual(report["preview"]["review_status"],"draft_not_approved")
+            self.assertEqual(report["preview"]["studio_look_review"]["status"],"matching_presets")
+            self.assertFalse(report["preview"]["studio_look_review"]["visual_continuity_verified"])
             for clip,model in zip(report["preview"]["clips"],("gear_pair","transport_channel")):
                 source=clip["visual_source"]
                 self.assertEqual(source["schematic_model_actual"],model)
+                self.assertEqual(source["schematic_look_actual"],"cinematic")
+                self.assertEqual(source["schematic_sample_limit"],24)
                 self.assertTrue(source["composition_id"].endswith(":"+model))
                 self.assertFalse(source["subject_motion_verified"])
                 self.assertFalse(clip["approved"])
@@ -188,3 +192,68 @@ class DirectedStudioTests(unittest.TestCase):
             second=produce_plan(p,root)
             self.assertEqual(second["new_renders"],0)
             self.assertEqual(second["selected_versions"],report["selected_versions"])
+
+
+class CinematicStudioTests(unittest.TestCase):
+    def test_look_validation_and_fingerprint_isolation(self):
+        from creator_studio.clips import _input
+        p=project(CASES[0])
+        g=p["scenes"][0]["graphic"]
+        g.update(render_style="studio_3d",studio_model="gear_pair")
+        classic=_input(p,"shot-01",360)[1]
+        g["studio_look"]="cinematic"
+        self.assertEqual(validate(validate(p)),validate(p))
+        self.assertNotEqual(_input(p,"shot-01",360)[1],classic)
+        for bad in ("arbitrary",None,{}):
+            g["studio_look"]=bad
+            with self.assertRaises(ValueError):
+                validate(p)
+        g["studio_look"]="cinematic"
+        del g["render_style"]
+        with self.assertRaises(ValueError):
+            validate(p)
+
+    def test_planner_coherent_opt_in_look(self):
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}):
+            p=plan_script("Process","First cargo enters, then it moves through a channel. First the gate opens, then the cargo exits.")
+            self.assertEqual([s["graphic"].get("studio_look") for s in p["scenes"]],["cinematic","cinematic"])
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"1","CREATOR_SCHEMATIC_3D":"1"}):
+            p=plan_script("Process","First cargo enters, then it moves through a channel.")
+            self.assertNotIn("studio_look",p["scenes"][0]["graphic"])
+
+    def test_fallback_does_not_claim_cinematic_look(self):
+        p=project(CASES[0])
+        p["scenes"][0]["graphic"].update(render_style="studio_3d",studio_model="gear_pair",studio_look="cinematic")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"CREATOR_SCHEMATIC_3D":"0"}):
+            folder=Path(tmp)/"video"
+            shot=render(p,folder,360)["visual_sources"][0]
+            self.assertEqual(shot["schematic_look_requested"],"cinematic")
+            self.assertIsNone(shot["schematic_look_actual"])
+            self.assertNotIn("schematic_sample_limit",shot)
+            self.assertFalse(shot["subject_motion_verified"])
+            run(["ffmpeg","-v","error","-i",str(folder/"final.mp4"),"-f","null","-"])
+
+    def test_backdrop_deterministic_bounded(self):
+        from creator_studio.studio_schematic import cinematic_backdrop
+        for size in ((360,640),(640,360)):
+            a,b=cinematic_backdrop(size),cinematic_backdrop(size)
+            self.assertEqual(a.size,size)
+            self.assertEqual(a.tobytes(),b.tobytes())
+            self.assertGreater(sum(a.getpixel((size[0]//2,size[1]//3))),
+                               sum(a.getpixel((0,size[1]-1))))
+
+
+    def test_studio_look_review_is_metadata_only(self):
+        from creator_studio.studio_schematic import review_studio_look
+        look=lambda name: dict(schematic_render_requested="studio_3d",
+            schematic_render_actual="studio_3d",schematic_look_requested=name,schematic_look_actual=name)
+        self.assertEqual(review_studio_look([{}])["status"],"not_applicable")
+        report=review_studio_look([look("cinematic"),look("cinematic"),{}])
+        self.assertEqual(report["status"],"matching_presets")
+        self.assertEqual(report["other_shots"],1)
+        self.assertFalse(report["visual_continuity_verified"])
+        self.assertEqual(review_studio_look([look("cinematic"),look("classic")])["status"],"mixed_presets")
+        fallback={**look("cinematic"),"schematic_render_actual":"diagram_2d","schematic_look_actual":None}
+        report=review_studio_look([look("cinematic"),fallback])
+        self.assertEqual(report["status"],"review_required")
+        self.assertEqual(report["missing_or_mismatched"],1)

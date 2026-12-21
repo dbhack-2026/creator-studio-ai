@@ -17,7 +17,11 @@ def render(job):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
-    scene.cycles.samples = 16
+    cinematic=job.get("look")=="cinematic"
+    scene.cycles.samples = 24 if cinematic else 16
+    if cinematic:
+        scene.cycles.use_adaptive_sampling = True
+        scene.cycles.adaptive_threshold = .035
     scene.cycles.use_denoising = False
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 2
@@ -29,7 +33,7 @@ def render(job):
     scene.world = bpy.data.worlds.new("Studio ambient")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (.12,.16,.22,1)
-    scene.world.node_tree.nodes["Background"].inputs[1].default_value = .35
+    scene.world.node_tree.nodes["Background"].inputs[1].default_value = .19 if cinematic else .35
 
     def material(name, color, metallic, roughness):
         m = bpy.data.materials.new(name)
@@ -40,10 +44,16 @@ def render(job):
         p.inputs["Roughness"].default_value = roughness
         return m
 
-    teal = material("Ceramic turquoise", (.025,.48,.42), .32,.27)
-    gold = material("Brushed copper", (.92,.33,.075), .65,.29)
-    steel = material("Graphite alloy", (.13,.20,.28), .68,.34)
-    silver = material("Satin silver", (.58,.68,.76), .62,.28)
+    if cinematic:
+        teal = material("Deep enamel", (.012,.25,.22), .55,.26)
+        gold = material("Amber alloy", (.62,.21,.035), .68,.25)
+        steel = material("Dark anodized alloy", (.055,.075,.095), .55,.30)
+        silver = material("Satin nickel", (.40,.48,.55), .70,.24)
+    else:
+        teal = material("Ceramic turquoise", (.025,.48,.42), .32,.27)
+        gold = material("Brushed copper", (.92,.33,.075), .65,.29)
+        steel = material("Graphite alloy", (.13,.20,.28), .68,.34)
+        silver = material("Satin silver", (.58,.68,.76), .62,.28)
 
     def finish(obj, mat, bevel=.045):
         obj.data.materials.append(mat)
@@ -82,9 +92,15 @@ def render(job):
         obj.location=pos
         aim(obj,(0,0,0))
 
-    light("Key",(-3,-4,6),(1,.88,.76),950,4)
-    light("Fill",(4,-2,3),(.64,.82,1),650,3.5)
-    light("Rim",(1,4,5),(.52,.9,1),1150,3)
+    if cinematic:
+        light("Key softbox",(-3,-4,6),(1,.86,.71),1100,3.5)
+        light("Cool fill",(4,-3,2),(.56,.76,1),440,4)
+        light("Warm rim",(1,4,3),(1,.60,.28),1050,2.5)
+        light("Top strip",(-2,2,6),(.58,.86,1),650,3.5)
+    else:
+        light("Key",(-3,-4,6),(1,.88,.76),950,4)
+        light("Fill",(4,-2,3),(.64,.82,1),650,3.5)
+        light("Rim",(1,4,5),(.52,.9,1),1150,3)
     data=bpy.data.cameras.new("Studio orthographic")
     camera=bpy.data.objects.new("Studio orthographic",data)
     scene.collection.objects.link(camera)

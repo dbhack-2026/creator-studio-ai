@@ -38,6 +38,7 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     Optional render_style: studio_3d requests local CPU-native abstract geometry;
     Compatible studio_model options: gear_pair (rotation), transport_channel
     (stage_progression), layer_stack (separation); studio_camera: fixed or arc.
+    studio_look: classic (default) or cinematic (shared palette and framing).
     Falls back to 2D when disabled or outside budget. No publishing."""
     if plan.get("schema_version") != 1:
         raise ValueError("Provide scene plan schema_version 1")

@@ -812,6 +812,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     result["narration_engine"] = spec["tts"]
     result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources
+    from .studio_schematic import review_studio_look
+    result["studio_look_review"] = review_studio_look(visual_sources)
     result["editorial_review"] = review_shots(visual_sources)
     result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"])

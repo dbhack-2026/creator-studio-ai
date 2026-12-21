@@ -175,6 +175,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             graphic["motion"]="stage_progression"
             if studio_enabled():
                 graphic["render_style"]="studio_3d"
+                graphic["studio_look"]="cinematic"
                 # Only explicit transfer wording admits the channel metaphor.
                 # Chronology alone is not evidence of physical transport.
                 if re.search(r"\b(?:flows?|moves?|travels?|passes?) through\b",text,re.I):

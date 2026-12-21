@@ -308,3 +308,58 @@ test models native recovery, preference and preservation of an approved
 fallback. This does not certify a rendered native 3D output or editorial
 quality. New CI is required; main unchanged, no publication or paid
 services.
+
+### Cohesive cinematic studio look (candidate)
+
+Prior candidate 050fcda4: storage-free CI 263 passed, 7 skipped,
+107 subtests, documentary preview passed. Local executor recovered.
+V1 graphics accept optional `studio_look: classic|cinematic` only
+with studio_3d motion. Classic remains the default for existing plans;
+the local opt-in planner now picks the same cinematic preset for all
+eligible chronological motion clips. API/MCP expose the enum. Other
+media routes, admission limits, and stock preference remain unchanged.
+
+The cinematic preset uses a consistent deep enamel/amber/satin nickel
+palette, four warm/cool studio lights, 24 maximum Cycles CPU samples
+(vs 16) with adaptive sampling; no denoising dependency. Geometry is
+fitted to a larger fixed union of silhouettes (90% width/53% height
+vs 82%/43%) and composited over a vignette and subtle fixed stylized
+grounding shadow. The separate beat annotation is more compact and
+caption-safe. These are authored looks, not real-world reconstruction
+or a simulated physical environment. Source remains 480px square,
+8–12 unique fps (30fps encoded via repetition), max 48 frames, two
+threads, 180s worker and 60s encode timeouts; cloud disabled.
+Fallback honestly reports requested look but no rendered actual look.
+Changing the look changes only the affected clip fingerprint.
+An assembly/engine studio look audit reports matching or mixed presets,
+missing/mismatched native work and excluded other media. This is
+metadata evidence, never proof of visual continuity or editorial quality.
+
+Local Blender 4.3.2 / Flite test narration, controlled comparison
+with same models, scripts, timing and native frame counts:
+- Landscape layer stack: 3.233s, 39 frames; classic 66.3s wall ->
+  cinematic 91.6s wall. Both decoded and frames at 18%, 55%, 85%
+  inspected. 
+- Vertical gear + channel narrative: actual two-clip production pipeline
+  with each look independently, caption and clip review, unapproved draft.
+Render times are concurrent CPU diagnostic measurements, not a guarantee.
+Visible stronger contrast, larger focal object and quieter framing; still
+simple abstract geometry, visible grain and limited motion cadence.
+Local tests: 13 studio passed, 2 optional native skipped in default
+unittest; 3 schematic, 5 adaptive, 3 clips, 6 clip quality, 4 production
+passed (34 total); Python compilation passed. Actual native comparisons
+were run separately and not inferred from unit tests.
+  Classic 127.6s wall -> cinematic 170.9s wall, each 6.521s assembled
+  360x640; drive 39 and channel 38 native frames both looks. All four
+  individual clips were separately reviewed and both final previews
+  decoded. Contact sheets inspected at three intervals per shot.
+  Reassembling both unchanged plans after adding the audit produced zero
+  new renders, matching_presets with 2/2 requested native shots and zero
+  mismatches; no visual_continuity_verified claim. Compact labels remain
+  somewhat redundant with captions, and full HD render quality was not
+  evaluated in this comparison. Render time increased 34% vertical/
+  38% landscape in this concurrent comparison. No persistent media,
+  artifact upload, published video, paid services, deployment or main
+  promotion. New CI pending. Next: richer geometry and more motion,
+  reduce duplicate on-screen labels, try bounded noise reduction and
+  verify release-quality neural narration on a multi-topic suite.

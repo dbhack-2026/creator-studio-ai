@@ -15,7 +15,7 @@ from pathlib import Path
 from .engine import atomic_json, render, run, validate, timestamp
 from .limits import cloud_mode, storage_check
 from .quality import inspect_export
-from .studio_schematic import studio_enabled
+from .studio_schematic import studio_enabled, review_studio_look
 
 MAX_VERSIONS = 6
 MAX_SCENES = 30
@@ -304,7 +304,8 @@ def _assemble(plan, workspace, versions, resolution, *, draft):
                   "video_sha256": _sha(out / video_name), "assembly": "stream_copy",
                   "caption_audit": audit_captions(out / "captions.srt", quality["duration"]),
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
-                  "editorially_verified": False}
+                  "editorially_verified": False,
+                  "studio_look_review": review_studio_look([r["visual_source"] for _,r in selected])}
         timeline = [{**r["visual_source"], "duration_seconds":r["duration_seconds"]}
                     for _,r in selected]
         motion = review_export_motion(out / video_name, timeline, quality["duration"], audit_duplicates=True)
