@@ -93,6 +93,13 @@ def assess_clip(path, captions, spec, record):
             issue("still_photo", "review", "Check whether moving footage is needed.")
     elif source.get("kind") == "original_motion_graphic":
         issue("standalone_graphic", "review", "Assess whether the graphic explains the narration rather than behaving like a slide.")
+    if source.get("schematic_render_requested") == "studio_3d":
+        if source.get("schematic_render_actual") != "studio_3d":
+            issue("studio_direction_not_rendered", "review",
+                  "A 2D fallback was rendered; enable the native renderer or revise the scene direction.")
+        else:
+            issue("abstract_native_geometry", "review",
+                  "Review whether the selected geometry and action explain the subject; not a literal reconstruction.")
     if source.get("allowed_alternative") is True:
         if source.get("still_context_only"):
             issue("adaptive_still_alternative", "review", "Review whether the still provides useful context; it does not demonstrate motion.")

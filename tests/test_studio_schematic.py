@@ -86,3 +86,105 @@ class StudioSchematicTests(unittest.TestCase):
                     self.assertFalse(report["credits"])
                     run(["ffmpeg","-v","error","-i",str(folder/"final.mp4"),"-f","null","-"])
                     self.assertFalse(list(folder.glob("studio-schematic-*")))
+
+
+class DirectedStudioTests(unittest.TestCase):
+    def test_compatible_model_and_camera_round_trip(self):
+        from creator_studio.studio_schematic import STUDIO_MODELS, native_profile
+        for case,model in zip(CASES,("gear_pair","transport_channel","layer_stack")):
+            p=project(case)
+            g=p["scenes"][0]["graphic"]
+            g.update(render_style="studio_3d",studio_model=model,studio_camera="arc")
+            self.assertEqual(validate(validate(p)),validate(p))
+            self.assertEqual(STUDIO_MODELS[model],case[-1])
+            for field,bad in (("studio_model","user_script"),("studio_model",{}),
+                              ("studio_camera","arbitrary camera"),("studio_camera",None)):
+                old=g[field];g[field]=bad
+                with self.assertRaises(ValueError):
+                    validate(p)
+                g[field]=old
+            g["studio_model"]=next(x for x in STUDIO_MODELS if x!=model)
+            with self.assertRaises(ValueError):
+                validate(p)
+        for secs in (1,2.4,3.4,4,4.01,5.5,6):
+            fps,frames,size=native_profile(secs,True)
+            self.assertTrue(8<=fps<=12)
+            self.assertLessEqual(frames,48)
+            self.assertEqual(size,480)
+        self.assertEqual(native_profile(3.4,False),(8,28,420))
+
+    def test_transport_planning_requires_explicit_action_and_chronology(self):
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}):
+            p=plan_script("Network transfer","First the packet moves through a channel, then it arrives at its destination.")
+            g=p["scenes"][0]["graphic"]
+            self.assertEqual(g["studio_model"],"transport_channel")
+            self.assertEqual(g["studio_camera"],"arc")
+            p=plan_script("Water cycle","First water evaporates, then clouds form.")
+            self.assertNotIn("studio_model",p["scenes"][0]["graphic"])
+            p=plan_script("Transport","A packet moves through a channel.")
+            self.assertNotIn("studio_model",p["scenes"][0]["graphic"])
+
+    def test_disabled_directed_render_reports_actual_fallback(self):
+        p=project(CASES[0])
+        p["scenes"][0]["graphic"].update(render_style="studio_3d",studio_model="gear_pair",studio_camera="arc")
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{"CREATOR_SCHEMATIC_3D":"0"}):
+            folder=Path(tmp)/"video"
+            from creator_studio.clips import render_clip
+            record=render_clip(p,folder,"shot-01",360)
+            shot=record["visual_source"]
+            self.assertIn("studio_direction_not_rendered",[i["code"] for i in record["evaluation"]["issues"]])
+            self.assertEqual(shot["schematic_model_requested"],"gear_pair")
+            self.assertIsNone(shot["schematic_model_actual"])
+            self.assertIsNone(shot["schematic_camera_actual"])
+            self.assertEqual(shot["composition_id"],"graphic:schematic_rotation")
+            self.assertNotIn("schematic_native_fps",shot)
+            video=folder/"clips"/"shot-01"/record["version"]/"final.mp4"
+            run(["ffmpeg","-v","error","-i",str(video),"-f","null","-"])
+
+    def test_studio_availability_invalidates_only_studio_clip_identity(self):
+        from creator_studio.clips import _input
+        regular=project(CASES[0])
+        studio=project(CASES[0])
+        studio["scenes"][0]["graphic"].update(render_style="studio_3d",studio_model="gear_pair")
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"0"}):
+            old_regular=_input(regular,"shot-01",360)[1]
+            old_studio=_input(studio,"shot-01",360)[1]
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}), \
+                patch("creator_studio.clips.shutil.which",return_value="/blender"):
+            self.assertEqual(_input(regular,"shot-01",360)[1],old_regular)
+            self.assertNotEqual(_input(studio,"shot-01",360)[1],old_studio)
+        with patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_SCHEMATIC_3D":"1"}), \
+                patch("creator_studio.clips.shutil.which",return_value=None):
+            self.assertEqual(_input(studio,"shot-01",360)[1],old_studio)
+
+    @unittest.skipUnless(os.getenv("CREATOR_TEST_NATIVE_3D")=="1","optional directed CPU Blender acceptance test")
+    def test_directed_clips_assemble_and_reuse(self):
+        from creator_studio.production import produce_plan
+        p={"schema_version":1,"title":"Inside a conveyor mechanism","format":"vertical","stock":False,
+           "scenes":[
+            {"scene_id":"drive","subject":"gear pair","action":"rotates","setting":"conveyor mechanism",
+             "narration":"The input gear turns, and the output gear rotates.","visual_goal":"show_action",
+             "media_strategy":"adaptive","graphic":{"layout":"sequence","labels":["input gear turns","output gear rotates"],
+               "motion":"rotation","render_style":"studio_3d","studio_model":"gear_pair","studio_camera":"arc"}},
+            {"scene_id":"transfer","subject":"cargo","action":"moves","setting":"conveyor channel",
+             "narration":"First cargo enters, then moves through the channel.","visual_goal":"explain_process",
+             "media_strategy":"adaptive","graphic":{"layout":"sequence","labels":["cargo enters","moves through the channel"],
+               "motion":"stage_progression","render_style":"studio_3d","studio_model":"transport_channel","studio_camera":"fixed"}}]}
+        with tempfile.TemporaryDirectory() as d, patch.dict(os.environ,
+                {"CREATOR_SCHEMATIC_3D":"1","CREATOR_CLOUD":"0"}):
+            root=Path(d)
+            report=produce_plan(p,root)
+            self.assertEqual(report["status"],"preview_ready")
+            self.assertEqual(report["new_renders"],2)
+            self.assertEqual(report["preview"]["review_status"],"draft_not_approved")
+            for clip,model in zip(report["preview"]["clips"],("gear_pair","transport_channel")):
+                source=clip["visual_source"]
+                self.assertEqual(source["schematic_model_actual"],model)
+                self.assertTrue(source["composition_id"].endswith(":"+model))
+                self.assertFalse(source["subject_motion_verified"])
+                self.assertFalse(clip["approved"])
+                self.assertLessEqual(source["schematic_native_frames"],48)
+            run(["ffmpeg","-v","error","-i",str(root/report["preview_path"]),"-f","null","-"])
+            second=produce_plan(p,root)
+            self.assertEqual(second["new_renders"],0)
+            self.assertEqual(second["selected_versions"],report["selected_versions"])

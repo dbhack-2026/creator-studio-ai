@@ -3,7 +3,7 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
 from .schematic_motion import MOTIONS, render_schematic
-from .studio_schematic import render_studio
+from .studio_schematic import render_studio, STUDIO_MODELS, STUDIO_CAMERAS
 
 LAYOUTS = ("sequence", "comparison")
 
@@ -13,7 +13,7 @@ def _words(text):
 
 
 def validate_graphic(value, narration):
-    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion", "render_style"}:
+    if not isinstance(value, dict) or not {"layout", "labels"} <= set(value) or set(value) - {"layout", "labels", "placement", "motion", "render_style", "studio_model", "studio_camera"}:
         raise ValueError("Graphic needs layout and labels")
     layout, labels = value["layout"], value["labels"]
     placement = value.get("placement", "standalone")
@@ -27,6 +27,14 @@ def validate_graphic(value, narration):
         raise ValueError("Unsupported standalone schematic motion")
     if "render_style" in value and (value["render_style"] != "studio_3d" or not motion):
         raise ValueError("studio_3d requires standalone schematic motion")
+    if "studio_model" in value:
+        model=value["studio_model"]
+        if (value.get("render_style") != "studio_3d" or not isinstance(model,str)
+                or STUDIO_MODELS.get(model) != motion):
+            raise ValueError("Incompatible studio model for schematic motion")
+    if "studio_camera" in value and (value.get("render_style") != "studio_3d"
+                                     or value["studio_camera"] not in STUDIO_CAMERAS):
+        raise ValueError("Unsupported studio camera")
     spoken = _words(narration)
     positions, normalized = [], []
     for label in labels:
@@ -42,7 +50,7 @@ def validate_graphic(value, narration):
         normalized.append(words)
     if positions != sorted(set(positions)):
         raise ValueError("Graphic labels must follow narration order")
-    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **({"render_style": value["render_style"]} if "render_style" in value else {})}
+    return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **{key: value[key] for key in ("render_style", "studio_model", "studio_camera") if key in value}}
 
 
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
@@ -181,11 +189,16 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
         starts = [offset/len(words)*seconds for offset in offsets]
         starts[0] = 0.
         if graphic.get("render_style") == "studio_3d":
-            method, reason = render_studio(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)
+            model, camera = graphic.get("studio_model"), graphic.get("studio_camera","fixed")
+            method, reason = render_studio(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit,
+                model=model, camera=camera, evidence=render_evidence)
             if render_evidence is not None:
                 render_evidence.update(schematic_render_requested="studio_3d",
                     schematic_render_actual="studio_3d" if method else "diagram_2d",
-                    schematic_render_reason=reason)
+                    schematic_render_reason=reason, schematic_model_requested=model or "generic",
+                    schematic_camera_requested=camera)
+                if not method:
+                    render_evidence.update(schematic_model_actual=None, schematic_camera_actual=None)
             if method:
                 return method
         return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)

@@ -708,7 +708,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                 subject_motion_verified=False, still_context_only=True)
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
-                composition_id="graphic:" + (animated_graphic or graphic["layout"]),
+                composition_id="graphic:" + (animated_graphic or graphic["layout"]) +
+                    (":" + render_evidence["schematic_model_actual"]
+                     if render_evidence.get("schematic_model_actual") not in (None,"generic") else ""),
                 composition_method=animated_graphic or "authored_layout",
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")

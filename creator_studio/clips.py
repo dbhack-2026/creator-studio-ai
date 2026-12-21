@@ -15,6 +15,7 @@ from pathlib import Path
 from .engine import atomic_json, render, run, validate, timestamp
 from .limits import cloud_mode, storage_check
 from .quality import inspect_export
+from .studio_schematic import studio_enabled
 
 MAX_VERSIONS = 6
 MAX_SCENES = 30
@@ -77,8 +78,14 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
-    payload = json.dumps({"clip_contract": (3 if spec["stock"] else 2) if scene["media_strategy"] == "adaptive" else 1, "resolution": resolution, "spec": spec},
-                         sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    identity = {"clip_contract": (3 if spec["stock"] else 2) if scene["media_strategy"] == "adaptive" else 1,
+                "resolution": resolution, "spec": spec}
+    if (scene.get("graphic") or {}).get("render_style") == "studio_3d":
+        # A previously disabled/missing Blender fallback must not mask a
+        # newly enabled native capability. Other clips retain their hashes.
+        identity["studio_renderer"]={"revision":2,
+            "available":studio_enabled() and bool(shutil.which("blender"))}
+    payload = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return spec, hashlib.sha256(payload.encode()).hexdigest()
 
 

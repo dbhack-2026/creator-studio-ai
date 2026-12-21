@@ -12,12 +12,22 @@ from PIL import Image, ImageDraw
 from .limits import cloud_mode
 from .schematic_motion import MOTIONS
 
+STUDIO_MODELS = {"gear_pair": "rotation", "transport_channel": "stage_progression",
+                 "layer_stack": "separation"}
+STUDIO_CAMERAS = ("fixed", "arc")
+
+
+def native_profile(seconds, directed):
+    """Bounded native samples; explicit direction gets up to 12 unique fps."""
+    fps=min(12, int(48/seconds)) if directed else 8
+    return fps, min(48, math.ceil(seconds*fps)), 480 if directed else 420
+
 
 def studio_enabled():
     return not cloud_mode() and os.getenv("CREATOR_SCHEMATIC_3D") == "1"
 
 
-def render_studio(path, labels, starts, motion, size, font, seconds, run, fit):
+def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *, model=None, camera="fixed", evidence=None):
     """Return (actual method, reason); no partial frame or video is admitted."""
     if not studio_enabled():
         return None, "studio_disabled"
@@ -26,15 +36,16 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit):
         return None, "blender_unavailable"
     if motion not in MOTIONS or not 1 <= seconds <= 6:
         return None, "studio_duration_outside_budget"
-    fps=8
-    frames=math.ceil(seconds*fps)
+    if (model is not None and STUDIO_MODELS.get(model) != motion) or camera not in STUDIO_CAMERAS:
+        raise ValueError("Incompatible studio direction")
+    fps, frames, native_size=native_profile(seconds, model is not None or camera != "fixed")
     w,h=size
     unit=min(w,h)
     try:
         with tempfile.TemporaryDirectory(prefix="studio-schematic-",dir=Path(path).parent) as tmp:
             root=Path(tmp).resolve()
             job=root/"job.json"
-            job.write_text(json.dumps(dict(motion=motion,starts=starts,fps=fps,frames=frames,output=str(root))))
+            job.write_text(json.dumps(dict(motion=motion,starts=starts,fps=fps,frames=frames,native_size=native_size,model=model,camera=camera,output=str(root))))
             run([blender,"-b","--factory-startup","--disable-autoexec","-t","2",
                  "--python-exit-code","1","-P",str(Path(__file__).with_name("blender_schematic.py").resolve()),
                  "--",str(job)],timeout=180)
@@ -50,7 +61,7 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit):
             boxes=[]
             for i in range(frames):
                 with Image.open(root/f"native-{i:04}.png") as image:
-                    if image.size != (420,420) or image.mode != "RGBA":
+                    if image.size != (native_size,native_size) or image.mode != "RGBA":
                         raise ValueError("Incomplete native render")
                     box=image.getchannel("A").getbbox()
                     if not box:
@@ -77,4 +88,8 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit):
             target.replace(path)
     except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired):
         return None, "studio_render_failed"
+    if evidence is not None:
+        evidence.update(schematic_model_actual=model or "generic", schematic_camera_actual=camera,
+                        schematic_native_fps=fps, schematic_native_frames=frames,
+                        schematic_native_size=native_size)
     return "schematic_3d_"+motion, "studio_rendered"

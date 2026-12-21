@@ -213,3 +213,65 @@ Next: expand scene-directed geometry into meaningful topic-dependent
 visual metaphors and explicit camera/shot variation; improve sampling and
 motion cadence within a measured budget; verify full multi-clip edited
 narrative before editorial promotion.
+
+### Scene-directed native geometry and camera (candidate)
+
+Extends the v1 `studio_3d` scene direction with compatible enumerations:
+`studio_model: gear_pair` (rotation), `transport_channel`
+(stage_progression), or `layer_stack` (separation); `studio_camera:
+fixed|arc`. Requires the existing render style and motion, rejects
+incompatible combinations, arbitrary geometry/scripts and cameras.
+Omission retains prior generic schematic behavior. The offline planner
+selects a channel only when explicit chronological labels and explicit
+transfer-through wording occur; not all chronology is literal transport.
+Gear and layer models remain explicit director choices. API/MCP parity.
+
+The worker performs actual counter-rotating toothed meshes, movement of
+cargo through an open channel, and depth separation of stacked components.
+The optional slow camera arc changes real 3D perspective without applying
+2D zoom and without substituting camera motion for subject motion. Geometry
+is still illustrative, not an engineering-grade model or physical simulation.
+For directed scenes the source increases from 420 to 480 pixels square
+and adapts from 8 to 8–12 unique frames/sec with a strict 48-frame cap.
+Same two CPU threads, 16 samples, 1–6 seconds, timeouts and 30fps encoded
+output (repeated frames), cloud disabled and default renderer unchanged.
+The manifest records actual model, camera, native frame cadence and
+resolution; a 2D fallback records neither native geometry nor camera.
+Clip review flags that fallback and requires semantic review of actual 3D.
+Only studio clip fingerprints include renderer revision/availability;
+previously disabled fallback versions are not reused when native becomes
+available; unchanged nonstudio clips retain their identity. This is
+availability-aware, not a guarantee of successful rendering or a retry
+of every transient Blender error.
+
+Baseline 334d3ba: CI 256 passed/6 skipped/104 subtests, documentary passed.
+Local controlled generic vs directed actual MP4s (Blender 4.3.2, Flite
+test narration instead of unavailable Kokoro, 360p landscape):
+- Gear pair: 3.2s, 26 -> 39 frames, 8 -> 12fps, 30.5 -> 58.2s wall.
+- Transport channel: 4.4s, 36 -> 44 frames, 8 -> 10fps, 28.6 -> 55.1s wall.
+- Layer stack: 3.233s, 26 -> 39 frames, 8 -> 12fps, 23.4 -> 51.2s wall.
+Timing is measured while three comparison processes ran concurrently.
+All six MP4s decoded; contact sheet inspected across three separated
+scene intervals. Body RGB deltas generic -> directed: gear 7.71/6.32 ->
+10.07/12.15; channel 4.97/5.12 -> 12.23/15.48; layers 10.48/16.72 ->
+9.46/13.50. Higher pixel change does not prove relevance, especially
+with camera motion. The more pertinent geometry is visible in the
+decoded frames, but the shots remain simple studio schematics with
+limited resolution, palette, cadence and detail; approximately doubled
+render cost, not editorial certification.
+
+Local tests: studio 8 passed, 2 optional native skipped in the ordinary
+unittest command; existing schematic 3, adaptive 5, clips 3, clip quality
+3, production 4 passed (26 total). Python compilation passed. Native
+comparison separately exercised all three new model families.
+
+Actual integrated `produce_plan` on a two-scene conveyor explanation:
+vertical 360x640, 6.521s, 103.8s wall including independent render,
+clip quality assessment and assembly. Drive used gear_pair/arc; transfer
+used transport_channel/fixed. Distinct composition IDs, no approval or
+verified subject motion, caption audit measured, preview decoded and
+frames from each clip inspected. Re-running exactly the same plan
+produced zero new clips with identical selected versions. Optional
+native regression now captures this assembly and reuse behavior.
+No persistent test media, no upload, publishing, out-of-budget paid
+services, deployment or main promotion. New remote CI pending.

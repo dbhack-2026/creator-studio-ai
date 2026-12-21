@@ -21,7 +21,7 @@ def render(job):
     scene.cycles.use_denoising = False
     scene.render.threads_mode = "FIXED"
     scene.render.threads = 2
-    scene.render.resolution_x = scene.render.resolution_y = 420
+    scene.render.resolution_x = scene.render.resolution_y = job.get("native_size",420)
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
@@ -100,7 +100,85 @@ def render(job):
         t=max(0,min(1,t))
         return t*t*(3-2*t)
 
-    if motion == "rotation":
+    model=job.get("model")
+    if model == "gear_pair":
+        # Two toothed bodies on distinct axes, counter-rotating in an
+        # illustrative equal ratio. Not an engineering-grade gear simulation.
+        cube((0,0,-.36),(3.95,2.05,.22),steel,.12)
+        gears=[]
+        teeth=12
+        for j, x in enumerate((-0.87,.87)):
+            cylinder((x,0,-.12),.37,.24,silver)
+            group=bpy.data.objects.new("Gear assembly",None)
+            scene.collection.objects.link(group)
+            group.location=(x,0,0)
+            # Build the closed extruded tooth outline as a single mesh.
+            angles=[]; radii=[]
+            for k in range(teeth):
+                for offset,r in ((-.5,.76),(-.27,.76),(-.19,.94),(.19,.94),(.27,.76)):
+                    angles.append((k+offset)*math.tau/teeth);radii.append(r)
+            n=len(angles)
+            verts=[(r*math.cos(a),r*math.sin(a),z)
+                   for z in (.02,.29) for a,r in zip(angles,radii)]
+            faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]
+            faces += [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+            mesh=bpy.data.meshes.new("Extruded gear outline")
+            mesh.from_pydata(verts,[],faces);mesh.update()
+            wheel=bpy.data.objects.new("Toothed wheel",mesh)
+            scene.collection.objects.link(wheel)
+            wheel.parent=group
+            finish(wheel,teal if j==0 else silver,.025)
+            hub=cylinder((0,0,.31),.29,.20,gold if j==0 else steel)
+            hub.parent=group
+            # A contrasting marker makes angular motion visible.
+            marker=cylinder((.57,0,.30),.10,.08,gold if j==1 else silver)
+            marker.parent=group
+            gears.append(group)
+        def move(t,p):
+            gears[0].rotation_euler.z=math.tau*p
+            gears[1].rotation_euler.z=math.pi/teeth-math.tau*p
+    elif model == "transport_channel":
+        # Open channel and moving cargo, with visible source and destination.
+        # Does not assert a real pipeline design or imply fluid simulation.
+        n=len(starts)
+        coords=[-1.45+2.9*i/(n-1) for i in range(n)]
+        cube((0,0,-.28),(4.12,1.20,.23),steel,.10)
+        cube((0,0,-.08),(3.86,.75,.13),silver,.035)
+        for y in (-.48,.48):
+            cube((0,y,.11),(3.84,.14,.33),teal,.035)
+        for i,x in enumerate(coords):
+            cube((x,0,-.005),(.53,.70,.055),gold if i==n-1 else steel,.02)
+            for y in (-.57,.57):
+                cylinder((x,y,.27),.12,.10,silver)
+        token=cube((coords[0],0,.16),(.43,.43,.35),gold,.07)
+        stripe=cube((0,0,.18),(.10,.40,.027),silver,.01)
+        stripe.parent=token
+        def move(t,p):
+            k=min(n-2,max(i for i,x in enumerate(starts) if x<=t))
+            f=smooth((t-starts[k])/max(.001,starts[k+1]-starts[k]))
+            token.location.x=coords[k]+(coords[k+1]-coords[k])*f
+    elif model == "layer_stack":
+        # Exploded assembly with three real depth-separated layers.
+        cube((0,0,-.70),(2.65,1.75,.20),steel,.10)
+        layers=[]
+        for j in range(3):
+            group=bpy.data.objects.new("Layer assembly",None)
+            scene.collection.objects.link(group)
+            plate=cube((0,0,0),(2.38,1.46,.17),[silver,teal,gold][j],.07)
+            plate.parent=group
+            for x in (-.92,.92):
+                for y in (-.51,.51):
+                    stud=cylinder((x,y,.105),.09,.07,steel)
+                    stud.parent=group
+            if j==1:
+                for x in (-.45,0,.45):
+                    rib=cube((x,0,.12),(.11,.74,.10),silver,.025)
+                    rib.parent=group
+            layers.append(group)
+        def move(t,p):
+            for j,group in enumerate(layers):
+                group.location.z=-.46+j*(.25+.51*smooth(p))
+    elif motion == "rotation":
         cylinder((0,0,-.24),1.58,.27,steel)
         cylinder((0,0,-.06),1.40,.18,silver)
         cylinder((0,0,.08),1.22,.16,steel)
@@ -152,7 +230,13 @@ def render(job):
 
     for i in range(job["frames"]):
         t=i/job["fps"]
-        move(t,min(1,i/max(1,job["frames"]-1)))
+        p=min(1,i/max(1,job["frames"]-1))
+        move(t,p)
+        if job.get("camera") == "arc":
+            # A small true camera orbit, never 2D zoom or assumed action.
+            angle=.22+.33*smooth(p)
+            camera.location=(7*math.sin(angle),-7*math.cos(angle),5.0)
+            aim(camera,(0,0,.12))
         scene.render.filepath=str(Path(job["output"])/f"native-{i:04}.png")
         bpy.ops.render.render(write_still=True)
 
