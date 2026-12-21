@@ -117,7 +117,81 @@ def render(job):
         return t*t*(3-2*t)
 
     model=job.get("model")
-    if model == "network_relay":
+    if model == "seed_germination":
+        # Symbolic soil cross-section: no species, scale or actual growth rate.
+        # Root/shoot are revealed along distinct paths, not translated tokens.
+        if len(starts) != 3:
+            raise ValueError("Seed germination requires three stages")
+        earth=material("Cut soil",(.19,.085,.035),0,.9)
+        earth_top=material("Topsoil",(.27,.135,.055),0,.85)
+        seed_mat=material("Seed coat",(.66,.35,.095),0,.48)
+        root_mat=material("Young root",(.88,.66,.34),0,.6)
+        shoot_mat=material("Young shoot",(.11,.46,.055),0,.46)
+        leaf_mat=material("Cotyledon",(.19,.63,.045),0,.38)
+        # Soil front is a cutaway plane. The visible root lies just in front,
+        # representing the underground region without transparent artifacts.
+        cube((0,.21,-.54),(3.72,.88,1.58),earth,.08)
+        cube((0,.21,.27),(3.72,.88,.13),earth_top,.05)
+        # Soft organic flecks, deterministic and not individual soil particles.
+        for i,(x,z) in enumerate(((-1.42,-.17),(-.91,-.89),(.97,-.47),
+                                   (1.45,-1.02),(.69,.03),(-1.31,-.69))):
+            ob=sphere((x,-.25,z),.052,earth_top)
+            ob.scale=(1.5,.5,.8)
+        seed=sphere((0,-.39,.02),.24,seed_mat)
+        seed.scale=(1.38,.70,.87)
+        seed.rotation_euler.y=-.27
+
+        def growing_curve(name, points, mat, depth):
+            cr=bpy.data.curves.new(name,"CURVE")
+            cr.dimensions="3D";cr.resolution_u=16
+            cr.bevel_depth=depth;cr.bevel_resolution=3
+            cr.use_fill_caps=True
+            spline=cr.splines.new("BEZIER")
+            spline.bezier_points.add(len(points)-1)
+            for i,(bp,co) in enumerate(zip(spline.bezier_points,points)):
+                bp.co=co;bp.handle_left_type="AUTO";bp.handle_right_type="AUTO"
+                bp.radius=1-.75*i/(len(points)-1)
+            obj=bpy.data.objects.new(name,cr);scene.collection.objects.link(obj)
+            cr.materials.append(mat)
+            return obj
+
+        root=growing_curve("Primary root",[(.06,-.48,-.10),(.17,-.52,-.36),
+            (.05,-.53,-.70),(.15,-.53,-1.08)],root_mat,.072)
+        branch=growing_curve("Root branch",[(.08,-.53,-.64),(-.13,-.53,-.79),
+            (-.40,-.53,-.93)],root_mat,.038)
+        shoot=growing_curve("Emerging shoot",[(-.08,-.47,.13),(-.19,-.47,.40),
+            (-.06,-.45,.80),(.02,-.43,1.25)],shoot_mat,.072)
+        leaves=[]
+        for sign in (-1,1):
+            ob=sphere((.02,-.43,1.25),.36,leaf_mat)
+            ob.rotation_euler.y=sign*-.48
+            leaves.append((sign,ob))
+        # Fixed more front-on view exposes the root path through the section.
+        camera.location=(.8,-7,3.1)
+        aim(camera,(0,0,.05))
+        data.ortho_scale=4.8
+
+        def move(t,p):
+            hydrate=smooth(t/max(.001,starts[1]))
+            seed.scale=(1.38+.17*hydrate,.70+.10*hydrate,.87+.12*hydrate)
+            root_progress=smooth((t-starts[1])/max(.001,starts[2]-starts[1]))
+            end=max(starts[2]+.001,(job["frames"]-1)/job["fps"])
+            final_progress=(t-starts[2])/max(.001,end-starts[2])
+            # Finish the stem before unfolding leaves at its actual tip.
+            shoot_progress=smooth(final_progress/.72)
+            root.data.bevel_factor_end=root_progress
+            root.hide_render=root_progress<.002
+            side=smooth((root_progress-.58)/.42)
+            branch.data.bevel_factor_end=side
+            branch.hide_render=side<.002
+            shoot.data.bevel_factor_end=shoot_progress
+            shoot.hide_render=shoot_progress<.002
+            leaf_progress=smooth((final_progress-.72)/.28)
+            for sign,ob in leaves:
+                ob.hide_render=leaf_progress<.002
+                ob.location=(.02+sign*.30*leaf_progress,-.43,1.25+.10*leaf_progress)
+                ob.scale=(max(.001,leaf_progress),max(.001,.36*leaf_progress),max(.001,.16*leaf_progress))
+    elif model == "network_relay":
         # Illustrative network stages, not a physical circuit or actual
         # packet protocol. A single marker moves from node to node at
         # the estimated spoken stage boundaries.
@@ -318,3 +392,4 @@ def render(job):
 
 if __name__ == "__main__":
     render(json.loads(Path(sys.argv[sys.argv.index("--")+1]).read_text()))
+

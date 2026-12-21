@@ -13,7 +13,8 @@ from .limits import cloud_mode
 from .schematic_motion import MOTIONS
 
 STUDIO_MODELS = {"gear_pair": "rotation", "transport_channel": "stage_progression",
-                 "layer_stack": "separation", "network_relay": "stage_progression"}
+                 "layer_stack": "separation", "network_relay": "stage_progression",
+                 "seed_germination": "stage_progression"}
 STUDIO_CAMERAS = ("fixed", "arc")
 STUDIO_LOOKS = ("classic", "cinematic")
 STUDIO_ANNOTATIONS = ("beat", "captions_only")
@@ -77,6 +78,8 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         return None, "studio_duration_outside_budget"
     if (model is not None and STUDIO_MODELS.get(model) != motion) or camera not in STUDIO_CAMERAS or look not in STUDIO_LOOKS or annotation not in STUDIO_ANNOTATIONS:
         raise ValueError("Incompatible studio direction")
+    if model == "seed_germination" and len(starts) != 3:
+        raise ValueError("Seed germination requires three stages")
     fps, frames, native_size=native_profile(seconds, model is not None or camera != "fixed" or look != "classic")
     w,h=size
     unit=min(w,h)
@@ -164,3 +167,4 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
                         schematic_sample_limit=24 if look=="cinematic" else 16,
                         schematic_annotation_actual=annotation)
     return "schematic_3d_"+motion, "studio_rendered"
+

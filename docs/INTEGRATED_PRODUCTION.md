@@ -463,3 +463,48 @@ proxy, not independent verification of factual/physical subject motion.
 No natural speech, real-world footage, full-HD, or full documentary
 quality improvement demonstrated by this diagnostic. No media upload,
 paid resources, publish, deployment or main promotion.
+
+### Seed germination — an organic growth family (candidate)
+
+Parent 7c4b7424742be305064f0f528dcd5df5f95e3447: storage-free CI
+50878468220 passed 274 tests, 9 skipped, 119 subtests. Documentary
+50878468179 passed technical checks but remains at 9.5s localized
+motion / 23.25% and 0/11 photographic coverage; not editorially ready.
+
+Add an enumerated `seed_germination` native studio model, requiring
+exactly three narration-grounded stages and stage_progression motion.
+The automatic offline planner recognizes a narrow explicit First seed
+hydration/swelling, Then/Next root growth, Finally shoot growth pattern.
+Ambiguous, negative, reversed, unrelated or two-stage scripts keep their
+previous behavior. No arbitrary geometry input or generated code.
+
+The original cutaway uses a stationary soil section with a swelling
+seed, tapered root and lateral branch, then a growing green shoot and
+unfolding leaves. Growth is drawn along bounded Bezier curves rather
+than translating a generic token. Each phase uses estimated narration
+onsets, not a botanical simulation, species claim or real growth rate.
+A fixed camera retains continuity while the caption-only composition
+retains actual narration captions. If Blender is missing/disabled,
+the existing abstract 2D fallback is retained and cannot report native
+germination as actual. Existing 48-frame, CPU, timeout, render-size and
+local-only constraints remain. No model or request from this change
+is required for existing scenes; other clip fingerprints are unchanged.
+Three focused tests pass (direction, validation/cache, actual encoded
+2D fallback); five surrounding contract/planning regressions and
+compileall pass. Optional native acceptance checks an actual decoded
+portrait export for visible late-stage green shoot pixels outside the
+caption region; this is an image proxy, not botanical verification.
+
+Two actual local Blender 4.3.2 portrait 360x640 exports (3s synthetic
+tone, 36 native 480px samples at 12fps; 30fps encoded) fully decoded.
+Visual inspection of the first version found a small apparent gap
+between stem and leaves. Revised choreography completes the stem
+before unfurling leaves from its tip. The second render contact sheet
+at 12/49/70/96% visibly shows seed swelling, root initiation, branched
+root, and connected green seedling. Green pixel count in the upper
+60%: 0/0/0/148 (same threshold as the optional native acceptance).
+The fallback was separately encoded and decoded. This confirms a
+distinct organic scene and its motion, not photorealism, natural
+speech, measured biological timing, or full documentary improvement.
+No media uploads, deployment, publishing or paid resource changes.
+Main unchanged; new remote CI pending.

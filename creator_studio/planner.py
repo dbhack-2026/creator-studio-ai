@@ -119,6 +119,22 @@ def explicit_three_stage_labels(text):
 
 
 
+def seed_germination_direction(labels):
+    """Only explicit seed hydration, root growth and shoot growth, in order."""
+    if len(labels) != 3:
+        return False
+    # A narrow positive-language recipe, not a botanical classifier.
+    if any(re.search(r"\b(?:not|never|no|without|fails?|cannot|rather)\b", label, re.I)
+           for label in labels):
+        return False
+    patterns = (
+        r"^first\s+(?:(?:a|the)\s+)?seeds?\s+(?:swells?\b|(?:absorbs?|soaks?)\s+(?:up\s+)?water\b)",
+        r"^(?:then|next)\s+(?:(?:a|the)\s+)?roots?\s+(?:grows?|emerges?|extends?|appears?)\b",
+        r"^finally\s+(?:(?:a|the)\s+)?shoots?\s+(?:grows?|emerges?|rises?|appears?|sprouts?)\b",
+    )
+    return all(re.search(pattern, label, re.I) for label, pattern in zip(labels, patterns))
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -215,7 +231,10 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 graphic["studio_annotation"]="captions_only"
                 # Only explicit transfer wording admits the channel metaphor.
                 # Chronology alone is not evidence of physical transport.
-                if (re.search(r"\b(?:packets?|signals?|messages?|data)\b",text,re.I)
+                if seed_germination_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):
+                    graphic["studio_model"]="seed_germination"
+                    graphic["studio_camera"]="fixed"
+                elif (re.search(r"\b(?:packets?|signals?|messages?|data)\b",text,re.I)
                         and re.search(r"\b(?:relays?|routers?|networks?|nodes?)\b",text,re.I)
                         and re.search(r"\b(?:moves?|flows?|travels?|passes?|routes?|forwards?|transmits?)\b",text,re.I)):
                     graphic["studio_model"]="network_relay"
