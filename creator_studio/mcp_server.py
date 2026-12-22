@@ -34,11 +34,12 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     """Submit a version 1 declarative scene plan; stable scene IDs, subject/action/setting,
     narration, and per-scene stock, adaptive or original_graphic media strategy.
     Standalone sequence graphics optionally accept motion: stage_progression, rotation,
-    or separation for abstract schematic animation; never a literal subject reconstruction.
+    separation, hinge_open or hinge_close for abstract schematic animation; never a literal subject reconstruction.
     Optional render_style: studio_3d requests local CPU-native abstract geometry;
     Compatible studio_model options: gear_pair, spoked_wheel, turbine_rotor (rotation);
     transport_channel, network_relay, seed_germination, component_assembly
-    (stage_progression); layer_stack (separation). Studio_camera: fixed, arc,
+    (stage_progression); layer_stack (separation); door_open/lid_open (hinge_open),
+    door_close/lid_close (hinge_close). Studio_camera: fixed, arc,
     or story_reveal (stage progression only).
     studio_look: classic (default) or cinematic (shared palette and framing).
     studio_annotation: beat (default) or captions_only (no duplicate beat text).

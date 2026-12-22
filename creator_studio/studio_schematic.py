@@ -16,7 +16,9 @@ STUDIO_MODELS = {"gear_pair": "rotation", "spoked_wheel": "rotation",
                  "turbine_rotor": "rotation", "transport_channel": "stage_progression",
                  "layer_stack": "separation", "network_relay": "stage_progression",
                  "seed_germination": "stage_progression",
-                 "component_assembly": "stage_progression"}
+                 "component_assembly": "stage_progression",
+                 "door_open": "hinge_open", "door_close": "hinge_close",
+                 "lid_open": "hinge_open", "lid_close": "hinge_close"}
 STUDIO_CAMERAS = ("fixed", "arc", "story_reveal")
 STUDIO_LOOKS = ("classic", "cinematic")
 STUDIO_ANNOTATIONS = ("beat", "captions_only")

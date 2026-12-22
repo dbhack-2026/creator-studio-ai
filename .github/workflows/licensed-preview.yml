@@ -79,6 +79,11 @@ jobs:
           PYTHONPATH: tests:.
           CREATOR_TEST_NATIVE_ROTATION: '1'
         run: python -m unittest test_rotation_direction.RotationDirectionTests.test_actual_cpu_rotation_previews -v
+      - name: Validate native directional hinge animation
+        env:
+          PYTHONPATH: tests:.
+          CREATOR_TEST_NATIVE_HINGE: '1'
+        run: python -m unittest test_hinge_direction.HingeDirectionTests.test_actual_reversible_hinge_previews -v
       - name: Provision pinned semantic checkpoint for milestone render
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model

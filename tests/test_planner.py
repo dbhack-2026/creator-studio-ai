@@ -55,6 +55,7 @@ def test_studio_direction_api_schema_matches_runtime():
     from creator_studio.api import Graphic
     from creator_studio.studio_schematic import STUDIO_MODELS, STUDIO_CAMERAS
     from creator_studio.motion_design import validate_graphic
+    from creator_studio.schematic_motion import MOTIONS
 
     model_annotation = Graphic.model_fields["studio_model"].annotation
     camera_annotation = Graphic.model_fields["studio_camera"].annotation
@@ -63,9 +64,11 @@ def test_studio_direction_api_schema_matches_runtime():
                 for value in get_args(member)}
     assert literal_values(model_annotation) == set(STUDIO_MODELS)
     assert literal_values(camera_annotation) == set(STUDIO_CAMERAS)
-    for model in ("spoked_wheel", "turbine_rotor", "gear_pair"):
+    assert literal_values(Graphic.model_fields["motion"].annotation) == set(MOTIONS)
+    for model in ("spoked_wheel", "turbine_rotor", "gear_pair", "door_open",
+                  "door_close", "lid_open", "lid_close"):
         graphic = Graphic(layout="sequence", labels=["A wheel", "rotates in place"],
-                          motion="rotation", render_style="studio_3d",
+                          motion=STUDIO_MODELS[model], render_style="studio_3d",
                           studio_model=model, studio_camera="fixed")
         payload = graphic.model_dump(exclude_none=True)
         assert validate_graphic(payload, "A wheel rotates in place.")["studio_model"] == model

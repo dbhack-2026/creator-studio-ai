@@ -286,6 +286,50 @@ def render(job):
                 lamp.data.materials[0]=active if i==stage else dim
             for i,link in enumerate(links):
                 link.data.materials[0]=active if i<stage or (i==k and f>0) else dim
+    elif motion in ("hinge_open", "hinge_close"):
+        # The moving panel is parented to its hinge rather than spun
+        # about its centre. Stationary frame, constant camera and light.
+        # No real device dimensions or opening speed are implied.
+        pivot=bpy.data.objects.new("Fixed hinge pivot",None)
+        scene.collection.objects.link(pivot)
+        if model in ("lid_open", "lid_close"):
+            # Open container with an edge-hinged lid moving upward.
+            cube((0,0,-.36),(2.48,1.55,.18),steel,.055)
+            for x in (-1.15,1.15):
+                cube((x,0,-.02),(.16,1.55,.60),silver,.035)
+            for y in (-.70,.70):
+                cube((0,y,-.02),(2.18,.15,.60),silver,.035)
+            pivot.location=(0,.76,.34)
+            panel=cube((0,-.76,0),(2.48,1.52,.15),teal,.045)
+            panel.parent=pivot
+            handle=cube((0,-1.19,.12),(.62,.14,.11),gold,.035)
+            handle.parent=pivot
+            camera.location=(3.0,-6.2,4.6)
+            aim(camera,(0,0,.25))
+            data.ortho_scale=4.9
+            axis="x"
+            sign=-1
+        else:
+            # Upright frame; door opens around the left vertical edge.
+            cube((0,0,-.12),(2.84,1.25,.20),steel,.06)
+            for x in (-1.24,1.24):
+                cube((x,0,1.13),(.21,.26,2.44),silver,.04)
+            cube((0,0,2.35),(2.63,.26,.20),silver,.035)
+            pivot.location=(-1.10,-.02,0)
+            panel=cube((1.10,-.08,1.12),(2.16,.16,2.21),teal,.045)
+            panel.parent=pivot
+            handle=cube((1.88,-.23,1.14),(.22,.18,.14),gold,.035)
+            handle.parent=pivot
+            camera.location=(4.2,-7,4.0)
+            aim(camera,(0,-.3,1.06))
+            data.ortho_scale=5.8
+            axis="z"
+            sign=-1
+        def move(t,p):
+            amount=smooth(p)
+            if motion=="hinge_close":
+                amount=1-amount
+            setattr(pivot.rotation_euler,axis,sign*math.pi*.46*amount)
     elif model in ("spoked_wheel", "turbine_rotor"):
         # Isolated conceptual close-up, with a stationary axle/support.
         # Geometry, scale and rotation speed are illustrative, not engineering data.

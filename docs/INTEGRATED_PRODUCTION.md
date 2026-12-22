@@ -763,3 +763,58 @@ now executes the native rotation acceptance on its existing
 Blender installation, no extra runner or artifact publication.
 Native clip test is opt-in otherwise; standard CI tests 2D.
 No paid resources, deployment, publication or main promotion.
+
+### Reversible hinge actions (2026-12-23)
+
+Parent b02432decbfaa3a05b48d59855ad4cf6a6a3a9b6; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Documentary 51112380265
+passed native rotation acceptance (89.242s, distinct decoded
+models) and technical export; final 40.869s, zero external footage,
+0/11 photographic shots, seven original 3D, 9.5s/23.25%
+decoded motion proxy, editorial review still required. CI
+51112380180 cancelled before tests during slow apt downloads
+on the ubuntu-latest runner, not a verified code/test failure.
+
+The script planner now recognizes explicit positive hinged door
+and lid opening/closing clauses. It selects two bounded directional
+motion primitives (hinge_open, hinge_close), with native door
+and lid variants and a shared fixed-pivot eased path reversed
+for closing. Door uses a vertical edge axis, lid a horizontal
+edge axis, with distinct stationary structures, fixed camera,
+and caption-only native composition. The CPU-native worker uses
+only trusted procedural meshes and no external assets. Generic
+2D fallback depicts a pivot, sweep, and moving endpoint, without
+pretending to reproduce a specific object. Unsupported or
+uncertain language remains on the previous route. Stock gates,
+clip versioning, and review requirements remain unchanged.
+HTTP enum and MCP docs expose the new directions/models; schema
+parity tests cover motion, model and camera options. There is
+no engineering dimension, speed, actual world fidelity or
+professional quality claim.
+
+CI recovery: Storage-free CI pins the standard ubuntu-24.04
+image and installs only missing multimedia packages. Its
+15-minute guard and no-cache/no-storage configuration remain.
+YAML and dependency-install Bash parse locally; effectiveness
+must be confirmed by new CI. Native hinge acceptance runs on the
+existing documentary runner using its Blender install and
+temporary directories, no extra job or artifact upload.
+
+Actual local Blender 4.3.2/FFmpeg end-to-end tests across four
+action variants: door open, door close, lid open, lid close.
+Matched baseline text, 2D and native previews, 360p landscape,
+1.2s synthetic tone, all 12 exports fully decoded. Native
+subject-region start/end mean RGB differences 20.78 / 21.72 /
+18.33 / 19.13. Opening-vs-closing same-time endpoint-pair
+distance vs reversed endpoint-pair distance: native door
+42.73 -> 7.55, lid 37.59 -> 9.61; abstract 2D door
+18.64 -> 3.64, lid 18.63 -> 3.63. This verifies direction
+rather than equating arbitrary movement with successful action.
+Inspected native door and lid start/end stills; stationary
+structures and moving panels visible. No claim that the clips
+are photoreal, Kokoro-quality, or editorially approved. Native
+test plus planning passed (169.037s); separate 2D plus planning
+passed, three direction/intent regression methods passed,
+compileall passed. Full pytest/API unavailable in local runtime
+and must be checked in CI. No publication, deployment, paid
+resources, media upload or main promotion.

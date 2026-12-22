@@ -234,6 +234,21 @@ def explicit_rotation_model(narration):
     return next((model for pattern, model in variants if re.fullmatch(pattern, text)), None)
 
 
+
+def explicit_hinge_direction(narration):
+    """Recognize an explicitly hinged door or lid and its direction only."""
+    if _UNCERTAIN.search(narration) or "?" in narration:
+        return None
+    match = re.fullmatch(
+        r"(?:a |the )?hinged (door|lid) (opens|closes)(?: slowly| gently)?",
+        narration.strip().rstrip(".!").casefold())
+    if not match:
+        return None
+    actor, verb = match.groups()
+    direction = "open" if verb == "opens" else "close"
+    return "hinge_" + direction, actor + "_" + direction
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -352,6 +367,13 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             # Keep an honest abstract 2D rotation when Blender is disabled.
             # Native capability adds the specific geometry, never stock credit.
             graphic["motion"] = "rotation"
+            if studio_enabled():
+                graphic.update(render_style="studio_3d", studio_model=model,
+                               studio_camera="fixed", studio_look="cinematic",
+                               studio_annotation="captions_only")
+        if goal == "show_action" and len(labels) == 2 and (hinge := explicit_hinge_direction(text)):
+            motion, model = hinge
+            graphic["motion"] = motion
             if studio_enabled():
                 graphic.update(render_style="studio_3d", studio_model=model,
                                studio_camera="fixed", studio_look="cinematic",

@@ -13,7 +13,7 @@ concurrency:
 jobs:
   test:
     # Explicit standard Linux runner, no larger runners, cache or artifact actions.
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
       PEXELS_API_KEY: ''
@@ -28,7 +28,15 @@ jobs:
         with:
           python-version: '3.11'
       - name: Install multimedia tools
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg espeak-ng fonts-dejavu-core
+        run: |
+          missing=()
+          if ! command -v ffmpeg || ! command -v ffprobe; then missing+=(ffmpeg); fi
+          if ! command -v espeak-ng; then missing+=(espeak-ng); fi
+          if ! test -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf; then missing+=(fonts-dejavu-core); fi
+          if (( ${#missing[@]} )); then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends "${missing[@]}"
+          fi
       - name: Require render dependencies
         run: |
           command -v ffmpeg

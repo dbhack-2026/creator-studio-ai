@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from PIL import Image, ImageDraw
 
-MOTIONS = ("stage_progression", "rotation", "separation")
+MOTIONS = ("stage_progression", "rotation", "separation", "hinge_open", "hinge_close")
 
 
 def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit):
@@ -100,6 +100,23 @@ def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit
                     d.line((cx,cy,x,y),fill=teal if k==0 else (61,105,122),width=max(3,unit//90))
                 d.ellipse((cx-radius*.25,cy-radius*.25,cx+radius*.25,cy+radius*.25),fill=gold)
                 dot(im,cx+rr*.85*math.cos(angle),cy+ry*.85*math.sin(angle))
+            elif motion in ("hinge_open", "hinge_close"):
+                # Fixed hinge and two endpoint positions in an abstract
+                # overhead schematic. Closing reverses the exact path.
+                x, y = w*.43, h*.37
+                radius = unit*.35
+                q = ease(p) if motion == "hinge_open" else 1-ease(p)
+                angle = math.pi*.46*q
+                ex, ey = x+radius*math.cos(angle), y-radius*math.sin(angle)
+                thickness = max(5, int(unit*.034))
+                d.line((x, y, x+radius, y), fill=muted, width=max(2, unit//170))
+                # Dotted sweep arc is a visual guide, not measured angle data.
+                box=(x-radius,y-radius,x+radius,y+radius)
+                d.arc(box, start=276, end=360, fill=(39,73,90), width=max(2,unit//180))
+                d.line((x,y,ex,ey), fill=teal, width=thickness)
+                r=thickness*.68
+                d.ellipse((x-r,y-r,x+r,y+r),fill=gold)
+                dot(im,ex,ey)
             else:
                 # Two shaded components move apart along a common axis; no
                 # specific mechanical structure is asserted.
@@ -121,3 +138,4 @@ def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit
              "-vf","fps=30,tpad=stop_mode=clone:stop_duration=0.1,format=yuv420p",
              "-c:v","libx264","-preset","veryfast","-threads","1","-t",f"{seconds:.6f}",str(path)],timeout=180)
     return "schematic_"+motion
+

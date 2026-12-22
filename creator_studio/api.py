@@ -21,10 +21,11 @@ class Graphic(BaseModel):
     layout: Literal["sequence", "comparison"]
     placement: Literal["standalone", "overlay"] = "standalone"
     labels: list[str] = Field(min_length=2,max_length=3)
-    motion: Literal["stage_progression", "rotation", "separation"] | None = None
+    motion: Literal["stage_progression", "rotation", "separation", "hinge_open", "hinge_close"] | None = None
     render_style: Literal["studio_3d"] | None = None
     studio_model: Literal["gear_pair", "spoked_wheel", "turbine_rotor", "transport_channel",
-                          "layer_stack", "network_relay", "seed_germination", "component_assembly"] | None = None
+                          "layer_stack", "network_relay", "seed_germination", "component_assembly",
+                          "door_open", "door_close", "lid_open", "lid_close"] | None = None
     studio_camera: Literal["fixed", "arc", "story_reveal"] | None = None
     studio_look: Literal["classic", "cinematic"] | None = None
     studio_annotation: Literal["beat", "captions_only"] | None = None
