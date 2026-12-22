@@ -631,3 +631,48 @@ no publication, deployment, artifact upload, paid resources or
 main promotion. Next: inspect whether a genuine moving source
 survives retry and semantic verification; if not, improve source
 availability and shot intent, not thresholds.
+
+### Per-beat stock intent extraction (2026-12-22)
+
+Parent 4b989a2998b3dcd2c8069e73bc139c5d01cd79cd, main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51055472526: 286 passed, 12 skipped, 130 subtests. Documentary
+51055472594: 40.869s, 0/11 photographic shots, seven original 3D,
+9.5s/23.25% decoded motion proxy, editorial rejection. No accepted
+external video; retry search yielded zero eligible candidates,
+and available clips were still rejected on semantics. The old
+script planner also used the full project title as the subject
+for every beat, even when that title was absent from the spoken
+scene. This is a separate, controllable retrieval defect.
+
+New bounded offline extraction in the existing stock-enabled
+script planner recognizes a simple positive explicit actor +
+observable-motion verb + optional spoken location. No inferred
+subjects, topic library, generated code, or new dependencies;
+negation, ambiguity, conditional/modal and complex clauses retain
+the previous fallback. Comparisons, process scenes, non-stock plans,
+existing authored scene-plan contracts, narration, labels, and
+IDs are unchanged. This is a narrow grammar, not general NLP or
+factual verification. Provider rights, bytes, search budgets and
+three-frame subject/narration gates are unchanged.
+
+Controlled identical scripts, 360p output and three-second test
+tone, actual source encoding and replayed metadata: wind turbine
+blades (title Clean energy), basalt lava (Geology field notes),
+mountain railway trains (Alpine journeys). Before: title anchor
+rejected matching subject metadata and produced fallback graphics.
+After: per-beat anchor acquired and hash-verified a moving clip;
+each decoded motion proxy 0 -> 2.5s, center-frame RGB mean
+difference 95.09 / 83.45 / 97.67 respectively; all nine exports
+fully decoded, duration preserved, and narration-negative controls
+fell back without credits. The test-only scorer measures a bright
+moving fixture rather than semantics; no genuine CLIP, Kokoro,
+real-world relevance, or full-film quality claim. Two-beat planning
+and uncertainty rejection covered, targeted regression methods
+passed, compilation passed. Standard CI pending. Existing legacy
+documentary fixture does not exercise the new script planner;
+its success would not prove this milestone's general editorial
+quality. No upload, paid resources, publication, deployment or
+main promotion. Next: genuine stock-enabled structured preview
+validation; if eligible media remains scarce, address acquisition
+rather than change the acceptance thresholds.

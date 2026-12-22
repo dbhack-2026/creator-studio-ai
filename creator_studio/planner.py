@@ -147,6 +147,77 @@ def assembly_direction(labels):
     return all(re.search(pattern,label,re.I) for label,pattern in zip(labels,patterns))
 
 
+# Recognize only a small, generic grammar of observable motion. This is
+# a conservative offline heuristic, not parsing arbitrary English or
+# verifying that a narrated claim is factual.
+_MOTION_VERBS = re.compile(
+    r"^(?:moves?|rotates?|spins?|turns?|rolls?|slides?|flows?|rises?|falls?|"
+    r"descends?|climbs?|crosses|cross|travels?|passes|pass|opens?|closes?|"
+    r"lifts?|drops?|enters?|exits?|arrives?|departs?|lands?|swings?|"
+    r"expands?|contracts?|bends?|shifts?|drifts?|floats?|sinks?|"
+    r"fractures?|breaks?|splits?|merges?|collides?|aligns?|pours?)$", re.I)
+_UNCERTAIN = re.compile(
+    r"\b(?:not|no|never|without|cannot|can't|could|would|should|may|might|"
+    r"must|will|if|imagine|perhaps|maybe|suppose|whether|unless|"
+    r"hypothetically|fails?|failed|almost|doesn't|don't|isn't|aren't)\b", re.I)
+_ARTICLES = {"a", "an", "the"}
+_ABSTRACT_START = {"i", "we", "you", "he", "she", "it", "they", "this", "that",
+                   "these", "those", "there", "what", "which", "who", "how",
+                   "why", "some", "any", "every", "each", "one", "someone",
+                   "something", "nothing", "everything", "first", "then", "next",
+                   "finally", "when", "while", "after", "before", "and", "but",
+                   "is", "are", "was", "were", "be", "been", "being", "do", "does",
+                   "did", "has", "have", "had"}
+_LOCATIVE = {"in", "inside", "on", "over", "under", "through", "across",
+             "along", "into", "onto", "down", "up", "near", "around", "toward",
+             "towards", "between", "from", "at"}
+
+
+def explicit_shot_intent(narration):
+    """Extract a bounded subject/action/location from a simple positive sentence.
+
+    Preserve only contiguous spoken terms; no inferred actors, synonyms,
+    generated search syntax or factual claims. Complex, negative and modal
+    clauses deliberately fall back to the existing planner.
+    """
+    if _UNCERTAIN.search(narration) or "?" in narration:
+        return None
+    clause = narration.strip().rstrip(".!")
+    if re.search(r"[,;:!?]|\b(?:and|or|but|as|because|while|which|that|although)\b", clause, re.I):
+        return None
+    if not re.fullmatch(r"[A-Za-z0-9 -]+", clause):
+        return None
+    tokens = clause.split()
+    if tokens and tokens[0].casefold() in _ARTICLES:
+        tokens = tokens[1:]
+    if not tokens or tokens[0].casefold() in _ABSTRACT_START:
+        return None
+    verb_indexes = [i for i, word in enumerate(tokens) if _MOTION_VERBS.fullmatch(word)]
+    if len(verb_indexes) != 1:
+        return None
+    verb = verb_indexes[0]
+    if not 1 <= verb <= 4:
+        return None
+    subject_words = tokens[:verb]
+    if any(w.casefold() in _ABSTRACT_START | _ARTICLES | _LOCATIVE for w in subject_words):
+        return None
+    subject = " ".join(subject_words)
+    tail = tokens[verb+1:]
+    # A spoken location follows a preposition; preserve it as one phrase.
+    location = next((i for i, word in enumerate(tail) if word.casefold() in _LOCATIVE), None)
+    if location is None:
+        action = " ".join(tokens[verb:])
+        setting = "context"
+    else:
+        action = " ".join([tokens[verb], *tail[:location]])
+        setting = " ".join(tail[location:])
+        if location == len(tail)-1:
+            return None
+    if not (len(subject) <= 60 and len(action) <= 35 and len(setting) <= 23):
+        return None
+    return subject, action, setting
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -217,7 +288,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         merged.append(chunk)
     if not 1 <= len(merged) <= 30:
         raise ValueError("Script exceeds the 30-scene limit")
-    subject = title[:60].strip()
+    default_subject = title[:60].strip()
     scenes = []
     for index, text in enumerate(merged, 1):
         labels = labels_for(text)
@@ -227,7 +298,11 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             goal, layout = "explain_process", "sequence"
         else:
             goal, layout = "show_action", "sequence"
-        action = labels[0][:35].strip()
+        subject, action, setting = default_subject, labels[0][:35].strip(), "context"
+        if stock and goal == "show_action":
+            intent = explicit_shot_intent(text)
+            if intent is not None:
+                subject, action, setting = intent
         graphic = {"layout":layout,"labels":labels}
         # Explicit narrated chronology permits an abstract progression.
         # Do not infer physical rotation/separation from arbitrary words.
@@ -258,9 +333,10 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                     graphic["studio_model"]="transport_channel"
                     graphic["studio_camera"]="story_reveal"
         scenes.append({"scene_id":f"scene-{index:02}", "narration":text,
-                       "subject":subject, "action":action, "setting":"context",
+                       "subject":subject, "action":action, "setting":setting,
                        "heading":labels[0], "media_strategy":"adaptive",
                        "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
                      "stock":stock,"tts":tts,"voice":voice,"format":format})
+
 
