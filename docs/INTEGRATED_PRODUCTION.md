@@ -676,3 +676,44 @@ quality. No upload, paid resources, publication, deployment or
 main promotion. Next: genuine stock-enabled structured preview
 validation; if eligible media remains scarce, address acquisition
 rather than change the acceptance thresholds.
+
+### Bounded recovery of adaptive stock fallbacks
+
+Validated previous candidate 3525401cc575579f4a40258b6ce1bb4f6c8a0f36:
+CI 51094795792 reported 288 passed, 12 skipped, 146 subtests.
+Documentary 51094795611 decoded 40.869s with 1/11 photographic
+shots, six original 3D shots, no external moving footage,
+7.5s/18.35% candidate motion and editorial rejection. Searches
+returned zero eligible candidates. Technical success alone is
+not release evidence.
+
+The integrated clip controller previously treated a technically
+valid adaptive still or authored graphic as permanently reusable,
+even when moving media discovery had actually failed. Now only
+stock-enabled adaptive action/process scenes with a recorded
+missed moving-media search allow a bounded preferred-visual retry.
+No retry for comparisons, disabled stock, unavailable semantic
+model, missing annotations or technical blocking issues under
+this rule. Each active scene plan has at most two versions in
+this recovery path; approved versions take priority, fallback
+versions remain stored, and a recovered candidate still requires
+operator review. No schema or fingerprint migration: existing
+unapproved fallbacks can be assessed under the new policy.
+No new provider, semantic threshold change or dependency.
+
+Controlled production entrypoint (script -> immutable clip
+versions -> assembled preview), same three unrelated scripts
+and fixture transport as the prior milestone: wind turbines,
+basalt lava, mountain railway trains. First search and its
+subject retry deliver no eligible bytes; the next render can
+retrieve a hash-verified synthetic moving source. Baseline one
+graphic render vs two renders with recovery; decoded candidate
+motion 0 -> 2.5s on each topic, metadata queries 2 -> 3 each.
+Persistent absence stops after two versions and four searches.
+Reuse of successful recovery makes no extra render/search.
+All previews are decoded; no auto-approval or publication.
+The synthetic source, test-only decoded-pixel scorer and
+three-second tone are controlled pipeline evidence, not real
+world visual relevance, Kokoro or professional video quality.
+Live media availability remains a release blocker. CI and actual
+documentary results for this change must be inspected separately.

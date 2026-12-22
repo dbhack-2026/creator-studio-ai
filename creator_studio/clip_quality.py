@@ -28,6 +28,22 @@ def _detect(path, seconds):
             "quiet_fraction": round(min(1., sum(quiet)/seconds), 4)}
 
 
+def _recoverable_stock_fallback(source):
+    """Only retry adaptive alternatives after an actual enabled media search."""
+    return (source.get("allowed_alternative") is True
+            and source.get("visual_goal") in ("show_action", "explain_process")
+            and source.get("strategy_reason") in ("no_admitted_moving_media",
+                                                 "admitted_still_no_moving_media"))
+
+
+def _recovered_visual(previous, candidate):
+    if _recoverable_stock_fallback(previous):
+        return (candidate.get("kind") == "stock_footage"
+                and candidate.get("strategy_reason") == "admitted_moving_media"
+                and (candidate.get("semantic_evidence") or {}).get("accepted") is True)
+    return candidate.get("schematic_render_actual") == "studio_3d"
+
+
 def assess_clip(path, captions, spec, record):
     """Actual media measurements, plus clearly separated editorial evidence."""
     issues = []
@@ -110,11 +126,13 @@ def assess_clip(path, captions, spec, record):
     blocking = [i for i in issues if i["severity"] == "blocking"]
     # The fallback may be perfectly decodable, but the requested visual
     # failed transiently. Keep it eligible for review/assembly, while
-    # permitting a bounded attempt to recover the preferred renderer.
+    # permitting a bounded attempt to recover the preferred visual.
     retry_preferred_visual = (not blocking
-        and source.get("schematic_render_requested") == "studio_3d"
-        and source.get("schematic_render_actual") == "diagram_2d"
-        and source.get("schematic_render_reason") == "studio_render_failed")
+        and ((source.get("schematic_render_requested") == "studio_3d"
+              and source.get("schematic_render_actual") == "diagram_2d"
+              and source.get("schematic_render_reason") == "studio_render_failed")
+             or (spec["stock"] and expected["media_strategy"] == "adaptive"
+                 and _recoverable_stock_fallback(source))))
     return {"schema_version": 1, "status": "blocked" if blocking else "review_required",
             "retry_same_input": bool(blocking) and all(i["retry_same_input"] for i in blocking),
             "issues": issues, "measurements": measurements,
@@ -160,10 +178,11 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
     def priority(record):
         source = record.get("visual_source", {})
         # An approved current version always wins. Among unapproved
-        # versions prefer a recovered native render to a missed direction.
+        # versions prefer a recovered preferred visual to a missed direction.
         return (not record["approved"],
-                source.get("schematic_render_requested") == "studio_3d"
-                and source.get("schematic_render_actual") != "studio_3d")
+                (source.get("schematic_render_requested") == "studio_3d"
+                 and source.get("schematic_render_actual") != "studio_3d")
+                or _recoverable_stock_fallback(source))
 
     for record in sorted(current, key=priority):
         review = evaluate_clip(plan, root, scene_id, record["version"], resolution)
@@ -182,7 +201,7 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
             return {"status": "operator_review", "new_renders": 0, "reviews": evidence,
                     "selected_version": record["version"], "approved": False}
 
-    # A transiently failed preferred renderer gets at most two current
+    # A transiently failed preferred visual gets at most two current
     # versions total, even across repeated production invocations. Existing
     # versions remain immutable; the decodable fallback is not discarded.
     if fallback:
@@ -207,7 +226,7 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
             if not review.get("retry_preferred_visual"):
                 return {"status": "operator_review", "new_renders": attempt, "reviews": evidence,
                         "selected_version": record["version"], "approved": False,
-                        **({"visual_retry_status": ("preferred_visual_recovered" if record.get("visual_source", {}).get("schematic_render_actual") == "studio_3d" else "alternative_selected")} if fallback else {})}
+                        **({"visual_retry_status": ("preferred_visual_recovered" if _recovered_visual(fallback.get("visual_source", {}), record.get("visual_source", {})) else "alternative_selected")} if fallback else {})}
             fallback = fallback or record
             # Count all current versions, including failed technical
             # attempts. Never loop a deterministic duplicate fallback.
@@ -256,3 +275,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
