@@ -31,7 +31,7 @@ def validate_graphic(value, narration):
         model=value["studio_model"]
         if (value.get("render_style") != "studio_3d" or not isinstance(model,str)
                 or STUDIO_MODELS.get(model) != motion
-                or (model == "seed_germination" and len(labels) != 3)):
+                or (model in ("seed_germination", "component_assembly") and len(labels) != 3)):
             raise ValueError("Incompatible studio model for schematic motion")
     if "studio_camera" in value and (value.get("render_style") != "studio_3d"
                                      or value["studio_camera"] not in STUDIO_CAMERAS

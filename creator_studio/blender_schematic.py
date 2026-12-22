@@ -13,6 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cinematic_direction import reveal_pose
+from object_choreography import assembly_poses
 
 
 def render(job):
@@ -120,7 +121,39 @@ def render(job):
         return t*t*(3-2*t)
 
     model=job.get("model")
-    if model == "seed_germination":
+    if model == "component_assembly":
+        # Original conceptual modular assembly, not a real product or mechanism.
+        assembly_poses(starts,job["duration"],0.)
+        cube((0,0,-.22),(3.24,1.66,.28),steel,.08)
+        for x in (-.66,.66):
+            cube((x,0,-.065),(1.08,1.05,.08),silver,.04)
+        for x in (-1.48,1.48):
+            for y in (-.69,.69):
+                cube((x,y,.155),(.15,.15,.47),steel,.025)
+        actors={}
+        for name,mat in (("left",teal),("right",gold)):
+            group=bpy.data.objects.new("Independent module "+name,None)
+            scene.collection.objects.link(group)
+            body=cube((0,0,0),(1.04,.98,.30),mat,.06)
+            body.parent=group
+            cap=cube((0,0,.17),(.73,.73,.06),silver,.035)
+            cap.parent=group
+            actors[name]=group
+        # Open perimeter frame, leaving both modules visible after closure.
+        cover=bpy.data.objects.new("Open assembly cover",None)
+        scene.collection.objects.link(cover)
+        for y in (-.72,.72):
+            bar=cube((0,y,0),(3.23,.18,.16),silver,.045)
+            bar.parent=cover
+        for x in (-1.52,1.52):
+            bar=cube((x,0,0),(.19,1.28,.16),silver,.04)
+            bar.parent=cover
+        actors["cover"]=cover
+        data.ortho_scale=5.7
+        def move(t,p):
+            for name,location in assembly_poses(starts,job["duration"],t).items():
+                actors[name].location=location
+    elif model == "seed_germination":
         # Symbolic soil cross-section: no species, scale or actual growth rate.
         # Root/shoot are revealed along distinct paths, not translated tokens.
         if len(starts) != 3:

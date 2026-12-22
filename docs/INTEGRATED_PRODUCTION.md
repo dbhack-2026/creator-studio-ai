@@ -558,3 +558,34 @@ full-HD output quality, natural speech, or professional documentary
 quality. No claim of full-film improvement versus prior baseline.
 No publishing, media uploads, deployment or paid resources.
 Main unchanged; new CI pending.
+
+
+### Multi-object choreography (candidate)
+
+Parent ca52cbd6b9ab75beb1be898209488a32c74c109a: storage-free CI
+50970167648 and documentary preview 50970167671 both passed.
+A new trusted object_choreography helper interpolates bounded xyz
+tracks independently, with continuous smoothstep transitions and
+strictly increasing time anchors. The component_assembly native
+model uses a stationary base and separated moving modules: two
+independently timed actors align and seat before an open cover
+descends onto its support posts. The reveal camera and lighting
+track remains independent of the object tracks. This is a conceptual
+assembly recipe, not an engineering simulation. Only a narrow
+explicit positive First base / Then parts align / Finally cover
+closes narration pattern selects it automatically. Existing scenes
+remain compatible; the native 2D fallback cannot claim the actual
+assembly choreography. Original trusted procedural geometry only,
+no new dependencies or cloud services.
+
+Added tests for ordered actor tracks, invalid coordinates and timing,
+clip identity, planner rejection, encoded fallback and optional native
+render/decode with decoded subject-region change. The local rendering
+environment failed to start (environment_offline), so neither local
+Python tests nor Blender output could be executed in this iteration.
+The standard existing documentary preview job now runs the focused
+native assembly acceptance after installing Blender, using its existing
+standard runner and temporary media cleanup via TemporaryDirectory;
+no additional job or artifact uploads. Await actual CI results before
+claiming success. No publishing, deployment, paid resource changes or
+main promotion.

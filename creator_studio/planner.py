@@ -135,6 +135,18 @@ def seed_germination_direction(labels):
     return all(re.search(pattern, label, re.I) for label, pattern in zip(labels, patterns))
 
 
+def assembly_direction(labels):
+    """Admit only an explicit base / alignment / closure sequence."""
+    if len(labels)!=3:
+        return False
+    patterns=(
+        r"^first\s+(?:(?:a|the)\s+)?base\s+(?:rests?|stands?|waits?|sits?)\b",
+        r"^(?:then|next)\s+(?:(?:the|two)\s+)?(?:parts|modules|components)\s+align\b",
+        r"^finally\s+(?:(?:a|the)\s+)?(?:cover|frame|lid)\s+closes?\b",
+    )
+    return all(re.search(pattern,label,re.I) for label,pattern in zip(labels,patterns))
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -234,6 +246,9 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 if seed_germination_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):
                     graphic["studio_model"]="seed_germination"
                     graphic["studio_camera"]="fixed"
+                elif assembly_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):
+                    graphic["studio_model"]="component_assembly"
+                    graphic["studio_camera"]="story_reveal"
                 elif (re.search(r"\b(?:packets?|signals?|messages?|data)\b",text,re.I)
                         and re.search(r"\b(?:relays?|routers?|networks?|nodes?)\b",text,re.I)
                         and re.search(r"\b(?:moves?|flows?|travels?|passes?|routes?|forwards?|transmits?)\b",text,re.I)):

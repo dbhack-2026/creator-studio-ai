@@ -69,6 +69,11 @@ jobs:
           from spacy_curated_transformers.pipeline import CuratedTransformer
           print("Curated Transformers pipeline import succeeded")
           PY
+      - name: Validate native multi-object assembly
+        env:
+          PYTHONPATH: tests:.
+          CREATOR_TEST_NATIVE_3D: '1'
+        run: python -m unittest test_object_choreography.ObjectChoreographyTests.test_native_assembly -v
       - name: Provision pinned semantic checkpoint for milestone render
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model
