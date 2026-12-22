@@ -238,10 +238,10 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                         and re.search(r"\b(?:relays?|routers?|networks?|nodes?)\b",text,re.I)
                         and re.search(r"\b(?:moves?|flows?|travels?|passes?|routes?|forwards?|transmits?)\b",text,re.I)):
                     graphic["studio_model"]="network_relay"
-                    graphic["studio_camera"]="arc"
+                    graphic["studio_camera"]="story_reveal"
                 elif re.search(r"\b(?:flows?|moves?|travels?|passes?) through\b",text,re.I):
                     graphic["studio_model"]="transport_channel"
-                    graphic["studio_camera"]="arc"
+                    graphic["studio_camera"]="story_reveal"
         scenes.append({"scene_id":f"scene-{index:02}", "narration":text,
                        "subject":subject, "action":action, "setting":"context",
                        "heading":labels[0], "media_strategy":"adaptive",

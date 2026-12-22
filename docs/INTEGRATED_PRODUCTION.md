@@ -508,3 +508,53 @@ distinct organic scene and its motion, not photorealism, natural
 speech, measured biological timing, or full documentary improvement.
 No media uploads, deployment, publishing or paid resource changes.
 Main unchanged; new remote CI pending.
+
+### Narration-directed cinematic composition (candidate)
+
+Parent 308a9d1b821d6166ff067868c8edc37bdc40e426: documentary preview
+50899486930 passed. Storage-free CI 50899486654 was cancelled during the
+pytest step, not a reported assertion failure; last completed suite
+7c4b742/50878468220 passed 274 tests. New full suite is required.
+
+The pure `cinematic_direction.reveal_pose` helper provides bounded,
+smooth camera yaw, orthographic framing and key/fill/rim multipliers
+with two or three narration-derived beat anchors plus a final settle.
+No user-supplied camera transforms, executable scene code or external
+dependencies. The existing Blender renderer applies these tracks to a
+model's authored baseline camera and lights while the model's object
+motion proceeds independently. The automatic local planner selects
+`studio_camera: story_reveal` for network relay and transport channel;
+seed cutaways keep their fixed camera. Existing explicit fixed/arc
+presets remain valid. Only stage-progression scenes may request this
+preset. The first view is wider, the camera gradually follows the
+transfer and settles in a closer view. This is illustrative direction
+based on estimated word onsets, not verified subject motion.
+
+Safety: bounded 48-frame budget, unchanged CPU/timeout limits and
+native resolution. Reject native alpha silhouettes touching the frame
+edge before compositing or encoding; fall back honestly to the existing
+2D renderer. A successful native output records the actual camera
+and `schematic_direction_actual: narration_beats_v1`; fallback cannot
+claim either. The modified camera changes only the affected clip
+fingerprint. No retroactive reinterpretation of approved fixed/arc clips.
+
+Local tests: eight passed (including prior seed + scene-plan checks),
+two native-only methods skipped in the default run; four additional
+checks passed, including native edge-clipping rejection. Compilation
+passed. Actual rendered native diagnostics below.
+
+Two actual local Blender 4.3.2 outputs (portrait 360x640 network relay
+and landscape 640x360 transport channel) completed and fully decoded.
+Both 3s synthetic-tone clips used 36 native 480px frames at 12fps and
+30fps final encoding. Four frames at 10/40/70/96% of each clip visually
+inspected: moving objects and changing perspective coexist, with all
+geometry within the native crop and caption areas kept clear. As a
+decoded framing proxy, bright-subject bounding box width/height over
+the upper 62% changed from 277x114 to 320x176 (network) and 323x118 to
+338x194 (transport) measured with max(RGB)>100 and sum(RGB)>220. These
+changes reflect combined camera angle, zoom and lighting, not a
+standalone subject-motion score. Neither clip proves photorealism,
+full-HD output quality, natural speech, or professional documentary
+quality. No claim of full-film improvement versus prior baseline.
+No publishing, media uploads, deployment or paid resources.
+Main unchanged; new CI pending.

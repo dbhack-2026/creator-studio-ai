@@ -118,7 +118,7 @@ class DirectedStudioTests(unittest.TestCase):
             p=plan_script("Network transfer","First the packet moves through a channel, then it arrives at its destination.")
             g=p["scenes"][0]["graphic"]
             self.assertEqual(g["studio_model"],"transport_channel")
-            self.assertEqual(g["studio_camera"],"arc")
+            self.assertEqual(g["studio_camera"],"story_reveal")
             p=plan_script("Water cycle","First water evaporates, then clouds form.")
             self.assertNotIn("studio_model",p["scenes"][0]["graphic"])
             p=plan_script("Transport","A packet moves through a channel.")
@@ -347,4 +347,5 @@ class NetworkRelayStudioTests(unittest.TestCase):
                     self.assertGreater(len(amber),20)
                     xs.append(sum(amber)/len(amber))
             self.assertGreater(xs[1]-xs[0],w*.25)
+
 

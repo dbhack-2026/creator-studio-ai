@@ -15,7 +15,7 @@ from .schematic_motion import MOTIONS
 STUDIO_MODELS = {"gear_pair": "rotation", "transport_channel": "stage_progression",
                  "layer_stack": "separation", "network_relay": "stage_progression",
                  "seed_germination": "stage_progression"}
-STUDIO_CAMERAS = ("fixed", "arc")
+STUDIO_CAMERAS = ("fixed", "arc", "story_reveal")
 STUDIO_LOOKS = ("classic", "cinematic")
 STUDIO_ANNOTATIONS = ("beat", "captions_only")
 
@@ -78,6 +78,11 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         return None, "studio_duration_outside_budget"
     if (model is not None and STUDIO_MODELS.get(model) != motion) or camera not in STUDIO_CAMERAS or look not in STUDIO_LOOKS or annotation not in STUDIO_ANNOTATIONS:
         raise ValueError("Incompatible studio direction")
+    if camera == "story_reveal":
+        from .cinematic_direction import reveal_pose
+        if motion != "stage_progression":
+            raise ValueError("Story reveal requires stage progression")
+        reveal_pose(starts, seconds, 0.)
     if model == "seed_germination" and len(starts) != 3:
         raise ValueError("Seed germination requires three stages")
     fps, frames, native_size=native_profile(seconds, model is not None or camera != "fixed" or look != "classic")
@@ -87,7 +92,7 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         with tempfile.TemporaryDirectory(prefix="studio-schematic-",dir=Path(path).parent) as tmp:
             root=Path(tmp).resolve()
             job=root/"job.json"
-            job.write_text(json.dumps(dict(motion=motion,starts=starts,fps=fps,frames=frames,native_size=native_size,model=model,camera=camera,look=look,output=str(root))))
+            job.write_text(json.dumps(dict(motion=motion,starts=starts,fps=fps,frames=frames,native_size=native_size,model=model,camera=camera,look=look,duration=seconds,output=str(root))))
             run([blender,"-b","--factory-startup","--disable-autoexec","-t","2",
                  "--python-exit-code","1","-P",str(Path(__file__).with_name("blender_schematic.py").resolve()),
                  "--",str(job)],timeout=180)
@@ -111,6 +116,8 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
                     box=image.getchannel("A").getbbox()
                     if not box:
                         raise ValueError("Empty native render")
+                    if camera == "story_reveal" and (min(box[:2]) < 2 or max(box[2:]) > native_size-2):
+                        raise ValueError("Directed subject reached native frame edge")
                     boxes.append(box)
             bounds=(min(b[0] for b in boxes),min(b[1] for b in boxes),
                     max(b[2] for b in boxes),max(b[3] for b in boxes))
@@ -166,5 +173,7 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
                         schematic_native_size=native_size, schematic_look_actual=look,
                         schematic_sample_limit=24 if look=="cinematic" else 16,
                         schematic_annotation_actual=annotation)
+        if camera == "story_reveal":
+            evidence["schematic_direction_actual"]="narration_beats_v1"
     return "schematic_3d_"+motion, "studio_rendered"
 

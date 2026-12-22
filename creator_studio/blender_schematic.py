@@ -11,6 +11,9 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from cinematic_direction import reveal_pose
+
 
 def render(job):
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -377,6 +380,13 @@ def render(job):
     else:
         raise ValueError("Unknown studio motion")
 
+    # Retain the model's authored reference camera and light energies.
+    base_location=camera.location.copy()
+    base_scale=data.ortho_scale
+    # Model-specific focus, including the organic cutaway if explicitly requested.
+    target=Vector((0,0,.05 if model=="seed_germination" else .12))
+    light_names=("Key softbox","Cool fill","Warm rim") if cinematic else ("Key","Fill","Rim")
+    light_tracks=[(bpy.data.lights[name],bpy.data.lights[name].energy) for name in light_names]
     for i in range(job["frames"]):
         t=i/job["fps"]
         p=min(1,i/max(1,job["frames"]-1))
@@ -386,6 +396,15 @@ def render(job):
             angle=.22+.33*smooth(p)
             camera.location=(7*math.sin(angle),-7*math.cos(angle),5.0)
             aim(camera,(0,0,.12))
+        elif job.get("camera") == "story_reveal":
+            yaw, scale, key, fill, rim=reveal_pose(starts,job["duration"],t)
+            x,y,z=base_location
+            camera.location=(x*math.cos(yaw)-y*math.sin(yaw),
+                             x*math.sin(yaw)+y*math.cos(yaw),z)
+            data.ortho_scale=base_scale*scale
+            aim(camera,target)
+            for (lamp,energy),gain in zip(light_tracks,(key,fill,rim)):
+                lamp.energy=energy*gain
         scene.render.filepath=str(Path(job["output"])/f"native-{i:04}.png")
         bpy.ops.render.render(write_still=True)
 

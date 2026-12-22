@@ -34,7 +34,8 @@ def validate_graphic(value, narration):
                 or (model == "seed_germination" and len(labels) != 3)):
             raise ValueError("Incompatible studio model for schematic motion")
     if "studio_camera" in value and (value.get("render_style") != "studio_3d"
-                                     or value["studio_camera"] not in STUDIO_CAMERAS):
+                                     or value["studio_camera"] not in STUDIO_CAMERAS
+                                     or (value["studio_camera"] == "story_reveal" and motion != "stage_progression")):
         raise ValueError("Unsupported studio camera")
     if "studio_look" in value and (value.get("render_style") != "studio_3d"
                                    or value["studio_look"] not in STUDIO_LOOKS):
