@@ -7,7 +7,7 @@ from urllib.parse import unquote, urlsplit
 
 import requests
 from . import commons, web_handoff
-from .visual_plan import STOP, contextual_rank
+from .visual_plan import STOP, contextual_rank, discovery_queries
 
 log = logging.getLogger(__name__)
 API = "https://commons.wikimedia.org/w/api.php"
@@ -205,32 +205,62 @@ class VerifiedVideoSearch:
         self.remaining = self.MAX_SEARCHES
         self.remaining_bytes = MAX_BYTES
         self.seen = set()
+        self._primary = None
 
-    def discover(self, query, narration, *, subject=None, action="", setting="",
-                 future_shots=0):
-        """Use structured intent for retrieval only; full query binds the shot.
-
-        Legacy requests retain the previous behavior. Structured requests
-        require every subject token in metadata, rank action/setting in that
-        metadata, and may retry the subject alone if no candidate is reserved.
-        The renderer still verifies the original full query and narration.
-        """
-        if not subject:
-            return self._discover(query, narration, query, query)
+    @staticmethod
+    def _structured_query(subject, action, setting):
         anchor = " ".join(re.findall(r"[^\W_]+", subject[:60]))
-        if not anchor:
-            return []
         base = set(anchor.casefold().split())
         filler = STOP | {"a", "an", "the", "of", "in", "on", "and", "with",
                          "for", "to", "context", "overview", "detail", "scene"}
-        extras = [word for word in re.findall(r"[^\W_]+", action + " " + setting)
+        extras = [word.casefold() for word in re.findall(r"[^\W_]+", action + " " + setting)
                   if word.casefold() not in base | filler and len(word) > 2]
-        # Bound query expansion and never interpret user text as search syntax.
-        extras = list(dict.fromkeys(word.casefold() for word in extras))[:3]
-        expression = " ".join([anchor, *extras])
+        return anchor, " ".join([anchor, *list(dict.fromkeys(extras))[:3]])
+
+    def discover(self, query, narration, *, subject=None, action="", setting="",
+                 future_shots=0, defer_retry=False):
+        """Use structured intent for retrieval only; full query binds the shot."""
+        anchor, expression = (self._structured_query(subject, action, setting)
+                              if subject else (query, query))
+        if not anchor:
+            return []
         matches = self._discover(query, narration, expression, anchor)
-        if not matches and extras and self.remaining > max(0, future_shots):
+        if defer_retry:
+            # Only the immediately preceding primary is eligible for a retry.
+            self._primary = (web_handoff.shot_key(query, narration), bool(matches))
+        elif subject and not matches and expression != anchor and self.remaining > max(0, future_shots):
             matches = self._discover(query, narration, anchor, anchor)
+        return matches
+
+    def retry(self, query, narration, *, subject=None, action="", setting="",
+              future_shots=0):
+        """One lazy alternate after the first provider is exhausted.
+
+        Reserve a primary search for each remaining scene where possible.
+        For legacy scenes prioritize actual rejections over empty searches.
+        Search text changes, but original acceptance criteria do not.
+        """
+        primary, self._primary = self._primary, None
+        if (primary is None or primary[0] != web_handoff.shot_key(query, narration)
+                or self.remaining <= max(0, future_shots) or self.remaining_bytes <= 0):
+            return []
+        if subject:
+            anchor, initial = self._structured_query(subject, action, setting)
+            expression = anchor
+        else:
+            if not primary[1]:
+                return []
+            variants = discovery_queries(query, narration)
+            if len(variants) < 2:
+                return []
+            anchor, initial, expression = query, query, variants[1]
+        # Refuse duplicate requests after the same sanitization/truncation.
+        normalize = lambda text: " ".join(re.findall(r"[^\W_]+", text[:90])).casefold()
+        if not normalize(expression) or normalize(expression) == normalize(initial):
+            return []
+        matches = self._discover(query, narration, expression, anchor)
+        for match in matches:
+            match["discovery_category"] = "verified_search_retry"
         return matches
 
     def _discover(self, query, narration, expression, anchor):
@@ -295,3 +325,4 @@ class VerifiedVideoSearch:
         except (requests.RequestException,ValueError,TypeError,KeyError,AttributeError):
             log.warning("Commons verified search failed")
             return []
+

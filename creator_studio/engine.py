@@ -428,7 +428,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                     pexels_video=search_stock, pexels_photo=pexels.discover,
                     commons_video=(lambda q: verified_search.discover(q, scene["narration"], subject=scene.get("subject"),
                         action=scene.get("action", ""), setting=scene.get("setting", ""),
-                        future_shots=len(spec["scenes"])-i)) if verified_search is not None else (commons.discover_licensed_video if license_discovery else commons.discover_video),
+                        future_shots=len(spec["scenes"])-i, defer_retry=True)) if verified_search is not None else (commons.discover_licensed_video if license_discovery else commons.discover_video),
+                    commons_video_retry=(lambda q: verified_search.retry(q, scene["narration"], subject=scene.get("subject"),
+                        action=scene.get("action", ""), setting=scene.get("setting", ""),
+                        future_shots=len(spec["scenes"])-i)) if verified_search is not None else None,
                     commons_photo=commons.discover_licensed if license_discovery else commons.discover,
                     license_first=license_discovery,
                     archive_video=archive_media.discover, openverse_photo=openverse.discover,
@@ -825,5 +828,6 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
                                                         continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
     return result
+
 
 

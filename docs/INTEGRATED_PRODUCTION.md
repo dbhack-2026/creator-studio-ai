@@ -589,3 +589,45 @@ standard runner and temporary media cleanup via TemporaryDirectory;
 no additional job or artifact uploads. Await actual CI results before
 claiming success. No publishing, deployment, paid resource changes or
 main promotion.
+
+### Lazy recovery from rejected moving-media searches (2026-12-22)
+
+Exact parent e59d2ad7c68e9df05385cb86ac6b09fd8ce5acd7; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+50997933260 passed 284 tests, 12 skipped, 127 subtests; parent documentary
+50997933263 completed 40.869s, one licensed photograph, six original
+3D shots, zero external video, 7.5s/18.35% decoded motion candidate
+coverage and editorial rejection. Main documentary 49828083603 had
+zero photographic shots, seven original 3D, 9.5s/23.25% decoded
+motion candidate coverage. Neither is purposeful-motion verification.
+Actual parent logs showed zero eligible results for many queries and
+all reserved video candidates rejected during clip semantics.
+
+The active local verified Commons search now attempts a lazy alternate
+after the primary provider exhausts its candidates, rather than losing
+the retry once any metadata-eligible item is returned. Structured
+shots retain the full subject anchor and can retry without action
+modifiers; legacy shots with rejected candidates use the existing
+bounded narration-enriched variant. Legacy empty searches do not
+consume the scarce retry. One retry per primary, spare search capacity
+only after reserving later shots, unchanged 12 searches/render, 16
+results/search, two reservations/search, 80 MiB cumulative verified
+search bytes. No cloud change, URL-policy expansion, threshold change,
+or semantic bypass. A selected retry retains source hash and credits.
+This is retrieval recovery, not an LLM or independent editorial review.
+
+Local controlled before/after tests with replayed official metadata
+and actual encoded 640px synthetic source files (360p output,
+identical three-second tone and script): battery technology, volcanic
+eruption and mountain railway each 0 -> 2.5s independently decoded
+candidate motion, one -> two searches; accepted-first controls use
+only one search, narration-negative controls fall back without credits,
+and accepted bytes match verified source SHA-256. Full decode succeeded
+for all 12 exports. Synthetic pixel discriminator, not real CLIP,
+actual source rights or Kokoro; no full-film quality improvement claim.
+Existing handoff, visual-plan and retry tests: 18 passed; compileall
+passed. Full candidate CI and real documentary verification pending;
+no publication, deployment, artifact upload, paid resources or
+main promotion. Next: inspect whether a genuine moving source
+survives retry and semantic verification; if not, improve source
+availability and shot intent, not thresholds.

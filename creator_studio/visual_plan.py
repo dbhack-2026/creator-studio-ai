@@ -54,7 +54,7 @@ def contextual_rank(items, subject, narration):
 
 def capabilities(*, subject, narration, orientation, cloud, semantic,
                  enabled, pexels_video, pexels_photo, commons_video, commons_photo,
-                 archive_video, openverse_photo, studio, local, license_first=False, studio_motion=None):
+                 archive_video, openverse_photo, studio, local, license_first=False, studio_motion=None, commons_video_retry=None):
     """Ordered provider registry; cloud keeps its existing Pexels-only policy."""
     queries = discovery_queries(subject, narration)
     if not queries:
@@ -67,6 +67,8 @@ def capabilities(*, subject, narration, orientation, cloud, semantic,
         return result
     if "commons" in enabled:
         result.append(entry("commons", "video", commons_video, main))
+        if semantic and commons_video_retry is not None:
+            result.append(entry("commons_retry", "video", commons_video_retry, main))
     if "archive" in enabled:
         result.append(entry("archive", "video", archive_video, main))
     if studio_motion is not None:
@@ -109,4 +111,5 @@ def selection_evidence(match, *, fallback_style=None):
             **({k:match[k] for k in ("asset_sha256","asset_bytes","provider_sha1","acquisition","rights_review","shot_key") if k in match} if match.get("provider")=="web_handoff" or match.get("acquisition")=="commons_exact_reference" else {}),
             "composition_id": composition,
             "composition_method": "declared_asset_metadata" if composition else "unknown"}
+
 
