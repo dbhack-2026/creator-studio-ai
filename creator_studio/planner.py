@@ -218,6 +218,22 @@ def explicit_shot_intent(narration):
     return subject, action, setting
 
 
+
+def explicit_rotation_model(narration):
+    """Narrow positive, in-place rotation recipes; not a geometry inference model."""
+    if _UNCERTAIN.search(narration) or "?" in narration:
+        return None
+    text = narration.strip().rstrip(".!").casefold()
+    # All variants describe an explicit actor and observable rotation.
+    # Exclude rolling travel, figurative turning, and unsupported objects.
+    variants = (
+        (r"(?:a |the )?spoked wheel (?:rotates|spins|turns)(?: in place| around (?:its|the) axis)?", "spoked_wheel"),
+        (r"(?:the )?wind turbine blades (?:rotate|spin|turn)(?: offshore| around (?:their|the) axis)?", "turbine_rotor"),
+        (r"(?:the )?two gears (?:rotate|spin|turn)(?: together| in place)?", "gear_pair"),
+    )
+    return next((model for pattern, model in variants if re.fullmatch(pattern, text)), None)
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -332,11 +348,17 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 elif re.search(r"\b(?:flows?|moves?|travels?|passes?) through\b",text,re.I):
                     graphic["studio_model"]="transport_channel"
                     graphic["studio_camera"]="story_reveal"
+        if goal == "show_action" and len(labels) == 2 and (model := explicit_rotation_model(text)):
+            # Keep an honest abstract 2D rotation when Blender is disabled.
+            # Native capability adds the specific geometry, never stock credit.
+            graphic["motion"] = "rotation"
+            if studio_enabled():
+                graphic.update(render_style="studio_3d", studio_model=model,
+                               studio_camera="fixed", studio_look="cinematic",
+                               studio_annotation="captions_only")
         scenes.append({"scene_id":f"scene-{index:02}", "narration":text,
                        "subject":subject, "action":action, "setting":setting,
                        "heading":labels[0], "media_strategy":"adaptive",
                        "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
                      "stock":stock,"tts":tts,"voice":voice,"format":format})
-
-

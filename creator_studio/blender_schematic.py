@@ -286,6 +286,48 @@ def render(job):
                 lamp.data.materials[0]=active if i==stage else dim
             for i,link in enumerate(links):
                 link.data.materials[0]=active if i<stage or (i==k and f>0) else dim
+    elif model in ("spoked_wheel", "turbine_rotor"):
+        # Isolated conceptual close-up, with a stationary axle/support.
+        # Geometry, scale and rotation speed are illustrative, not engineering data.
+        cube((0,0,-.39),(2.0,1.15,.20),steel,.09)
+        cylinder((0,0,-.15),.30,.42,steel)
+        rotor=bpy.data.objects.new("Rotating subject",None)
+        scene.collection.objects.link(rotor)
+        if model == "spoked_wheel":
+            bpy.ops.mesh.primitive_torus_add(major_segments=64,minor_segments=16,
+                location=(0,0,.22),major_radius=1.23,minor_radius=.15)
+            rim=finish(bpy.context.object,steel,.025)
+            rim.parent=rotor
+            for k in range(8):
+                a=k*math.tau/8
+                spoke=cube((.67*math.cos(a),.67*math.sin(a),.22),
+                           (1.08,.105,.10),gold if k==0 else silver,.025)
+                spoke.rotation_euler.z=a
+                spoke.parent=rotor
+            hub=cylinder((0,0,.22),.32,.23,teal)
+        else:
+            # Three tapered, swept blades on an isolated rotor hub. The
+            # blade outline is extruded; no fabricated airfoil performance.
+            outline=[(.25,-.12),(.64,-.19),(1.18,-.14),(1.66,.01),
+                     (1.57,.13),(.96,.23),(.45,.18)]
+            n=len(outline)
+            for k in range(3):
+                verts=[(x,y,z) for z in (.10,.23) for x,y in outline]
+                faces=[tuple(reversed(range(n))),tuple(range(n,2*n))]
+                faces += [(i,(i+1)%n,(i+1)%n+n,i+n) for i in range(n)]
+                mesh=bpy.data.meshes.new("Swept blade")
+                mesh.from_pydata(verts,[],faces);mesh.update()
+                blade=bpy.data.objects.new("Rotor blade",mesh)
+                scene.collection.objects.link(blade)
+                finish(blade,gold if k==0 else silver,.035)
+                blade.rotation_euler.z=k*math.tau/3
+                blade.parent=rotor
+            hub=sphere((0,0,.17),.37,teal)
+            hub.scale.z=.72
+        hub.parent=rotor
+        data.ortho_scale=4.85
+        def move(t,p):
+            rotor.rotation_euler.z=math.tau*p
     elif model == "gear_pair":
         # Two toothed bodies on distinct axes, counter-rotating in an
         # illustrative equal ratio. Not an engineering-grade gear simulation.
@@ -444,4 +486,3 @@ def render(job):
 
 if __name__ == "__main__":
     render(json.loads(Path(sys.argv[sys.argv.index("--")+1]).read_text()))
-

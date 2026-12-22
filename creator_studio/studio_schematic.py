@@ -12,7 +12,8 @@ from PIL import Image, ImageDraw, ImageFilter
 from .limits import cloud_mode
 from .schematic_motion import MOTIONS
 
-STUDIO_MODELS = {"gear_pair": "rotation", "transport_channel": "stage_progression",
+STUDIO_MODELS = {"gear_pair": "rotation", "spoked_wheel": "rotation",
+                 "turbine_rotor": "rotation", "transport_channel": "stage_progression",
                  "layer_stack": "separation", "network_relay": "stage_progression",
                  "seed_germination": "stage_progression",
                  "component_assembly": "stage_progression"}
@@ -179,4 +180,3 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         if model == "component_assembly":
             evidence["schematic_choreography_actual"]="coordinated_assembly_v1"
     return "schematic_3d_"+motion, "studio_rendered"
-

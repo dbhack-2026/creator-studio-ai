@@ -47,3 +47,25 @@ def test_render_source_validation():
         raw["scenes"][0]["source_url"] = url
         with pytest.raises(ValueError):
             validate(raw)
+
+
+
+def test_studio_direction_api_schema_matches_runtime():
+    from typing import Literal, get_args, get_origin
+    from creator_studio.api import Graphic
+    from creator_studio.studio_schematic import STUDIO_MODELS, STUDIO_CAMERAS
+    from creator_studio.motion_design import validate_graphic
+
+    model_annotation = Graphic.model_fields["studio_model"].annotation
+    camera_annotation = Graphic.model_fields["studio_camera"].annotation
+    def literal_values(annotation):
+        return {value for member in get_args(annotation) if get_origin(member) is Literal
+                for value in get_args(member)}
+    assert literal_values(model_annotation) == set(STUDIO_MODELS)
+    assert literal_values(camera_annotation) == set(STUDIO_CAMERAS)
+    for model in ("spoked_wheel", "turbine_rotor", "gear_pair"):
+        graphic = Graphic(layout="sequence", labels=["A wheel", "rotates in place"],
+                          motion="rotation", render_style="studio_3d",
+                          studio_model=model, studio_camera="fixed")
+        payload = graphic.model_dump(exclude_none=True)
+        assert validate_graphic(payload, "A wheel rotates in place.")["studio_model"] == model

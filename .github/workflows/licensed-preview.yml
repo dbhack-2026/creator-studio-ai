@@ -74,6 +74,11 @@ jobs:
           PYTHONPATH: tests:.
           CREATOR_TEST_NATIVE_3D: '1'
         run: python -m unittest test_object_choreography.ObjectChoreographyTests.test_native_assembly -v
+      - name: Validate native rotation direction
+        env:
+          PYTHONPATH: tests:.
+          CREATOR_TEST_NATIVE_ROTATION: '1'
+        run: python -m unittest test_rotation_direction.RotationDirectionTests.test_actual_cpu_rotation_previews -v
       - name: Provision pinned semantic checkpoint for milestone render
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model

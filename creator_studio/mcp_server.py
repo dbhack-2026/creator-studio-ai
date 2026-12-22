@@ -36,9 +36,10 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     Standalone sequence graphics optionally accept motion: stage_progression, rotation,
     or separation for abstract schematic animation; never a literal subject reconstruction.
     Optional render_style: studio_3d requests local CPU-native abstract geometry;
-    Compatible studio_model options: gear_pair (rotation), transport_channel
-    (stage_progression), network_relay (stage_progression), layer_stack
-    (separation); studio_camera: fixed or arc.
+    Compatible studio_model options: gear_pair, spoked_wheel, turbine_rotor (rotation);
+    transport_channel, network_relay, seed_germination, component_assembly
+    (stage_progression); layer_stack (separation). Studio_camera: fixed, arc,
+    or story_reveal (stage progression only).
     studio_look: classic (default) or cinematic (shared palette and framing).
     studio_annotation: beat (default) or captions_only (no duplicate beat text).
     Falls back to 2D when disabled or outside budget. No publishing."""
@@ -77,4 +78,3 @@ def main():
 
 if __name__=="__main__":
     main()
-

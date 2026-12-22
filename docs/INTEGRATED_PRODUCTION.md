@@ -717,3 +717,49 @@ three-second tone are controlled pipeline evidence, not real
 world visual relevance, Kokoro or professional video quality.
 Live media availability remains a release blocker. CI and actual
 documentary results for this change must be inspected separately.
+
+### Narration-directed rotation geometry (2026-12-22)
+
+Parent 221ffa435025d49727494d510b89c087b66d3f32; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Actual CI 51103594949:
+290 passed, 12 skipped, 149 subtests. Documentary 51103594905:
+40.869s, zero external footage, 0/11 photographic shots, seven
+original 3D, 9.5s/23.25% decoded motion proxy, presentation
+needs editorial work. There is no sustained full-film improvement.
+
+Explicit positive single-action rotational narration previously
+routed through kinetic text even when a matching 3D recipe could
+be authored. The existing script planner now recognizes narrowly
+bounded wheel, wind turbine blade and two-gear rotation clauses,
+uses the trusted rotation contract and selects distinct native
+geometry (two new original meshes/assemblies, plus existing
+gear pair). A fixed axle and support remain stationary while the
+actor rotates; native captions-only mode avoids duplicate text.
+No simulated speed, precise engineering structure, environment,
+or actual photographic claim. Without Blender the planner uses
+the existing abstract rotating 2D primitive; unsupported,
+figurative, negative or complex clauses keep prior text routing.
+Stock-first retrieval/verification is unchanged, with abstract
+motion preferred over stills when moving media is unavailable.
+No new dependency or arbitrary generated code. HTTP model and
+camera enum now match the native allowlist (including previously
+missing assembly and germination options); MCP tool docs aligned.
+
+Actual CPU Blender 4.3.2 plus FFmpeg local script-to-clip-to-preview
+acceptance: matched baseline, 2D, and native outputs, landscape
+360p, identical 1.25-second synthetic tone, all nine files fully
+decoded. Three successive native center-frame RGB differences:
+turbine 28.90/28.32/36.87; spoked wheel 14.59/14.20/23.63;
+gear pair 10.30/9.74/15.97 (fixed camera, cropped subject region,
+no beat annotation). Native frames differ between all adjacent
+model pairs; duration maintained. Baselines and 2D also move:
+this is evidence of authored object motion and visual distinction,
+not a numerical superiority claim or professional quality score.
+Stock recovery and planner intent regression: four tests passed.
+Native + planner acceptance: two tests passed; compilation passed.
+Local pytest/FastAPI are unavailable, so API schema parity test
+and full suite are delegated to existing CI. Documentary runner
+now executes the native rotation acceptance on its existing
+Blender installation, no extra runner or artifact publication.
+Native clip test is opt-in otherwise; standard CI tests 2D.
+No paid resources, deployment, publication or main promotion.
