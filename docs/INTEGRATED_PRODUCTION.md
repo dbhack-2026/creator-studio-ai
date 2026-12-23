@@ -999,3 +999,36 @@ semantically accepted source cannot be replaced by an unverified
 candidate merely for diversity. The fixture clips do not establish
 semantic relevance, natural narration or professional visual quality.
 No deployment, paid service, artifact upload, publication or main promotion.
+
+### Scene-local camera direction for contextual stills (2026-12-23)
+
+Parent 7d241af890f910a165c573189dc03920d9362a53; observed main
+0449bb696a31e2c9716cff2048fc474434896ea9. Previous storage-free CI
+51374552407 and documentary preview 51374552461 completed successfully.
+
+The adaptive photographic fallback now selects centered, smoothstep
+camera direction from the actual scene's explicit framing wording:
+close-up/detail pushes in, wide/context pulls back, ambiguous or
+negated framing, very short narration, and annotated photographs stay
+fixed. Unspecified unannotated stills pull back to reveal context.
+The motion is capped at 1.06x. The already-admitted base crop and an
+additional conservative 1.07x centered crop must pass the existing
+subject and narration model checks; a failed or unavailable tight
+crop keeps the base framing. This is a bounded endpoint heuristic,
+not a guarantee of every intermediate frame's relevance. Camera
+metadata records planned/requested direction and crop evidence; stills
+remain contextual, never credited as verified subject motion. Native
+animations, moving stock, legacy scene-filter behavior, caption timing,
+rights and approved clip records are unchanged. Existing cached clips
+are retained; the change applies to newly rendered clip versions.
+
+Two complete actual 360p landscape previews across unrelated topics
+(glacier and engine), four independently rendered clips each, synthetic
+photo marker and fixed test-tone narration, stubbed semantic scores.
+Decoded red-marker widths at 0.15s and 1.95s were 400 -> 422 pixels for
+push, 422 -> 400 for pull, 400 -> 400 for rejected tight crop and
+400 -> 400 for annotated still, in both topics. Both assembled
+previews passed full decode and measured caption audit; no automatic
+approval. These validate actual camera execution and crop-gate
+fallback, not relevance of synthetic images or editorial quality.
+No paid APIs, deployment, artifacts, publication or main promotion.

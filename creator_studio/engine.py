@@ -19,6 +19,7 @@ from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
+from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -713,9 +714,27 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if interval_evidence is not None:
             visual_sources[-1].update(source_start_seconds=source_start,
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
+        still_camera = None
         if adaptive and use_photo:
-            visual_sources[-1].update(composition_method="verified_still_camera_motion",
-                subject_motion_verified=False, still_context_only=True)
+            requested, reason = requested_camera(scene, length, bool(annotations))
+            tight_crop = None
+            if requested != "fixed":
+                # The base-aspect crop already passed semantic admission. Check
+                # the tight end of the proposed centered camera move as well.
+                try:
+                    with Image.open(visual) as photo:
+                        base = verification_crop(photo, w, h)
+                        bw, bh = base.size
+                        dx, dy = (bw-bw/GATE_ZOOM)/2, (bh-bh/GATE_ZOOM)/2
+                        close = base.crop((round(dx), round(dy), bw-round(dx), bh-round(dy)))
+                        tight_crop = assess_editorial_image(close, scene["query"], scene["narration"], verifier)
+                except (OSError, ValueError):
+                    tight_crop = {"accepted": False, "reason": "tight_crop_unavailable"}
+            direction = camera_evidence(requested, reason, tight_crop)
+            still_camera = direction["mode"]
+            visual_sources[-1].update(
+                composition_method="verified_still_camera_motion" if still_camera != "fixed" else "verified_still_fixed",
+                still_camera=direction, subject_motion_verified=False, still_context_only=True)
         if graphic and not overlay_requested:
             visual_sources[-1].update(kind="original_motion_graphic", asset_provider="original_motion_graphic",
                 composition_id="graphic:" + (animated_graphic or graphic["layout"]) +
@@ -748,7 +767,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             inputs = ["-stream_loop","-1","-i",str(visual)]
         else:
             inputs = ["-loop","1","-framerate","30","-i",str(visual)]
-        vf = (playback_filter + "," if playback_filter else "") + scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length, crop_anchor=crop_anchor) + reveal
+        vf = (playback_filter + "," if playback_filter else "") + scene_filter(w, h, animated=not use_stock and (not graphic or overlay_requested), variant=(i-1)%4, seconds=length, crop_anchor=crop_anchor, still_camera=still_camera) + reveal
         annotation_inputs = [arg for path, *_ in annotations for arg in ("-i", str(path))]
         video_args = (["-filter_complex_threads","1","-filter_complex",overlay_graph(vf,annotations),"-map","[vout]"]
                       if annotations else ["-map","0:v:0","-vf",vf])

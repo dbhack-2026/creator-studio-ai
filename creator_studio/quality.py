@@ -3,6 +3,7 @@ import json
 import math
 import subprocess
 from pathlib import Path
+from .still_direction import CAMERAS, ZOOM
 
 
 def frame_duration(seconds: float, fps: int = 30) -> float:
@@ -11,12 +12,16 @@ def frame_duration(seconds: float, fps: int = 30) -> float:
     return max(1.0, math.ceil(seconds * fps) / fps)
 
 
-def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seconds: float = 6.0, *, crop_anchor: float = .5) -> str:
+def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seconds: float = 6.0, *, crop_anchor: float = .5, still_camera=None) -> str:
     base = f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height}"
     if crop_anchor not in (0., .5, 1.) or isinstance(crop_anchor, bool):
         raise ValueError("Unsupported horizontal frame composition")
     if crop_anchor != .5:
         base += f":x=(iw-ow)*{crop_anchor:.1f}:y=(ih-oh)/2"
+    if still_camera is not None:
+        if still_camera not in CAMERAS or crop_anchor != .5:
+            raise ValueError("Unsupported directed still camera")
+        animated = still_camera != "fixed"
     if animated:
         # Oversample before zooming to reduce integer-position jitter.
         frames = max(1, round(frame_duration(seconds) * 30) - 1)
@@ -30,6 +35,10 @@ def scene_filter(width: int, height: int, animated: bool, variant: int = 0, seco
             ("1.08", f"(iw-iw/zoom)*(0.15+0.70*{p})"),
             ("1.08", f"(iw-iw/zoom)*(0.85-0.70*{p})"),
         )[variant % 4]
+        if still_camera == "push":
+            zoom, x = f"1+{ZOOM-1:.2f}*{p}", center
+        elif still_camera == "pull":
+            zoom, x = f"{ZOOM:.2f}-{ZOOM-1:.2f}*{p}", center
         base += (f",scale={width*2}:{height*2},zoompan=z='{zoom}':"
                  f"x='{x}':y='ih/2-ih/zoom/2':d=1:s={width}x{height}:fps=30")
     return base + ",setsar=1,fps=30,format=yuv420p"
