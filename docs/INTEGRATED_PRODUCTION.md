@@ -1032,3 +1032,54 @@ previews passed full decode and measured caption audit; no automatic
 approval. These validate actual camera execution and crop-gate
 fallback, not relevance of synthetic images or editorial quality.
 No paid APIs, deployment, artifacts, publication or main promotion.
+
+### Speech-chunk-driven visual beat timing (2026-12-23)
+
+Parent b7ddbdea02b1eaa6009f9a4c50ba048a112ef3ef; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51398741345 and documentary preview 51398741689 completed successfully.
+
+The visual engine previously estimated every label/animation beat from
+the proportion of spoken words in the whole scene, even if the neural
+speech engine supplied measured chunk durations. The common label
+schedule now maps labels to complete ordered speech chunks, then
+estimates only within each chunk. Strict text and token coverage,
+positive finite durations, duration agreement within 0.10s, and
+minimum phase separation prevent malformed or unrenderably short
+chunk data from driving visuals. Single-chunk or unavailable timing
+keeps the existing estimates. Kinetic/sequence/comparison graphics,
+native and 2D schematic stages, legacy plate reveals and hybrid
+annotation overlays consume the same scheduling rule. Animated
+opening labels retain the established time-zero convention. Source
+metadata records the actual schedule method and beat seconds, not
+verified word alignment. This does not change the speech itself,
+scene duration, stock admission, clip fingerprints or approval.
+Existing cached clips retain their prior rendering; new generation
+uses this scheduling when measured chunks are supplied.
+
+Actual two-topic before/after production comparisons (energy and
+garden), two independently rendered 360p landscape clips per topic
+(animated sequence and 2D schematic), exact same fixed 4s synthetic
+audio source in both runs. With measured durations of 3s then 1s,
+second visual onset changed from estimated 2s to 3s. Exported
+center-region RGB MAD at 2.65s (after old beat, before new beat) /
+3.75s (both settled): energy sequence 13.73/0.76, schematic 6.73/1.03;
+garden sequence 13.35/0.29, schematic 6.64/1.09. All four assembled
+previews fully decoded and caption audit passed; total duration within
+0.05s before/after. Tests cover malformed chunk fallback and static
+reveal/overlay scheduling.
+
+Independent actual offline Flite speech experiment: two separately
+synthesized clauses measured from PCM sample counts; actual assembled
+4.321s clip with visual second beat at 3.25s, measured caption audit
+and complete decode. Flite is a local experimental fixture, not an
+integrated production TTS change, not Kokoro verification. Existing
+Kokoro multi-chunk output is consumed when available; eSpeak remains
+estimated because its current interface returns no chunks. No
+professional editorial certification or verified live-footage claim.
+No paid APIs, deployment, artifacts, publication or main promotion.
+Local new test suite: three methods passed, including two multi-clip
+before/after subtests. Seven existing camera, stock-overlay and
+schematic unittest methods passed with the test-tone speech fixture.
+Planner/API pytest module could not import locally (pytest not
+installed); full standard CI is required. Source compilation passed.

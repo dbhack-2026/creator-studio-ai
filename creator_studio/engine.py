@@ -671,10 +671,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 adaptive_reason = "admitted_moving_media"
         reveal = ""
         annotations = []
+        graphic_beats = {}
         if overlay_requested and (use_stock or use_photo):
             if adaptive:
                 try:
-                    annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
+                    annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats)
                 except (ValueError, OSError):
                     annotations = []
                 if len(annotations) != len(graphic["labels"]):
@@ -688,7 +689,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                     selected_match = semantic_evidence = asset_identity = asset_subject = motion_selection = interval_evidence = None
                     source_start = 0.
             else:
-                annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i)
+                annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats)
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
@@ -696,10 +697,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"
             animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
-                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence)
+                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
-            background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font)
+            background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats)
             reveal = reveal_filter(background, regions, length)
         elif not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
@@ -742,13 +743,15 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                      if render_evidence.get("schematic_model_actual") not in (None,"generic") else ""),
                 composition_method=animated_graphic or "authored_layout",
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
-                graphic_timing="estimated_narration_word_offsets", graphic_claim_verification="unverified")
+                graphic_timing=graphic_beats.get("method", "estimated_narration_word_offsets"),
+                graphic_beat_schedule=graphic_beats, graphic_claim_verification="unverified")
         if animated_graphic and animated_graphic.startswith("schematic_"):
             visual_sources[-1].update(schematic_motion=graphic["motion"], schematic_is_abstract=True,
-                subject_motion_verified=False, graphic_timing="estimated_narration_word_offsets", **render_evidence)
+                subject_motion_verified=False, **render_evidence)
         if overlay_requested:
             visual_sources[-1].update(annotation_status="rendered" if annotations else "omitted_no_media_or_duration",
-                annotation_labels=graphic["labels"], annotation_timing="estimated_narration_word_offsets",
+                annotation_labels=graphic["labels"], annotation_timing=graphic_beats.get("method", "estimated_narration_word_offsets"),
+                annotation_beat_schedule=graphic_beats,
                 annotation_source_url=scene.get("source_url"))
         segment = folder/f"segment-{i:02}.mp4"
         # A selected shifted interval fits entirely inside its source. Never

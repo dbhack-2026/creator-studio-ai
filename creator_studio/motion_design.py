@@ -61,6 +61,51 @@ def validate_graphic(value, narration):
     return {"layout": layout, "labels": [x.strip() for x in labels], **({"placement": placement} if "placement" in value else {}), **({"motion": motion} if motion is not None else {}), **{key: value[key] for key in ("render_style", "studio_model", "studio_camera", "studio_look", "studio_annotation") if key in value}}
 
 
+def label_schedule(narration, labels, seconds, chunks=(), *, first_at_zero=False, legacy_cap=False):
+    """Map spoken labels onto measured speech chunks, estimating within each.
+
+    Only a complete, ordered, text-matching duration map can change the
+    visual schedule. This is chunk-level evidence, not word alignment.
+    """
+    import math
+    words = _words(narration)
+    offsets = [next(i for i in range(len(words)) if words[i:i+len(_words(label))] == _words(label))
+               for label in labels]
+    starts = [offset/len(words)*seconds for offset in offsets]
+    method = "estimated_narration_word_offsets"
+    valid = (isinstance(chunks, (list, tuple)) and 2 <= len(chunks) <= len(words)
+             and all(isinstance(c, (list, tuple)) and len(c) == 2
+                     and isinstance(c[0], str) and _words(c[0])
+                     and isinstance(c[1], (int, float)) and not isinstance(c[1], bool)
+                     and math.isfinite(c[1]) and c[1] > 0 for c in chunks))
+    if valid:
+        joined = " ".join(" ".join(c[0].split()) for c in chunks)
+        valid = (joined == " ".join(narration.split())
+                 and [word for c in chunks for word in _words(c[0])] == words
+                 and abs(sum(c[1] for c in chunks)-seconds) <= .10)
+    if valid:
+        cursor = 0.
+        positions = []
+        for phrase, duration in chunks:
+            count = len(_words(phrase))
+            positions.extend(cursor + duration*i/count for i in range(count))
+            cursor += duration
+        measured = [positions[offset] for offset in offsets]
+        if len(positions) == len(words) and all(0 <= t < seconds for t in measured):
+            # Keep distinct phases renderable, even on very short chunks.
+            # The existing estimated schedule remains the conservative fallback.
+            if all(b-a >= 1/12 for a,b in zip(measured, measured[1:])) and seconds-measured[-1] >= 1/12:
+                starts = measured
+                method = "measured_chunk_boundaries_estimated_within_chunks"
+    if legacy_cap and method == "estimated_narration_word_offsets":
+        starts = [min(.85*seconds,t) for t in starts]
+    if first_at_zero:
+        starts[0] = 0.
+    return {"method": method, "starts_seconds": starts,
+            "measured_chunk_count": len(chunks) if method.startswith("measured_") else 0,
+            "word_alignment_verified": False}
+
+
 def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
     x, y, w, h = bounds
     for size in range(max(10, min(max_size or 10000, int(min(w, h)*.75))), 7, -1):
@@ -84,7 +129,7 @@ def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
     raise ValueError("Graphic text cannot fit safe area")
 
 
-def draw_graphic(path, graphic, narration, title, heading, size, font):
+def draw_graphic(path, graphic, narration, title, heading, size, font, *, seconds=1., chunks=(), timing_evidence=None):
     """Render one native-resolution plate; return bounded reveal regions and timing."""
     graphic = validate_graphic(graphic, narration)
     w, h = size
@@ -100,7 +145,9 @@ def draw_graphic(path, graphic, narration, title, heading, size, font):
     gap = int(min(w,h)*.025)
     regions = []
     top, bottom = int(h*.35), int(h*.66)
-    spoken = _words(narration)
+    schedule = label_schedule(narration, graphic["labels"], seconds, chunks, legacy_cap=True)
+    if timing_evidence is not None:
+        timing_evidence.update(schedule)
     for i, label in enumerate(graphic["labels"]):
         if vertical:
             height = (bottom-top-(count-1)*gap)//count
@@ -121,10 +168,7 @@ def draw_graphic(path, graphic, narration, title, heading, size, font):
         d.rectangle((x,y+gap,x+stripe,y+height-gap), fill=accent)
         pad = max(5, gap)
         _fit(d, label, (x+pad, y+pad, width-2*pad, height-2*pad), font, color="white", max_size=int(min(w,h)*.061), center=True)
-        words = _words(label)
-        position = next(k for k in range(len(spoken)) if spoken[k:k+len(words)] == words)
-        # Timing follows narration order, estimated by word offset.
-        regions.append((x,y,width,height, min(.85, position/max(1,len(spoken)))))
+        regions.append((x,y,width,height, schedule["starts_seconds"][i]/seconds))
     im.save(path)
     return background, regions
 
@@ -135,20 +179,18 @@ def reveal_filter(background, regions, seconds):
                    for x,y,w,h,fraction in regions if fraction > 0)
 
 
-def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_index):
+def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_index, *, chunks=(), timing_evidence=None):
     """Small, individually timed annotations that never replace the underlying shot."""
     graphic = validate_graphic(graphic, narration)
     w, h = size
     _, _, accent, _ = scene_palette(1 + sum(title.encode("utf-8")) % 4)
-    words = _words(narration)
     margin = int(w*.07)
     width, height = int(w*.64), int(h*.12)
     results = []
-    starts = []
-    for label in graphic["labels"]:
-        phrase = _words(label)
-        index = next(i for i in range(len(words)) if words[i:i+len(phrase)] == phrase)
-        starts.append(index/len(words)*seconds)
+    schedule = label_schedule(narration, graphic["labels"], seconds, chunks)
+    if timing_evidence is not None:
+        timing_evidence.update(schedule)
+    starts = schedule["starts_seconds"]
     for index, label in enumerate(graphic["labels"]):
         start = starts[index]
         end = min(seconds, start + 2.5, starts[index+1] if index+1<len(starts) else seconds)
@@ -177,7 +219,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -193,9 +235,11 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     words = _words(narration)
     offsets = [next(i for i in range(len(words)) if words[i:i+len(_words(label))] == _words(label))
                for label in labels]
+    schedule = label_schedule(narration, labels, seconds, chunks, first_at_zero=True)
+    if timing_evidence is not None:
+        timing_evidence.update(schedule)
+    starts = schedule["starts_seconds"]
     if graphic.get("motion"):
-        starts = [offset/len(words)*seconds for offset in offsets]
-        starts[0] = 0.
         if graphic.get("render_style") == "studio_3d":
             model, camera = graphic.get("studio_model"), graphic.get("studio_camera","fixed")
             look = graphic.get("studio_look","classic")
@@ -250,8 +294,6 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
         t = max(0., min(1., value))
         return t*t*(3-2*t)
 
-    starts = [offset/len(words)*seconds for offset in offsets]
-    starts[0] = 0.
     # Cap intermediate frame count and clean all PNGs on success/failure.
     fps = min(12, max(1, int(360/max(seconds, .1))))
     frames = math.ceil(seconds*fps)
