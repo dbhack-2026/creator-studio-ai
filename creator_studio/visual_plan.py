@@ -60,15 +60,17 @@ def capabilities(*, subject, narration, orientation, cloud, semantic,
     if not queries:
         return []
     main = queries[0]
-    def entry(name, kind, callback, *args):
-        return Capability(name, kind, lambda: contextual_rank(callback(*args), subject, narration))
+    def entry(name, kind, callback, *args, preserve_order=False):
+        # Verified search has already ranked candidates before reservation.
+        # Do not reorder its action-aware results by generic context.
+        return Capability(name, kind, lambda: callback(*args) if preserve_order else contextual_rank(callback(*args), subject, narration))
     result = [entry("pexels", "video", pexels_video, main, orientation)]
     if cloud:
         return result
     if "commons" in enabled:
-        result.append(entry("commons", "video", commons_video, main))
+        result.append(entry("commons", "video", commons_video, main, preserve_order=commons_video_retry is not None))
         if semantic and commons_video_retry is not None:
-            result.append(entry("commons_retry", "video", commons_video_retry, main))
+            result.append(entry("commons_retry", "video", commons_video_retry, main, preserve_order=True))
     if "archive" in enabled:
         result.append(entry("archive", "video", archive_video, main))
     if studio_motion is not None:

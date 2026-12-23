@@ -190,6 +190,43 @@ class ReferenceDiscovery:
         return matches
 
 
+def _action_rank(items, query, narration, action):
+    """Prefer observable action metadata before spending the two reservations.
+
+    A bounded English inflection heuristic is retrieval-only, not semantic
+    clearance. Preserve the previous contextual order for ties. Subject
+    eligibility is checked separately and the original pixel gate is intact.
+    """
+    ordered = contextual_rank(items, query, narration)
+    filler = STOP | {"a", "an", "the", "of", "in", "on", "and", "with",
+                     "for", "to", "context", "overview", "detail", "scene"}
+    def words(text):
+        return [w for w in re.findall(r"[a-z]+", text.casefold())
+                if len(w) >= 4 and w not in filler]
+    def forms(word):
+        result = {word}
+        for suffix in ("s", "es", "ed", "ing"):
+            if word.endswith(suffix) and len(word)-len(suffix) >= 3:
+                root = word[:-len(suffix)]
+                result.update((root, root+"e"))
+        return result
+    wanted = [forms(w) for w in words(action)]
+    if not wanted:
+        return ordered
+    def coverage(text):
+        # Do not boost explicitly negative descriptions. The independent
+        # gate still evaluates every downloaded candidate.
+        if re.search(r"\b(?:not|never|without|no)\b", text, re.I):
+            return 0
+        observed = set().union(*(forms(w) for w in words(text)))
+        return sum(bool(group & observed) for group in wanted)
+    def score(item):
+        title = item.get("title", "")
+        description = item.get("description", "")
+        return coverage(title+" "+description), coverage(title)
+    return sorted(ordered, key=score, reverse=True)
+
+
 class VerifiedVideoSearch:
     """Bounded category-independent official video search, local opt-in.
 
@@ -224,12 +261,12 @@ class VerifiedVideoSearch:
                               if subject else (query, query))
         if not anchor:
             return []
-        matches = self._discover(query, narration, expression, anchor)
+        matches = self._discover(query, narration, expression, anchor, action=action) if subject else self._discover(query, narration, expression, anchor)
         if defer_retry:
             # Only the immediately preceding primary is eligible for a retry.
             self._primary = (web_handoff.shot_key(query, narration), bool(matches))
         elif subject and not matches and expression != anchor and self.remaining > max(0, future_shots):
-            matches = self._discover(query, narration, anchor, anchor)
+            matches = self._discover(query, narration, anchor, anchor, action=action)
         return matches
 
     def retry(self, query, narration, *, subject=None, action="", setting="",
@@ -258,12 +295,12 @@ class VerifiedVideoSearch:
         normalize = lambda text: " ".join(re.findall(r"[^\W_]+", text[:90])).casefold()
         if not normalize(expression) or normalize(expression) == normalize(initial):
             return []
-        matches = self._discover(query, narration, expression, anchor)
+        matches = self._discover(query, narration, expression, anchor, action=action) if subject else self._discover(query, narration, expression, anchor)
         for match in matches:
             match["discovery_category"] = "verified_search_retry"
         return matches
 
-    def _discover(self, query, narration, expression, anchor):
+    def _discover(self, query, narration, expression, anchor, *, action=""):
         if self.remaining <= 0 or self.remaining_bytes <= 0:
             return []
         expression = " ".join(re.findall(r"[^\W_]+", expression[:90]))
@@ -307,7 +344,7 @@ class VerifiedVideoSearch:
                 except (ValueError,TypeError,KeyError,AttributeError):
                     continue
             accepted=[]
-            for match in contextual_rank(eligible,query,narration):
+            for match in _action_rank(eligible,query,narration,action):
                 title=match["title"]
                 if title in self.seen or match["asset_bytes"]>self.remaining_bytes:
                     rejected["budget_or_seen"] += 1

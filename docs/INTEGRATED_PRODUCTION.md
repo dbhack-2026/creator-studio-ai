@@ -932,3 +932,34 @@ duration and moved video start by less than one millisecond.
 Failed-score cleanup and explicit approval gate tested. Full
 multi-topic suite and corrected studio contract passed locally;
 the final timing guard was additionally exercised independently.
+
+### Action-first verified footage reservations (2026-12-23)
+
+Exact parent 61a81ff094784ddcfbdee1d9d8b4881af8d4db03; observed main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent CI 51296792217:
+300 passed, 12 skipped, 172 subtests; documentary 51296792186:
+40.869s H.264/AAC, 0/11 photographic shots, seven original 3D,
+0 accepted external footage shots, 9.5s/23.25% decoded candidate
+motion, -17.1 LUFS, -2.45 dBTP. Editorial review needs work.
+
+Verified Commons discovery reserved only two candidates on lexical
+context ranking; structured action inflections could be outranked by
+static setting-only metadata. Prioritize bounded English action-token
+inflection overlap (including title evidence) before reservations,
+preserving old contextual order for ties. The provider registry now
+retains verified search ordering instead of applying a second generic
+rank. No extra queries, downloads, maximum bytes, rights, subject
+eligibility or semantic thresholds; unchanged legacy ranking with no
+structured action. The action ranking is a heuristic, not proof of
+motion, relevance, negation understanding or semantic quality.
+
+Controlled cross-topic actual decoded 360p exports with identical
+plans and synthetic test audio, API replay and pixel-score stub:
+industrial rotor, glacier ice, commuter train: 0.0 -> 2.5 seconds
+decoded candidate motion each; downloads 2 -> 1 each. No increase
+in searches or output duration; context-negative moving samples were
+rejected without credit. SHA-256 binding and full decode checked.
+Five local unittest methods passed (three topic subtests plus bounded
+retry and rights regressions); compileall passed. Full CI and live
+footage relevance remain pending. Not a professional visual milestone,
+no real-footage or Kokoro claim. Main promotion withheld.
