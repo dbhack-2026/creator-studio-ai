@@ -249,6 +249,19 @@ def explicit_hinge_direction(narration):
     return "hinge_" + direction, actor + "_" + direction
 
 
+
+def explicit_multi_actor_model(narration):
+    """Recognize only complete three-beat, positive, ordered choreography."""
+    if _UNCERTAIN.search(narration) or "?" in narration:
+        return None
+    text=narration.strip().rstrip(".!").casefold()
+    variants=(
+        (r"first (?:the |a )?hinged lid opens[,;] (?:then|next) (?:the |a )?tray rises[,;] finally (?:the )?tray lowers", "lid_tray"),
+        (r"first (?:the |a )?hinged gate opens[,;] (?:then|next) (?:the |a )?cart passes[,;] finally (?:the )?gate closes", "gate_cart"),
+    )
+    return next((model for pattern,model in variants if re.fullmatch(pattern,text)),None)
+
+
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 voice="bm_george", format="vertical") -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
@@ -349,7 +362,10 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                 graphic["studio_annotation"]="captions_only"
                 # Only explicit transfer wording admits the channel metaphor.
                 # Chronology alone is not evidence of physical transport.
-                if seed_germination_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):
+                if len(labels)==3 and (multi_actor := explicit_multi_actor_model(text)):
+                    graphic["studio_model"]=multi_actor
+                    graphic["studio_camera"]="fixed"
+                elif seed_germination_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):
                     graphic["studio_model"]="seed_germination"
                     graphic["studio_camera"]="fixed"
                 elif assembly_direction(labels) and not re.search(r"\b(?:not|never|no|without|fails?|cannot)\b",text,re.I):

@@ -18,7 +18,8 @@ STUDIO_MODELS = {"gear_pair": "rotation", "spoked_wheel": "rotation",
                  "seed_germination": "stage_progression",
                  "component_assembly": "stage_progression",
                  "door_open": "hinge_open", "door_close": "hinge_close",
-                 "lid_open": "hinge_open", "lid_close": "hinge_close"}
+                 "lid_open": "hinge_open", "lid_close": "hinge_close",
+                 "lid_tray": "stage_progression", "gate_cart": "stage_progression"}
 STUDIO_CAMERAS = ("fixed", "arc", "story_reveal")
 STUDIO_LOOKS = ("classic", "cinematic")
 STUDIO_ANNOTATIONS = ("beat", "captions_only")
@@ -87,7 +88,7 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
         if motion != "stage_progression":
             raise ValueError("Story reveal requires stage progression")
         reveal_pose(starts, seconds, 0.)
-    if model in ("seed_germination", "component_assembly") and len(starts) != 3:
+    if model in ("seed_germination", "component_assembly", "lid_tray", "gate_cart") and len(starts) != 3:
         raise ValueError("Selected model requires three stages")
     fps, frames, native_size=native_profile(seconds, model is not None or camera != "fixed" or look != "classic")
     w,h=size
@@ -181,4 +182,6 @@ def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *
             evidence["schematic_direction_actual"]="narration_beats_v1"
         if model == "component_assembly":
             evidence["schematic_choreography_actual"]="coordinated_assembly_v1"
+        if model in ("lid_tray", "gate_cart"):
+            evidence["schematic_choreography_actual"]="independent_actor_pose_tracks_v1"
     return "schematic_3d_"+motion, "studio_rendered"

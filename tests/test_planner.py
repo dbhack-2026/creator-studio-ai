@@ -72,3 +72,9 @@ def test_studio_direction_api_schema_matches_runtime():
                           studio_model=model, studio_camera="fixed")
         payload = graphic.model_dump(exclude_none=True)
         assert validate_graphic(payload, "A wheel rotates in place.")["studio_model"] == model
+    for model in ("lid_tray", "gate_cart"):
+        graphic = Graphic(layout="sequence", labels=["First open", "then move", "finally stop"],
+                          motion="stage_progression", render_style="studio_3d",
+                          studio_model=model, studio_camera="fixed")
+        assert validate_graphic(graphic.model_dump(exclude_none=True),
+                                "First open, then move, finally stop.")["studio_model"] == model

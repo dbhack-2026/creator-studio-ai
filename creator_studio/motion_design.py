@@ -31,7 +31,7 @@ def validate_graphic(value, narration):
         model=value["studio_model"]
         if (value.get("render_style") != "studio_3d" or not isinstance(model,str)
                 or STUDIO_MODELS.get(model) != motion
-                or (model in ("seed_germination", "component_assembly") and len(labels) != 3)):
+                or (model in ("seed_germination", "component_assembly", "lid_tray", "gate_cart") and len(labels) != 3)):
             raise ValueError("Incompatible studio model for schematic motion")
     if "studio_camera" in value and (value.get("render_style") != "studio_3d"
                                      or value["studio_camera"] not in STUDIO_CAMERAS
@@ -308,4 +308,3 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
              "-vf","fps=30,tpad=stop_mode=clone:stop_duration=0.1,format=yuv420p","-c:v","libx264","-preset","veryfast","-threads","1",
              "-t",f"{seconds:.6f}",str(path)],timeout=180)
     return method
-

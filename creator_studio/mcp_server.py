@@ -37,7 +37,7 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     separation, hinge_open or hinge_close for abstract schematic animation; never a literal subject reconstruction.
     Optional render_style: studio_3d requests local CPU-native abstract geometry;
     Compatible studio_model options: gear_pair, spoked_wheel, turbine_rotor (rotation);
-    transport_channel, network_relay, seed_germination, component_assembly
+    transport_channel, network_relay, seed_germination, component_assembly, lid_tray, gate_cart
     (stage_progression); layer_stack (separation); door_open/lid_open (hinge_open),
     door_close/lid_close (hinge_close). Studio_camera: fixed, arc,
     or story_reveal (stage progression only).

@@ -818,3 +818,56 @@ passed, three direction/intent regression methods passed,
 compileall passed. Full pytest/API unavailable in local runtime
 and must be checked in CI. No publication, deployment, paid
 resources, media upload or main promotion.
+
+### Independent multi-actor pose tracks (2026-12-23)
+
+Parent 682c8f472200ce6488f13a686f7b71b2cadfc939; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Documentary 51140894400
+passed assembly, rotation and hinge native acceptance, including
+reversed endpoint-pair differences for door 42.48 -> 7.50 and
+lid 37.50 -> 9.60. Final legacy documentary remains 40.869s,
+0/11 photographic shots, seven original 3D, zero external video,
+9.5s/23.25% decoded motion candidate coverage, needs editorial
+work. CI 51140894581 progressed past package and Python setup
+to actual pytest, then cancelled 33 seconds into tests at its
+15-minute job limit. No test failure was shown. Budget now
+bounded at 20 minutes on the same standard runner, not a
+larger runner, cache, artifact or paid-service change. Must
+verify new CI before claiming recovery.
+
+The existing trusted object choreography helper now combines
+independent bounded xyz translation and xyz Euler-radian tracks.
+Endpoints are held exactly. Two three-beat native recipes use
+the same helper, with fixed scene geometry and camera:
+(1) hinged lid opens, tray rises, tray lowers; lid holds open.
+(2) hinged gate opens, cart passes, gate closes; cart waits
+outside the gate's sweep and clears before the gate closes.
+Neither is a collision solver, dimensioned engineering model
+or assertion of speed. The explicit script planner recognizes
+only complete positive ordered clauses, not inferred relationships.
+Three-stage contract, HTTP enum and MCP docs enforce the
+existing allowlisted models. Generic abstract stage progression
+remains the 2D fallback and makes no claim of native choreography.
+No change to stock verification, clip approval or media delivery.
+The existing documentary job will test the two new native
+candidates, with optional native baselines disabled in CI to
+bound added time; standard CI includes the 2D, track and plan
+tests. No extra runner/job or publishing.
+
+Local actual CPU Blender 4.3.2/FFmpeg production acceptance:
+six complete 360p previews (2D, old generic native progression,
+new native model per script), identical 2.1s synthetic test
+tone, all fully decoded. Fixed-camera subject-region successive
+RGB differences generic -> new: lid/tray 9.53/9.02/7.40 ->
+22.52/10.92/11.05; gate/cart 9.53/9.02/7.40 ->
+6.70/6.18/9.78. Differences establish changes in all phases,
+not a motion-score improvement or professional quality claim.
+Inspected actual lid start/raised/lowered and gate wait/clear
+frames. Native acceptance method passed. The concurrently
+started test process retained the pre-fix endpoint arithmetic
+and failed the exact-rest equality check; endpoint holding
+was corrected and the updated track/planning suite (including
+2D export) passed separately, as did existing assembly tests
+and hinge/rotation direction regressions. Full local pytest/API
+not available; next CI must verify parity. No main promotion,
+paid services, deployment, artifact uploads or publication.

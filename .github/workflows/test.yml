@@ -14,7 +14,7 @@ jobs:
   test:
     # Explicit standard Linux runner, no larger runners, cache or artifact actions.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     env:
       PEXELS_API_KEY: ''
       CREATOR_CLOUD: '0'

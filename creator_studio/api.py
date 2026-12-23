@@ -25,7 +25,7 @@ class Graphic(BaseModel):
     render_style: Literal["studio_3d"] | None = None
     studio_model: Literal["gear_pair", "spoked_wheel", "turbine_rotor", "transport_channel",
                           "layer_stack", "network_relay", "seed_germination", "component_assembly",
-                          "door_open", "door_close", "lid_open", "lid_close"] | None = None
+                          "door_open", "door_close", "lid_open", "lid_close", "lid_tray", "gate_cart"] | None = None
     studio_camera: Literal["fixed", "arc", "story_reveal"] | None = None
     studio_look: Literal["classic", "cinematic"] | None = None
     studio_annotation: Literal["beat", "captions_only"] | None = None

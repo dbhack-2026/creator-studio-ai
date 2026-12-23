@@ -84,6 +84,13 @@ jobs:
           PYTHONPATH: tests:.
           CREATOR_TEST_NATIVE_HINGE: '1'
         run: python -m unittest test_hinge_direction.HingeDirectionTests.test_actual_reversible_hinge_previews -v
+      - name: Validate native multi-actor direction
+        timeout-minutes: 5
+        env:
+          PYTHONPATH: tests:.
+          CREATOR_TEST_NATIVE_MULTI_ACTOR: '1'
+          CREATOR_TEST_NATIVE_BASELINE: '0'
+        run: python -m unittest test_multi_actor_direction.MultiActorDirectionTests.test_actual_multi_actor_previews -v
       - name: Provision pinned semantic checkpoint for milestone render
         env:
           HF_HOME: ${{ runner.temp }}/semantic-model

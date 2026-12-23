@@ -13,7 +13,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cinematic_direction import reveal_pose
-from object_choreography import assembly_poses
+from object_choreography import assembly_poses, lid_tray_poses, gate_cart_poses
 
 
 def render(job):
@@ -153,6 +153,63 @@ def render(job):
         def move(t,p):
             for name,location in assembly_poses(starts,job["duration"],t).items():
                 actors[name].location=location
+    elif model in ("lid_tray", "gate_cart"):
+        # Two separately timed actors on independent local pose tracks.
+        # Fixed camera and base preserve visible phase ordering.
+        actors={}
+        def actor(name, origin):
+            obj=bpy.data.objects.new("Choreographed "+name,None)
+            scene.collection.objects.link(obj)
+            actors[name]=(obj,Vector(origin))
+            return obj
+        if model=="lid_tray":
+            poses=lid_tray_poses
+            cube((0,0,-.38),(2.55,1.65,.18),steel,.06)
+            for x in (-1.19,1.19):
+                cube((x,0,-.02),(.16,1.65,.60),silver,.035)
+            for y in (-.75,.75):
+                cube((0,y,-.02),(2.23,.15,.60),silver,.035)
+            lid=actor("lid",(0,.82,.34))
+            cube((0,-.82,0),(2.55,1.64,.15),teal,.045).parent=lid
+            cube((0,-1.26,.12),(.62,.14,.11),silver,.03).parent=lid
+            tray=actor("tray",(0,0,0))
+            cube((0,0,0),(1.92,.96,.16),gold,.055).parent=tray
+            for x in (-.91,.91):
+                cube((x,0,.10),(.10,.96,.18),gold,.025).parent=tray
+            for y in (-.43,.43):
+                cube((0,y,.10),(1.72,.10,.18),gold,.025).parent=tray
+            camera.location=(3.3,-6.8,4.7)
+            aim(camera,(0,0,.42))
+            data.ortho_scale=5.4
+        else:
+            poses=gate_cart_poses
+            cube((0,0,-.23),(3.10,5.55,.22),steel,.10)
+            for x in (-1.14,1.14):
+                cube((x,0,.54),(.23,.25,1.52),silver,.04)
+            for x in (-.58,.58):
+                cube((x,0,-.105),(.035,5.40,.025),silver,.006)
+            gate=actor("gate",(-1.02,0,0))
+            for z in (.28,.75,1.18):
+                cube((1.02,0,z),(2.04,.12,.12),teal,.025).parent=gate
+            for x in (.07,1.96):
+                cube((x,0,.74),(.13,.13,1.10),teal,.025).parent=gate
+            for x in (.52,1.02,1.52):
+                cube((x,0,.74),(.075,.095,.95),teal,.02).parent=gate
+            cart=actor("cart",(0,0,0))
+            cube((0,0,.22),(.74,.60,.35),gold,.055).parent=cart
+            cube((0,0,.45),(.60,.47,.12),silver,.03).parent=cart
+            for x in (-.34,.34):
+                for y in (-.19,.19):
+                    cylinder((x,y,.08),.14,.09,steel,True).parent=cart
+            camera.location=(4.4,-6.5,5.2)
+            aim(camera,(0,0,.19))
+            data.ortho_scale=7.1
+        poses(starts,job["duration"],0.)
+        def move(t,p):
+            for name,(pos,rot) in poses(starts,job["duration"],t).items():
+                obj,origin=actors[name]
+                obj.location=origin+Vector(pos)
+                obj.rotation_euler=rot
     elif model == "seed_germination":
         # Symbolic soil cross-section: no species, scale or actual growth rate.
         # Root/shoot are revealed along distinct paths, not translated tokens.
