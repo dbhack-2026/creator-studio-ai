@@ -6,9 +6,69 @@ import json
 from pathlib import Path
 
 from .planner import plan_script
-from .clip_quality import improve_clip
-from .clips import assemble_preview, _workspace
+from .clip_quality import improve_clip, evaluate_clip
+from .clips import assemble_preview, _workspace, _checked, clip_status, render_clip, MAX_VERSIONS
 from .engine import atomic_json, validate
+
+
+def _asset(record):
+    identity = record.get("visual_source", {}).get("asset_identity")
+    return identity if isinstance(identity, str) and 0 < len(identity) <= 2048 else None
+
+
+def _diversify(plan, root, scene_id, report, used, resolution):
+    """Prefer a distinct source of the same media kind without modifying any clip.
+
+    One extra render per scene/input at most; no automatic approval and no
+    fallback downgrade just to improve diversity. Source IDs are not proof
+    that decoded content is different; the export duplicate audit remains.
+    """
+    version = report.get("selected_version")
+    if not version or not used:
+        return report
+    _, current = _checked(root, scene_id, version)
+    identity = _asset(current)
+    if identity not in used:
+        return report
+    result = {**report, "asset_continuity": "repeat_retained"}
+    if report.get("approved"):
+        result["asset_continuity"] = "approved_repeat_preserved"
+        return result
+
+    def eligible(row):
+        old_source = current["visual_source"]
+        new_source = row.get("visual_source", {})
+        old_verified = (old_source.get("semantic_evidence") or {}).get("accepted") is True
+        new_verified = (new_source.get("semantic_evidence") or {}).get("accepted") is True
+        return (row.get("matches_plan", True) and _asset(row) is not None
+                and _asset(row) not in used and row.get("media_request_fulfilled") is True
+                and new_source.get("kind") == old_source.get("kind")
+                and (not old_verified or new_verified))
+
+    def selected(row, review, status):
+        return {**result, "selected_version": row["version"],
+                "reviews": [*result["reviews"], review], "asset_continuity": status}
+
+    rows = clip_status(plan, root, resolution)[scene_id]
+    for row in rows:
+        if not eligible(row):
+            continue
+        review = evaluate_clip(plan, root, scene_id, row["version"], resolution)
+        if review["status"] == "review_required" and not review.get("retry_preferred_visual"):
+            return selected(row, review, "distinct_cached_source")
+
+    # A previous diversity attempt for this exact input consumes the budget
+    # even if it failed to find replacement footage. Never loop paid/remote
+    # searches or repeatedly generate the same fallback.
+    if len(rows) >= MAX_VERSIONS or any(row.get("matches_plan") and row.get("asset_exclusions") for row in rows):
+        return result
+    row = render_clip(plan, root, scene_id, resolution, exclude_assets=tuple(sorted(used)))
+    result["new_renders"] += 1
+    review = row["evaluation"]
+    if eligible(row) and review["status"] == "review_required" and not review.get("retry_preferred_visual"):
+        return selected(row, review, "distinct_rendered_source")
+    result["reviews"] = [*result["reviews"], review]
+    return result
 
 
 def produce_plan(plan, workspace, resolution=360, *, original_score=False):
@@ -18,13 +78,19 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
     plan = validate(plan)
     if plan.get("schema_version") != 1:
         raise ValueError("Production requires scene plan v1")
-    selected, reports = {}, {}
+    selected, reports, used = {}, {}, set()
     for scene in plan["scenes"]:
         scene_id = scene["scene_id"]
         report = improve_clip(plan, root, scene_id, resolution)
+        if plan["stock"]:
+            report = _diversify(plan, root, scene_id, report, used, resolution)
         reports[scene_id] = report
         if report.get("selected_version"):
             selected[scene_id] = report["selected_version"]
+            if plan["stock"]:
+                _, record = _checked(root, scene_id, selected[scene_id])
+                if identity := _asset(record):
+                    used.add(identity)
     result = {"status":"blocked", "selected_versions":selected, "scene_reports":reports,
               "new_renders":sum(r["new_renders"] for r in reports.values()),
               "editorially_verified":False, "published":False}

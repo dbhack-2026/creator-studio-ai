@@ -332,7 +332,7 @@ def preferred_studio_motion(root, query, length, size, budget):
     return accepted
 
 
-def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
+def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=()) -> dict:
     spec = validate(spec)
     if resolution not in (360,720,1080):
         raise ValueError("Unsupported resolution")
@@ -346,7 +346,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080) -> dict:
     w,h = w//2*2,h//2*2
     entries, credits, warnings, segments, visual_sources = [], [], [], [], []
     cursor, index = 0.0, 1
-    used_stock = set()
+    # Local clip assembly may reserve previously selected source identities.
+    # This is a search preference, never a semantic or rights bypass.
+    if (not isinstance(exclude_assets, (list, tuple)) or len(exclude_assets) > 30
+            or any(not isinstance(v, str) or not v or len(v) > 2048 for v in exclude_assets)):
+        raise ValueError("Invalid asset exclusions")
+    if exclude_assets and cloud_mode():
+        raise ValueError("Asset exclusions are local-only")
+    used_stock = set(exclude_assets)
     motion_budget = MotionSelectionBudget(not cloud_mode() and os.getenv("CREATOR_MOTION_SELECTION")=="1")
     interval_selection = motion_budget.enabled and os.getenv("CREATOR_INTERVAL_SELECTION") == "1"
     reframe_selection = interval_selection and os.getenv("CREATOR_REFRAME_SELECTION") == "1"

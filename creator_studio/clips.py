@@ -106,7 +106,7 @@ def _checked(root, scene_id, version):
     return folder, record
 
 
-def render_clip(plan, workspace, scene_id, resolution=360):
+def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=()):
     """Always create a new immutable version; do not overwrite approved clips."""
     root = _workspace(workspace)
     if os.getenv("CREATOR_LOCAL_MUSIC"):
@@ -124,7 +124,8 @@ def render_clip(plan, workspace, scene_id, resolution=360):
     folder = _safe_child(scene, version, _VERSION)
     folder.mkdir()
     try:
-        result = render(spec, folder, resolution)
+        result = (render(spec, folder, resolution, exclude_assets=exclude_assets)
+                  if exclude_assets else render(spec, folder, resolution))
         evidence = result["visual_sources"][0]
         record = {"schema_version": 1, "scene_id": scene_id, "version": version,
                   "input_sha256": fingerprint, "resolution": resolution, "evaluation_required": True,
@@ -133,6 +134,8 @@ def render_clip(plan, workspace, scene_id, resolution=360):
                   "quality": result["quality"], "visual_source": evidence,
                   "media_request_fulfilled": evidence["media_request_fulfilled"],
                   "credits": result["credits"]}
+        if exclude_assets:
+            record["asset_exclusions"] = list(exclude_assets)
         # Keep only review video, captions, result and immutable version metadata.
         for path in folder.iterdir():
             if path.name not in {"final.mp4", "captions.srt", "result.json"} and path.is_file():

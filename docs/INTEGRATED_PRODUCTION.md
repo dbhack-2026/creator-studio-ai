@@ -963,3 +963,39 @@ Five local unittest methods passed (three topic subtests plus bounded
 retry and rights regressions); compileall passed. Full CI and live
 footage relevance remain pending. Not a professional visual milestone,
 no real-footage or Kokoro claim. Main promotion withheld.
+
+### Source diversity across independently rendered clips (2026-12-23)
+
+Parent d8aac01d1685a71a12cd64badd01644d8b237152; observed main
+0449bb696a31e2c9716cff2048fc474434896ea9. The parent's Storage-free
+CI (51342977545) and Documentary preview (51342977536) completed
+successfully. No main promotion.
+
+The local stock-enabled script-to-preview path now tracks source
+identities already chosen in the current timeline. If an unapproved
+clip repeats one, it first checks existing current versions, then
+allows at most one additional persisted diversity render per scene/input
+within the existing version limit. The render excludes earlier source
+identities from the existing candidate selection. It must retain the
+same media kind, pass the existing evaluation, and cannot downgrade
+previously accepted semantic evidence. Unavailable alternatives retain
+the original eligible clip; approved clips always remain selected.
+The exclusion attempt is recorded in the new version metadata; clip
+fingerprints remain independent of other scene contents/order. Explicit
+assembly continues to honor the operator's chosen versions exactly.
+A different source ID is not proof of different decoded content; the
+existing exported-frame near-repeat diagnostic remains authoritative
+as a proxy, not editorial certification.
+
+Controlled before/after local 360p assembly on two unrelated topics
+(train and glacier), using synthetic fixture video sources and fixed
+test-tone audio, with all remote providers disabled: decoded near-repeat
+candidate pairs 1 -> 0 in each case. One extra clip render, no change to
+the first clip or sidecar captions, full video decode. Repeated production
+reuses the replacement with zero renders; approved repeated source is
+preserved; exhausted alternatives preserve the original with no further
+diversity renders. A separate regression checks that a previously
+semantically accepted source cannot be replaced by an unverified
+candidate merely for diversity. The fixture clips do not establish
+semantic relevance, natural narration or professional visual quality.
+No deployment, paid service, artifact upload, publication or main promotion.
