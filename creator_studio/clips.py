@@ -229,17 +229,19 @@ def _shift_captions(text, offset, limit, entries):
                        "\n".join(lines[2:]) + "\n")
 
 
-def assemble_approved(plan, workspace, versions, resolution=360):
+def assemble_approved(plan, workspace, versions, resolution=360, *, original_score=False):
     """Assemble only explicitly selected, approved, current versions in plan order."""
-    return _assemble(plan, workspace, versions, resolution, draft=False)
+    return _assemble(plan, workspace, versions, resolution, draft=False, original_score=original_score)
 
 
-def assemble_preview(plan, workspace, versions, resolution=360):
+def assemble_preview(plan, workspace, versions, resolution=360, *, original_score=False):
     """Create a local unapproved review draft without weakening final approval."""
-    return _assemble(plan, workspace, versions, resolution, draft=True)
+    return _assemble(plan, workspace, versions, resolution, draft=True, original_score=original_score)
 
 
-def _assemble(plan, workspace, versions, resolution, *, draft):
+def _assemble(plan, workspace, versions, resolution, *, draft, original_score=False):
+    if type(original_score) is not bool:
+        raise ValueError("original_score must be a boolean")
     root = _workspace(workspace)
     if type(resolution) is not int or resolution not in (360, 720, 1080):
         raise ValueError("Unsupported resolution")
@@ -287,6 +289,10 @@ def _assemble(plan, workspace, versions, resolution, *, draft):
         (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
         run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
              "-c", "copy", "-movflags", "+faststart", video_name], cwd=out, timeout=180)
+        soundtrack = None
+        if original_score:
+            from .audio_mix import finish_original_score
+            soundtrack = finish_original_score(out / video_name, w, h)
         quality = inspect_export(out / video_name, w, h)
         # Check full decode, not merely container metadata.
         run(["ffmpeg", "-v", "error", "-xerror", "-i", video_name, "-f", "null", "-"], cwd=out, timeout=180)
@@ -301,11 +307,13 @@ def _assemble(plan, workspace, versions, resolution, *, draft):
         from .frame_motion import review_export_motion
         result = {"export_id": export_id, "quality": quality, "clips": [r for _, r in selected],
                   "video": video_name, "review_status": "draft_not_approved" if draft else "operator_approved",
-                  "video_sha256": _sha(out / video_name), "assembly": "stream_copy",
+                  "video_sha256": _sha(out / video_name), "assembly": "video_stream_copy_audio_mix" if soundtrack else "stream_copy",
                   "caption_audit": audit_captions(out / "captions.srt", quality["duration"]),
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
                   "editorially_verified": False,
                   "studio_look_review": review_studio_look([r["visual_source"] for _,r in selected])}
+        if soundtrack:
+            result["soundtrack"] = soundtrack
         timeline = [{**r["visual_source"], "duration_seconds":r["duration_seconds"]}
                     for _,r in selected]
         motion = review_export_motion(out / video_name, timeline, quality["duration"], audit_duplicates=True)
@@ -337,6 +345,7 @@ def main():
             cmd.add_argument("--version", required=True)
         if name == "assemble":
             cmd.add_argument("--versions", type=Path, required=True)
+            cmd.add_argument("--original-score", action="store_true")
     args = parser.parse_args()
     if args.command == "approve":
         result = approve_clip(args.workspace, args.scene_id, args.version)
@@ -345,9 +354,11 @@ def main():
     elif args.command == "status":
         result = clip_status(_load(args.plan), args.workspace, args.resolution)
     else:
-        result = assemble_approved(_load(args.plan), args.workspace, _load(args.versions), args.resolution)
+        result = assemble_approved(_load(args.plan), args.workspace, _load(args.versions), args.resolution,
+                                   original_score=args.original_score)
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 
 if __name__ == "__main__":
     main()
+

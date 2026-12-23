@@ -871,3 +871,64 @@ was corrected and the updated track/planning suite (including
 and hinge/rotation direction regressions. Full local pytest/API
 not available; next CI must verify parity. No main promotion,
 paid services, deployment, artifact uploads or publication.
+
+### Continuous original soundtrack at assembly (2026-12-23)
+
+Parent 0ce8939a5826e9f6be0ae52658104a35d55c0951; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Actual storage-free
+CI 51254742368 completed: one failure, 297 passed, 12 skipped,
+169 subtests. The failing studio-contract test incorrectly
+treated any other model name as an incompatible motion when
+multiple allowlisted rotation models are valid. It now checks
+genuinely mismatched motions and explicitly verifies compatible
+rotation alternatives. Targeted test passes locally. Native
+documentary 51254742418 passed both multi-actor tests (RGB
+phase differences 22.4/10.79/10.94 lid, 6.69/6.13/9.86 gate);
+legacy film remains 40.869s, 0/11 photographic shots, seven
+original 3D, no external moving footage, 9.5s/23.25% motion
+candidate coverage, editorial review still required.
+
+The local production and explicit approved assembly CLI now accept
+--original-score (off by default). It reuses the existing original
+procedural music generator and sidechain ducking, mixing a single
+continuous bed after all selected clip versions are concatenated.
+No clip regeneration, assets, external service or video re-encoding.
+Temporary source length is bounded to 60 seconds, looped for longer
+films, with attribution and source SHA-256 recorded. The encoded
+video payload hash must be unchanged; duration delta <=0.10s
+and independently measured AAC mastering must pass before replacing
+the draft. Unsuccessful mixing discards the new export, preserving
+previous output and clip versions. Existing approval requirements
+still apply; no editorial verification is implied.
+
+Real before/after rendering exposed non-monotonic AAC DTS across
+clip joins. The finishing path resamples against source timestamps
+and emits a continuous audio-sample clock before the existing
+ducking filter. The old single-film music path remains unchanged.
+Controlled 360p tests across geology, bread and solar power:
+three clips/topic, 3.2s 900-Hz test tone per clip, unscored and
+scored exports. End-to-end decoded low-band RMS in windows on
+both sides of the two cuts: 20.69 -> 62.85, 47.44 -> 87.00,
+20.69 -> 54.02, and 47.44 -> 52.80 respectively per topic.
+These are evidence that the bed spans both cuts, not an audio
+quality score. All six previews fully decoded, no rerender,
+unchanged video payload/captions, original credit, independent
+loudness acceptance; explicit approved assembly remains gated.
+
+Independent six-clip spoken preview using actual FFmpeg Flite
+synthesis (not Kokoro): 26.121s unscored -> 26.200s scored,
+-16.21 -> -16.08 integrated LUFS, true peak -3.17 -> -3.02
+dBTP, no rerender, same encoded video payload/captions and
+measured caption audit. This is actual assembly integration,
+not verified natural narration or professional quality.
+Local full pytest/API unavailable; standard CI must rerun.
+No deployment, publication, paid services, artifact delivery
+or main promotion.
+The final finishing guard also measures video stream start time,
+duration and frame count; it rejects timing drift greater than
+one 30fps frame or any frame-count change. Direct repeated
+remux of the 288-frame test export preserved 9.800s video
+duration and moved video start by less than one millisecond.
+Failed-score cleanup and explicit approval gate tested. Full
+multi-topic suite and corrected studio contract passed locally;
+the final timing guard was additionally exercised independently.

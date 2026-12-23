@@ -103,9 +103,17 @@ class DirectedStudioTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     validate(p)
                 g[field]=old
-            g["studio_model"]=next(x for x in STUDIO_MODELS if x!=model)
-            with self.assertRaises(ValueError):
-                validate(p)
+            # Multiple allowlisted models can express the same motion.
+            # Verify all genuinely incompatible options, not merely a new name.
+            for other, motion in STUDIO_MODELS.items():
+                if motion != case[-1]:
+                    g["studio_model"]=other
+                    with self.assertRaises(ValueError):
+                        validate(p)
+            if case[-1]=="rotation":
+                for other in ("spoked_wheel","turbine_rotor"):
+                    g["studio_model"]=other
+                    self.assertEqual(validate(p)["scenes"][0]["graphic"]["studio_model"],other)
         for secs in (1,2.4,3.4,4,4.01,5.5,6):
             fps,frames,size=native_profile(secs,True)
             self.assertTrue(8<=fps<=12)
@@ -347,5 +355,3 @@ class NetworkRelayStudioTests(unittest.TestCase):
                     self.assertGreater(len(amber),20)
                     xs.append(sum(amber)/len(amber))
             self.assertGreater(xs[1]-xs[0],w*.25)
-
-
