@@ -1230,3 +1230,58 @@ future-search preservation and optional byte cap. These are replayed
 provider tests, not a live network or real-world semantic-quality claim.
 No paid service, deployment, artifact upload, publication or main
 promotion.
+
+### Opt-in clause-level narration and visual direction (2026-12-24)
+
+Parent a74cd3f69c81ea0144fa6b4b1552124e0676a000; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Both parent workflows
+passed: storage-free CI 51526663637, documentary 51526663583.
+
+Set CREATOR_MEASURED_BEATS=1 for the local adaptive production path.
+The default, strict media/graphics, legacy storyboard and cloud paths
+remain unchanged. The deterministic planner preserves a complete
+punctuated two-beat sentence within 30 words/240 characters rather
+than cutting it after 16 words, and prefers distinct short labels
+anchored at the first spoken words of each beat. It never adds or
+rewrites narration. Cue-aware punctuation planning recognizes up to
+three clauses in an existing scene, including explicit chronological
+or contrast cues, semicolons and an explicitly stated wide/detail
+pair. Lists, very short clauses, ambiguous framing and excessive
+splits remain on the original path. This is limited English-language
+direction, not independent creative reasoning or sentence parsing.
+
+The existing selected narration backend (including the same Kokoro
+pipeline object when configured) synthesizes each eligible clause
+separately. This is opt-in because separate utterances can affect
+intonation and pauses. Measure exact WAV sample counts and concatenate
+unchanged, matching mono 16-bit PCM, bounded to three clauses and
+30 seconds; reject invalid, inconsistent, truncated, silent or
+very short audio. If any proposed clause fails, discard all temporary
+audio and call the original whole-scene TTS, preserving its native
+timings. Existing captions, animation timing, overlays and explicit
+wide-to-detail/B-roll gates consume the resulting complete duration
+map. This is not word-level alignment. No new voice model, media
+provider, music, or cloud resource. Eligible opt-in clip fingerprints
+change because narration generation itself may change; prior versions
+are preserved and cannot silently masquerade as the new profile.
+Other scene fingerprints are unchanged. Eligible fallback versions
+require explicit re-render if the operator wants to retry synthesis.
+
+Controlled script-to-preview integration for water and garden used
+the existing test audio fixture and a stub TTS adapter returning
+actual PCM slices (baseline: the exact same concatenated source).
+Six fully decoded 360p exports, one clip per topic and mode
+(baseline, measured, forced failure). The second schematic beat
+moved from 2.0s to 3.0s, with decoded center-region RGB mean absolute
+difference at 2.65s / 3.75s of 6.48/1.08 and 6.46/1.05 respectively;
+forced fallback matched baseline mid-beat pixels exactly (MAD 0.0).
+Decoded PCM hashes unchanged, duration delta <=0.05s, measured
+caption audit, no automatic approval or residual clause files.
+Separate tests cover exact raw PCM concatenation, atomic failure,
+context/detail intent, conservative splitting, isolated fingerprint
+change and long sentence preservation. Existing measured visual beat
+suite and default planner regression passed. The real installed eSpeak
+adapter test is in CI; local eSpeak and Kokoro are unavailable, so
+actual voice naturalness, live footage and editorial quality remain
+unverified. No artifact uploads, paid service, deployment, publication
+or main promotion.

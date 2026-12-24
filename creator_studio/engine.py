@@ -20,7 +20,7 @@ from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
 from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
-from . import detail_cut, broll
+from . import detail_cut, broll, speech_beats
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -162,7 +162,7 @@ def search_stock(query: str, orientation: str = "portrait", limit: int = 5) -> l
     return found
 
 def timed_captions(text, chunks, start, length, index):
-    """Use measured neural chunk boundaries; estimate phrases only within each chunk."""
+    """Use measured speech chunk boundaries; estimate phrases only within each chunk."""
     import math
     if not chunks or " ".join(" ".join(c[0].split()) for c in chunks) != " ".join(text.split()) or any(not math.isfinite(c[1]) or c[1] <= 0 for c in chunks):
         entries, index = captions_for(text, start, length, index)
@@ -384,10 +384,16 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if cloud_mode():
             storage_check(ROOT)
         audio = folder/f"voice-{i:02}.wav"
-        if pipeline is None:
-            timings = speak(scene["narration"], audio, spec["tts"], spec["voice"])
-        else:
-            timings = speak(scene["narration"], audio, spec["tts"], spec["voice"], pipeline=pipeline)
+        def scene_speak(text, path):
+            if pipeline is None:
+                return speak(text, path, spec["tts"], spec["voice"])
+            return speak(text, path, spec["tts"], spec["voice"], pipeline=pipeline)
+        beat_evidence = None
+        timings = None
+        if speech_beats.enabled(scene):
+            timings, beat_evidence = speech_beats.synthesize(scene["narration"], audio, scene_speak)
+        if timings is None:
+            timings = scene_speak(scene["narration"], audio)
         length = duration(audio)
         # Round upward so the last speech sample is not cut.
         length = frame_duration(length)
@@ -886,6 +892,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         segments.append(segment.name)
         actual = duration(segment)
         visual_sources[-1]["duration_seconds"] = actual
+        if beat_evidence is not None:
+            visual_sources[-1]["speech_beat_evidence"] = beat_evidence
         if "schema_version" in spec:
             kind = visual_sources[-1]["kind"]
             if adaptive:
@@ -946,7 +954,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
     if measured_caption_scenes:
-        result["caption_precision"] = "measured neural chunk boundaries where available; estimated within chunks and fallback scenes"
+        result["caption_precision"] = "measured speech chunk boundaries where available; estimated within chunks and fallback scenes"
     result["narration_engine"] = spec["tts"]
     result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources

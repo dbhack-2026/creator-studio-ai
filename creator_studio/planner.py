@@ -4,6 +4,7 @@ from urllib.parse import urlsplit
 from .engine import validate
 from .visual_plan import discovery_queries
 from .studio_schematic import studio_enabled
+from . import speech_beats
 
 
 # Renderer-independent draft direction. Timing is provisional until narration
@@ -281,6 +282,8 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
     if type(stock) is not bool:
         raise ValueError("stock must be boolean")
 
+    measured_profile = speech_beats.enabled({"media_strategy": "adaptive"})
+
     def labels_for(text):
         words = text.split()
         # Prefer an actual clause boundary; fallback to bounded contiguous
@@ -289,6 +292,29 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         three = explicit_three_stage_labels(text)
         if three:
             options.append(three)
+        # Prefer labels that start at actual authored beat boundaries, not
+        # arbitrary tail words. Fall back if the first occurrence is ambiguous.
+        beats = speech_beats.plan_beats(text) if measured_profile else []
+        if len(beats) == 2:
+            labels = []
+            cursor = 0
+            spoken = _words(text)
+            for beat in beats:
+                tokens = beat.split()[:5]
+                while tokens and len(" ".join(tokens)) > 40:
+                    tokens.pop()
+                label = " ".join(tokens)
+                words_in_label = _words(label)
+                if not words_in_label:
+                    break
+                first_hit = next((i for i in range(len(spoken))
+                                  if spoken[i:i+len(words_in_label)] == words_in_label), None)
+                if first_hit != cursor:
+                    break
+                labels.append(label)
+                cursor += len(_words(beat))
+            if len(labels) == 2:
+                options.append(labels)
         blocks = caption_blocks(text, max_words=5, max_chars=40)
         comparison = re.split(r"\b(?:versus|whereas|compared (?:with|to)|rather than|in contrast)\b", text, maxsplit=1, flags=re.I)
         if len(comparison) == 2 and all(part.strip() for part in comparison):
@@ -311,10 +337,17 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
     # subdivided at word boundaries without changing the actual utterance.
     chunks = []
     for sentence in re.split(r"(?<=[.!?])\s+", script):
+        if any(len(word) > 120 for word in sentence.split()):
+            raise ValueError("Script contains an excessively long token")
+        # A complete punctuated visual beat pair is one clip even if the
+        # old 16-word cut would split it mid-clause. Bound planned clips
+        # to the existing 240-character budget and 30 spoken words.
+        if (measured_profile and len(sentence) <= 240 and len(sentence.split()) <= 30
+                and len(speech_beats.plan_beats(sentence)) == 2):
+            chunks.append(sentence)
+            continue
         pending = []
         for word in sentence.split():
-            if len(word) > 120:
-                raise ValueError("Script contains an excessively long token")
             if pending and (len(pending) >= 16 or len(" ".join(pending + [word])) > 240):
                 chunks.append(" ".join(pending))
                 pending = []
