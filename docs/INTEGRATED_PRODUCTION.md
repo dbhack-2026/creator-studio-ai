@@ -1397,3 +1397,94 @@ Nine full previews in the final run passed, with matching PCM/SRT
 and fallback frame checks. Three new test methods, three existing
 quantitative-direction methods and two speech-planning/fingerprint
 regressions passed locally; Python compilation passed.
+
+### Persisted integrated creative direction (2026-12-24)
+
+Parent 65aa001d4fa0d89a09ee6a7a80aa8d1927c13e23; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Both parent workflows
+passed: storage-free CI 51566671281, documentary 51566671352.
+
+The local scene-plan compiler now accepts the optional, exact value
+`direction_profile: "integrated_v1"`. From an authored script:
+
+```sh
+python -m creator_studio.production --title "Your title" --script script.txt \
+  --workspace work/project --resolution 360 --tts kokoro \
+  --direction-profile integrated_v1
+```
+
+The same value can be passed to the local `plan_script` /
+`produce_script` functions or included in a validated v1 scene plan.
+It is saved with the plan and passed explicitly to the existing
+speech, quantitative, conditional and native schematic components.
+No environment mutation or separate renderer. Local adaptive clips
+use measured clause synthesis when supported, validated proportional
+comparisons, explicit conditional state changes and bounded native
+Blender motion where the planner has identified an existing supported
+mechanism. Native failure/unavailability retains the 2D schematic.
+Profile selection is opt-in, and unknown values and cloud requests
+are rejected. Unprofiled and strict scenes retain the previous
+behavior and individual environment switches.
+
+Visual routing deliberately prioritizes narration-grounded comparison,
+conditional and explicitly authored motion graphics in this profile,
+rather than searching for a generic shot that may not demonstrate
+the relationship. Plain action and other adaptive process scenes retain
+the existing verified-media-first routing when stock is separately
+enabled. This tradeoff may skip good real footage for a mechanism:
+there is no visual semantic ranking of competing finished styles yet.
+The profile never authorizes stock, external acquisition, a model
+download, new resources, music, or automatic approval. Existing
+stock/semantic checks, budgets and fallbacks still govern acquisition.
+The clip fingerprint binds only eligible profile behaviors, including
+the changed explainer routing and native renderer availability, not
+the project-wide name. Other versions retain their identity; no
+approved file is overwritten.
+
+The production report includes a per-scene direction review comparing
+the intended standalone treatment with the actually selected media,
+including any fallback and measured-speech evidence. It also lists
+actual composition-method counts. This is an execution audit, not
+a score of artistic merit or a substitute for operator review.
+
+Actual integrated benchmark: two unrelated scripted mini-films,
+water systems (landscape) and railway engineering (vertical).
+Each consists of four independently rendered clips: admitted local
+synthetic video through the existing pixel-admission path (stubbed
+semantic scorer), one native Blender rotation (gear pair/spoked
+wheel), one narrated conditional state change (rise/contraction),
+and one proportional same-unit comparison. No new music or network
+asset fetch. A controlled existing PCM fixture is returned as full
+speech or exact clause slices by a stub TTS adapter; the new
+profile's measured synthesis is actually executed, with 3.0-second
+second-beat timing on the conditional and comparison. Both complete
+360p exports decoded at 16.421 seconds; four clips per film, one
+local fixture credit, no attempts to acquire media for the three
+explanatory clips, measured caption audit, no approval. The two
+repeat productions reused the exact selected versions with zero
+clip renders. Actual native rendering and integrated checks took
+approximately 314 seconds locally for both films and repeat audits;
+not a Full HD performance benchmark. Sampled assembled frames
+were visually inspected for the landscape film. Fixture footage
+is a test pattern, not actual relevant footage; this is not a
+professional editorial benchmark or verified neural narration.
+
+A separate full integrated fallback test makes Blender unavailable
+and verifies a decoded 2D rotation and explicit fallback status.
+The report normalizes legacy "unknown" composition metadata to
+the actual stock media kind, rather than claiming an unknown
+treatment. Contract round-trip, cloud rejection, strict and
+unaffected clip fingerprint isolation, old schema, speech,
+rotation and quantitative regression checks passed. No paid
+services, deployment, artifact uploads, publication or main
+promotion.
+
+Final code was also exercised with Blender unavailable across both
+complete mixed films: both decoded at 16.421 seconds with actual
+method counts of one local stock fixture, one schematic rotation
+(2D), one conditional graphic and one quantitative graphic each.
+The execution review exposed the stock media kind and explicit
+native fallback, and repeated production reused selected versions.
+This two-film fallback run passed in 73.204 seconds including
+repeat audits. The separate single-clip native-unavailable test
+also passed.

@@ -9,6 +9,8 @@ from .planner import plan_script
 from .clip_quality import improve_clip, evaluate_clip
 from .clips import assemble_preview, _workspace, _checked, clip_status, render_clip, MAX_VERSIONS
 from .engine import atomic_json, validate
+from .direction_profile import INTEGRATED
+from . import causal_direction, quantitative_direction
 
 
 def _asset(record):
@@ -76,6 +78,51 @@ def _diversify(plan, root, scene_id, report, used, resolution):
     return result
 
 
+def review_direction(plan, export):
+    """Report intended fallback vs actual selected visual; never quality approval."""
+    profile=plan.get("direction_profile")
+    rows=[]
+    for scene,clip in zip(plan["scenes"],export["clips"]):
+        source=clip["visual_source"]
+        method=source.get("composition_method")
+        if not method or method=="unknown":
+            method=source.get("kind") or "unknown"
+        chart=quantitative_direction.plan(scene, profile)
+        causal=causal_direction.plan(scene, profile)
+        graphic=scene.get("graphic") or {}
+        if chart is not None:
+            expected="animated_quantitative_comparison"
+        elif causal is not None:
+            expected="animated_conditional_"+causal["mode"]
+        elif graphic.get("render_style")=="studio_3d":
+            expected="studio_3d"
+        elif graphic.get("motion"):
+            expected="schematic_"+graphic["motion"]
+        else:
+            expected=None
+        if source.get("kind")=="stock_footage" and (source.get("semantic_evidence") or {}).get("accepted") is True:
+            status="admitted_moving_media"
+        elif source.get("kind")=="licensed_photo":
+            status="contextual_still_review"
+        elif expected=="studio_3d":
+            status="planned_treatment_rendered" if source.get("schematic_render_actual")=="studio_3d" else "fallback_review"
+        elif expected:
+            status="planned_treatment_rendered" if method==expected else "fallback_review"
+        else:
+            status="existing_treatment_review"
+        rows.append({"scene_id":scene["scene_id"],"planned_fallback":expected,
+                     "actual_method":method,
+                     "actual_kind":source.get("kind"),"status":status,
+                     "speech_timing":(source.get("speech_beat_evidence") or {}).get("method"),
+                     "reason": (source.get("causal_direction") or {}).get("reason")
+                            or (source.get("quantitative_direction") or {}).get("reason")
+                            or source.get("schematic_render_reason") or source.get("strategy_reason")})
+    return {"profile":profile,"scenes":rows,
+            "actual_method_counts":{method:sum(r["actual_method"]==method for r in rows)
+                                    for method in sorted({r["actual_method"] for r in rows})},
+            "requires_editorial_review":True,"professional_quality_verified":False}
+
+
 def produce_plan(plan, workspace, resolution=360, *, original_score=False):
     if type(original_score) is not bool:
         raise ValueError("original_score must be a boolean")
@@ -102,6 +149,8 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
         export = assemble_preview(plan, root, selected, resolution, original_score=original_score)
         result.update(status="preview_ready", preview=export,
                       preview_path=f"previews/{export['export_id']}/{export['video']}")
+        if plan.get("direction_profile")==INTEGRATED:
+            result["direction_review"]=review_direction(plan,export)
     # The plan and report are for the operator; clips retain independent hashes.
     atomic_json(root / "production-plan.json", plan)
     atomic_json(root / "production-result.json", result)
@@ -109,8 +158,9 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
 
 
 def produce_script(title, script, workspace, *, stock=False, tts="espeak",
-                   voice="bm_george", format="vertical", resolution=360, original_score=False):
-    plan = plan_script(title, script, stock=stock, tts=tts, voice=voice, format=format)
+                   voice="bm_george", format="vertical", resolution=360, original_score=False, direction_profile=None):
+    plan = plan_script(title, script, stock=stock, tts=tts, voice=voice, format=format,
+                       direction_profile=direction_profile)
     return produce_plan(plan, workspace, resolution, original_score=original_score)
 
 
@@ -124,13 +174,16 @@ def main():
     parser.add_argument("--voice", default="bm_george")
     parser.add_argument("--format", choices=["vertical","landscape"], default="vertical")
     parser.add_argument("--stock", action="store_true")
+    parser.add_argument("--direction-profile", choices=[INTEGRATED],
+                        help="Persist integrated local narration and visual direction in the scene plan")
     parser.add_argument("--original-score", action="store_true", help="Mix a continuous original score after clip assembly")
     args = parser.parse_args()
     with args.script.open("r", encoding="utf-8") as f:
         script = f.read(9001)
     result = produce_script(args.title, script, args.workspace, stock=args.stock,
                             tts=args.tts, voice=args.voice, format=args.format,
-                            resolution=args.resolution, original_score=args.original_score)
+                            resolution=args.resolution, original_score=args.original_score,
+                            direction_profile=args.direction_profile)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if result["status"] != "preview_ready":
         raise SystemExit(2)

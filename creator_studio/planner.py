@@ -5,6 +5,7 @@ from .engine import validate
 from .visual_plan import discovery_queries
 from .studio_schematic import studio_enabled
 from . import speech_beats
+from .direction_profile import validate_profile
 
 
 # Renderer-independent draft direction. Timing is provisional until narration
@@ -264,7 +265,7 @@ def explicit_multi_actor_model(narration):
 
 
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
-                voice="bm_george", format="vertical") -> dict:
+                voice="bm_george", format="vertical", direction_profile=None) -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
 
     This is deterministic, not factual research or a language model. All
@@ -282,7 +283,8 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
     if type(stock) is not bool:
         raise ValueError("stock must be boolean")
 
-    measured_profile = speech_beats.enabled({"media_strategy": "adaptive"})
+    direction_profile = validate_profile(direction_profile)
+    measured_profile = speech_beats.enabled({"media_strategy": "adaptive"}, direction_profile)
 
     def labels_for(text):
         words = text.split()
@@ -294,7 +296,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             options.append(three)
         # Prefer labels that start at actual authored beat boundaries, not
         # arbitrary tail words. Fall back if the first occurrence is ambiguous.
-        beats = speech_beats.plan_beats(text) if measured_profile else []
+        beats = speech_beats.plan_beats(text, direction_profile) if measured_profile else []
         if len(beats) == 2:
             labels = []
             cursor = 0
@@ -343,7 +345,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         # old 16-word cut would split it mid-clause. Bound planned clips
         # to the existing 240-character budget and 30 spoken words.
         if (measured_profile and len(sentence) <= 240 and len(sentence.split()) <= 30
-                and len(speech_beats.plan_beats(sentence)) == 2):
+                and len(speech_beats.plan_beats(sentence, direction_profile)) == 2):
             chunks.append(sentence)
             continue
         pending = []
@@ -389,7 +391,7 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
         if goal == "explain_process" and any(word in ("then","next","finally","afterward","afterwards")
                                                for word in words[offsets[0]+1:offsets[-1]+1]):
             graphic["motion"]="stage_progression"
-            if studio_enabled():
+            if studio_enabled(direction_profile):
                 graphic["render_style"]="studio_3d"
                 graphic["studio_look"]="cinematic"
                 graphic["studio_annotation"]="captions_only"
@@ -416,14 +418,14 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
             # Keep an honest abstract 2D rotation when Blender is disabled.
             # Native capability adds the specific geometry, never stock credit.
             graphic["motion"] = "rotation"
-            if studio_enabled():
+            if studio_enabled(direction_profile):
                 graphic.update(render_style="studio_3d", studio_model=model,
                                studio_camera="fixed", studio_look="cinematic",
                                studio_annotation="captions_only")
         if goal == "show_action" and len(labels) == 2 and (hinge := explicit_hinge_direction(text)):
             motion, model = hinge
             graphic["motion"] = motion
-            if studio_enabled():
+            if studio_enabled(direction_profile):
                 graphic.update(render_style="studio_3d", studio_model=model,
                                studio_camera="fixed", studio_look="cinematic",
                                studio_annotation="captions_only")
@@ -432,4 +434,5 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                        "heading":labels[0], "media_strategy":"adaptive",
                        "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
-                     "stock":stock,"tts":tts,"voice":voice,"format":format})
+                     "stock":stock,"tts":tts,"voice":voice,"format":format,
+                     **({"direction_profile":direction_profile} if direction_profile else {})})

@@ -381,6 +381,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         from kokoro import KPipeline
         pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
     for i, scene in enumerate(spec["scenes"], 1):
+        scene_profile=spec.get("direction_profile") if scene.get("media_strategy")=="adaptive" else None
         if cloud_mode():
             storage_check(ROOT)
         audio = folder/f"voice-{i:02}.wav"
@@ -390,8 +391,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             return speak(text, path, spec["tts"], spec["voice"], pipeline=pipeline)
         beat_evidence = None
         timings = None
-        if speech_beats.enabled(scene):
-            timings, beat_evidence = speech_beats.synthesize(scene["narration"], audio, scene_speak)
+        if speech_beats.enabled(scene, scene_profile):
+            timings, beat_evidence = speech_beats.synthesize(scene["narration"], audio, scene_speak, scene_profile)
         if timings is None:
             timings = scene_speak(scene["narration"], audio)
         length = duration(audio)
@@ -423,7 +424,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if adaptive:
             from .visual_strategy import route
             adaptive_route, adaptive_reason = route(scene, stock_enabled=spec["stock"],
-                                                    verifier_available=verifier is not None)
+                                                    verifier_available=verifier is not None, profile=scene_profile)
             if adaptive_route == "stock":
                 graphic = None
             elif adaptive_route == "hybrid":
@@ -706,7 +707,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             visual = folder/f"graphic-{i:02}.mp4"
             animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
                 spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats,
-                comparison=quantitative_direction.plan(scene), causal=causal_direction.plan(scene))
+                comparison=quantitative_direction.plan(scene, scene_profile),
+                causal=causal_direction.plan(scene, scene_profile),
+                direction_profile=scene_profile)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats)

@@ -1,12 +1,11 @@
 """Optional scene-local narration beats measured from existing TTS PCM output."""
-import os
 import re
 import subprocess
 import tempfile
 import wave
 from pathlib import Path
 
-from .limits import cloud_mode
+from .direction_profile import feature
 from .still_direction import requested_camera
 from . import causal_direction
 
@@ -18,17 +17,17 @@ _MAX_BEATS = 3
 _MAX_SECONDS = 30
 
 
-def enabled(scene):
-    return (scene.get("media_strategy") == "adaptive" and not cloud_mode()
-            and os.getenv("CREATOR_MEASURED_BEATS") == "1")
+def enabled(scene, profile=None):
+    return (scene.get("media_strategy") == "adaptive"
+            and feature(profile, "CREATOR_MEASURED_BEATS"))
 
 
-def plan_beats(text):
+def plan_beats(text, profile=None):
     """Return complete, ordered spoken phrases or no safe proposed split."""
     text = " ".join(text.split())
     if not 6 <= len(text.split()) <= 42 or len(text) > 350:
         return []
-    if causal_direction.enabled() and (direction := causal_direction.parse(text)):
+    if causal_direction.enabled(profile) and (direction := causal_direction.parse(text)):
         parts = direction["phrases"]
         if all(len(part.split()) >= 3 for part in parts) and " ".join(parts) == text:
             return parts
@@ -51,7 +50,7 @@ def plan_beats(text):
     return parts
 
 
-def synthesize(text, output, speak):
+def synthesize(text, output, speak, profile=None):
     """Use existing TTS per declared beat; join unmodified mono PCM samples.
 
     The callback writes an ordinary PCM WAV. No new model or voice is used.
@@ -59,7 +58,7 @@ def synthesize(text, output, speak):
     Return (timings, evidence); callers retain the original whole-scene path
     when no measured proposal succeeds.
     """
-    parts = plan_beats(text)
+    parts = plan_beats(text, profile)
     if not parts:
         return None, {"method": "unchanged", "reason": "no_safe_clause_split"}
     output = Path(output)

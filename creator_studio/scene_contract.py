@@ -3,8 +3,9 @@ from __future__ import annotations
 
 import re
 from .visual_strategy import GOALS
+from .direction_profile import validate_profile
 
-PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes"}
+PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
                 "media_strategy", "graphic", "query", "visual", "visual_goal"}
 
@@ -29,6 +30,7 @@ def compile_plan(plan, validate_legacy):
         raise ValueError("Unsupported scene plan version")
     if type(plan.get("stock", False)) is not bool:
         raise ValueError("stock must be a boolean")
+    profile = validate_profile(plan.get("direction_profile"))
     title = _text(plan.get("title"), "title", 160)
     for key, default, allowed in (
         ("format", "vertical", ("vertical", "landscape")),
@@ -83,8 +85,9 @@ def compile_plan(plan, validate_legacy):
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
                              setting=setting, media_strategy=strategy,
                              **({"visual_goal": goal} if goal is not None else {})))
-    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes")},
+    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile")},
                               "title": title, "scenes": legacy_scenes})
     for scene, meta in zip(legacy["scenes"], metadata):
         scene.update(meta)
-    return {"schema_version": 1, **legacy}
+    return {"schema_version": 1, **legacy, **({"direction_profile": profile} if profile else {})}
+

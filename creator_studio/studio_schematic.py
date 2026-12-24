@@ -1,7 +1,6 @@
 """Optional, bounded CPU-native 3D renderer for standalone abstract graphics."""
 import json
 import math
-import os
 import shutil
 import subprocess
 import tempfile
@@ -9,7 +8,6 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
 
-from .limits import cloud_mode
 from .schematic_motion import MOTIONS
 
 STUDIO_MODELS = {"gear_pair": "rotation", "spoked_wheel": "rotation",
@@ -68,13 +66,14 @@ def review_studio_look(shots):
             "actual_presets":applied,"visual_continuity_verified":False}
 
 
-def studio_enabled():
-    return not cloud_mode() and os.getenv("CREATOR_SCHEMATIC_3D") == "1"
+def studio_enabled(profile=None):
+    from .direction_profile import feature
+    return feature(profile, "CREATOR_SCHEMATIC_3D")
 
 
-def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *, model=None, camera="fixed", look="classic", annotation="beat", evidence=None):
+def render_studio(path, labels, starts, motion, size, font, seconds, run, fit, *, model=None, camera="fixed", look="classic", annotation="beat", evidence=None, profile=None):
     """Return (actual method, reason); no partial frame or video is admitted."""
-    if not studio_enabled():
+    if not studio_enabled(profile):
         return None, "studio_disabled"
     blender = shutil.which("blender")
     if not blender:

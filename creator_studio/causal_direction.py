@@ -1,12 +1,11 @@
 """Bounded conditional state-change animation from explicit spoken clauses."""
 import math
-import os
 import re
 import tempfile
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from .limits import cloud_mode
+from .direction_profile import feature
 
 # No inferred cause, amount, object model or unstated direction.
 _PATTERN = re.compile(r"(?P<trigger>When [A-Za-z][A-Za-z -]{2,65}), +"
@@ -17,8 +16,8 @@ _UNCERTAIN = re.compile(r"\b(?:not|no|never|without|cannot|may|might|could|"
 _MODES={"expands":"expansion","contracts":"contraction","rises":"rise","falls":"fall"}
 
 
-def enabled():
-    return not cloud_mode() and os.getenv("CREATOR_CAUSAL_DIRECTION") == "1"
+def enabled(profile=None):
+    return feature(profile, "CREATOR_CAUSAL_DIRECTION")
 
 
 def parse(narration):
@@ -43,8 +42,8 @@ def parse(narration):
             "physical_simulation":False}
 
 
-def plan(scene):
-    if (not enabled() or scene.get("media_strategy")!="adaptive"
+def plan(scene, profile=None):
+    if (not enabled(profile) or scene.get("media_strategy")!="adaptive"
             or scene.get("visual_goal") not in ("show_action","explain_process")
             or (scene.get("graphic") or {}).get("motion")):
         return None

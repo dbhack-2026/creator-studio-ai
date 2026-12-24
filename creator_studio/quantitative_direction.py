@@ -1,13 +1,12 @@
 """Conservative narration-grounded quantitative comparison direction."""
 import math
-import os
 import re
 import tempfile
 from decimal import Decimal
 from pathlib import Path
 
 from PIL import Image, ImageDraw
-from .limits import cloud_mode
+from .direction_profile import feature
 
 _SEPARATOR = re.compile(r"\s*[,]?\s+\b(?:whereas|versus|compared with|compared to)\b\s+", re.I)
 _UNCERTAIN = re.compile(r"\b(?:not|no|never|without|cannot|about|around|roughly|approximately|estimated|nearly|almost|up to|at least|at most|more than|less than|between|may|might|could|typically|on average)\b", re.I)
@@ -56,8 +55,8 @@ def parse(narration):
             "claim_verification": "unverified"}
 
 
-def plan(scene):
-    if (cloud_mode() or os.getenv("CREATOR_QUANT_COMPARE") != "1"
+def plan(scene, profile=None):
+    if (not feature(profile, "CREATOR_QUANT_COMPARE")
             or scene.get("media_strategy") != "adaptive" or scene.get("visual_goal") != "compare"):
         return None
     return parse(scene["narration"])

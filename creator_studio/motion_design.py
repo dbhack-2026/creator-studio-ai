@@ -219,7 +219,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -280,7 +280,7 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             look = graphic.get("studio_look","classic")
             annotation = graphic.get("studio_annotation","beat")
             method, reason = render_studio(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit,
-                model=model, camera=camera, look=look, annotation=annotation, evidence=render_evidence)
+                model=model, camera=camera, look=look, annotation=annotation, evidence=render_evidence, profile=direction_profile)
             if render_evidence is not None:
                 render_evidence.update(schematic_render_requested="studio_3d",
                     schematic_render_actual="studio_3d" if method else "diagram_2d",

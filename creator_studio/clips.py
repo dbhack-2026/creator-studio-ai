@@ -79,21 +79,28 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
+    profile=spec.get("direction_profile") if scene["media_strategy"]=="adaptive" else None
+    # Bind behavior only for affected clips instead of invalidating the
+    # complete project merely because a new direction profile was selected.
+    identity_spec={k:v for k,v in spec.items() if k != "direction_profile"}
     identity = {"clip_contract": (3 if spec["stock"] else 2) if scene["media_strategy"] == "adaptive" else 1,
-                "resolution": resolution, "spec": spec}
-    if speech_beats.enabled(scene) and speech_beats.plan_beats(scene["narration"]):
+                "resolution": resolution, "spec": identity_spec}
+    if speech_beats.enabled(scene, profile) and speech_beats.plan_beats(scene["narration"], profile):
         # This opt-in can change the narration itself. Never silently reuse a
         # version rendered under the whole-scene speech profile.
         identity["speech_beat_profile"] = 1
-    if quantitative_direction.plan(scene) is not None:
+    if quantitative_direction.plan(scene, profile) is not None:
         identity["quantitative_direction_profile"] = 1
-    if causal_direction.plan(scene) is not None:
+    if causal_direction.plan(scene, profile) is not None:
         identity["causal_direction_profile"] = 1
+    from .visual_strategy import explainer_preference
+    if (preference:=explainer_preference(scene,profile)):
+        identity["integrated_explainer_route"]=preference
     if (scene.get("graphic") or {}).get("render_style") == "studio_3d":
         # A previously disabled/missing Blender fallback must not mask a
         # newly enabled native capability. Other clips retain their hashes.
         identity["studio_renderer"]={"revision":2,
-            "available":studio_enabled() and bool(shutil.which("blender"))}
+            "available":studio_enabled(profile) and bool(shutil.which("blender"))}
     payload = json.dumps(identity, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return spec, hashlib.sha256(payload.encode()).hexdigest()
 
