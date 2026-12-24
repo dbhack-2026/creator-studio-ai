@@ -1083,3 +1083,43 @@ before/after subtests. Seven existing camera, stock-overlay and
 schematic unittest methods passed with the test-tone speech fixture.
 Planner/API pytest module could not import locally (pytest not
 installed); full standard CI is required. Source compilation passed.
+
+### Measured within-clip wide/detail edit (2026-12-24)
+
+Parent c588889d5e6863b33a515b86d71c35d701e82ba6; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51406941726 and documentary preview 51406941820 both completed
+successfully.
+
+A narrow local adaptive moving-footage path can now cut from its
+already verified centered context composition to a 1.25x detail
+composition at a measured narration chunk boundary. It requires two
+complete matching speech chunks with explicit positive wide/context
+then close-up/detail wording, 6–24 seconds total, at least two seconds
+per side, sufficient source resolution for the crop, full non-looped
+source interval, and successful subject and second-clause verification
+on three decoded conservative tight-crop samples. At most three
+proposals per renderer invocation, no new source requests/credits.
+No change to moving stock without explicit direction, annotated or
+native shots, cloud paths, captions, audio assembly, or clip approval.
+No automatic replacement of existing clip versions. Unsupported,
+semantically rejected, or failed cut encoding retains the original
+admitted footage. The final detail encode also verifies exact expected
+frame count and duration tolerance of one frame. The existing decoded
+motion audit and clip evaluation exclude pairs near this authored cut
+so changing the composition cannot itself earn motion credit.
+
+Controlled actual 360p synthetic moving-video fixture comparisons on
+rotor and glacier topics, with test-tone audio, identical measured
+chunks and stubbed semantic acceptance: red marker decoded at 2.5s
+and 4.5s was 200 -> 200px in baseline, 200 -> 249px with the
+3.5s cut, 200 -> 200px when crop verification rejected; forced
+optional encode failure also retained baseline 200 -> 200.
+Assembled exports fully decoded, decoded PCM SHA-256 and SRT bytes
+identical for all comparisons, durations matched within 0.05s.
+One source and credit per shot; no automatic editorial approval.
+This is two compositions of the same source, not independent footage,
+a real-world relevance result, or professional editorial certification.
+The production path needs matching measured speech chunks; current
+eSpeak without chunks remains unchanged.
+No deployment, paid APIs, artifacts, publication or main promotion.

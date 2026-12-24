@@ -90,7 +90,7 @@ def assess_clip(path, captions, spec, record):
         if seconds > 8:
             issue("long_uninterrupted_clip", "review", "Consider splitting narration or adding a motivated visual change.")
         try:
-            motion = sample_shot(path, 0, seconds)
+            motion = sample_shot(path, 0, seconds, authored_cut_seconds=record["visual_source"].get("authored_cut_seconds"))
             measurements["motion"] = {k: v for k, v in motion.items() if k != "pairs"}
             if motion.get("status") != "sampled":
                 issue("motion_evidence_unavailable", "review", "Inspect actual visual movement.")
