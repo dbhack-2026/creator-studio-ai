@@ -237,6 +237,7 @@ class VerifiedVideoSearch:
     MAX_SEARCHES = 12
     MAX_RESULTS = 16
     MAX_PER_SEARCH = 2
+    MAX_SECONDARY_BYTES = 16 * 1024 * 1024
 
     def __init__(self):
         self.remaining = self.MAX_SEARCHES
@@ -300,7 +301,31 @@ class VerifiedVideoSearch:
             match["discovery_category"] = "verified_search_retry"
         return matches
 
-    def _discover(self, query, narration, expression, anchor, *, action=""):
+    def discover_secondary(self, query, narration, *, subject, action="", setting="",
+                           future_shots=0, excluded_sources=()):
+        """One optional B-roll search in the existing primary reservation budget.
+
+        Preserve a search for each future primary scene and do not change
+        the lazy primary retry state. Skip reserved source identities before
+        bytes are reserved; never retry the optional search.
+        """
+        if self.remaining <= max(0,future_shots) or self.remaining_bytes <= 0 or not subject:
+            return []
+        anchor,expression=self._structured_query(subject,action,setting)
+        if not anchor:
+            return []
+        # Keep at least half of currently unreserved bytes for future primary
+        # scenes. The optional lookup cannot reserve more than 16 MiB.
+        optional_bytes=min(self.MAX_SECONDARY_BYTES,self.remaining_bytes//2 if future_shots else self.remaining_bytes)
+        if optional_bytes <= 0:
+            return []
+        matches=self._discover(query,narration,expression,anchor,action=action,
+                               excluded_sources=excluded_sources,reservation_bytes=optional_bytes)
+        for match in matches:
+            match["discovery_category"]="verified_secondary_search"
+        return matches
+
+    def _discover(self, query, narration, expression, anchor, *, action="", excluded_sources=(), reservation_bytes=None):
         if self.remaining <= 0 or self.remaining_bytes <= 0:
             return []
         expression = " ".join(re.findall(r"[^\W_]+", expression[:90]))
@@ -326,6 +351,7 @@ class VerifiedVideoSearch:
             if not isinstance(pages,list):
                 return []
             eligible=[]
+            excluded_titles={title for source in excluded_sources if (title:=file_title(source))}
             rejected = {"metadata": 0, "subject": 0, "budget_or_seen": 0}
             for page in pages[:self.MAX_RESULTS]:
                 try:
@@ -337,6 +363,9 @@ class VerifiedVideoSearch:
                     if not match:
                         rejected["metadata"] += 1
                         continue
+                    if match["source"] in excluded_sources or title in excluded_titles:
+                        rejected["budget_or_seen"] += 1
+                        continue
                     if commons.relevance(anchor,title)<=0 or commons.relevance(anchor,title+" "+match["description"])<1.0:
                         rejected["subject"] += 1
                         continue
@@ -344,13 +373,15 @@ class VerifiedVideoSearch:
                 except (ValueError,TypeError,KeyError,AttributeError):
                     continue
             accepted=[]
+            allowance=self.remaining_bytes if reservation_bytes is None else min(self.remaining_bytes,reservation_bytes)
             for match in _action_rank(eligible,query,narration,action):
                 title=match["title"]
-                if title in self.seen or match["asset_bytes"]>self.remaining_bytes:
+                if title in self.seen or match["asset_bytes"]>min(self.remaining_bytes,allowance):
                     rejected["budget_or_seen"] += 1
                     continue
                 self.seen.add(title)
                 self.remaining_bytes-=match["asset_bytes"]
+                allowance-=match["asset_bytes"]
                 match["shot_key"]=web_handoff.shot_key(query,narration)
                 match["discovery_category"]=("structured_intent_verified_search" if anchor != query
                                              else "all_supported_rights_verified_search")

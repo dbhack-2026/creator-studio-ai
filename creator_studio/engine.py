@@ -775,11 +775,17 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                         secondary=broll.select_local(os.getenv("CREATOR_LOCAL_MEDIA"),visual,broll_file,
                             scene,proposed,length,(w,h),used_stock,run,verification_crop,
                             lambda frames,query,phrase: assess_editorial_clip(frames,query,phrase,verifier))
-                        if secondary:
-                            proposed.update(method="measured_verified_broll",source_count=2,
-                                            secondary_asset=secondary)
-                            proposed.pop("zoom",None)
-                            internal_cut=proposed
+                    if (not secondary and verified_search is not None
+                            and os.getenv("CREATOR_COMMONS")=="1" and os.getenv("CREATOR_COMMONS_BROLL")=="1"):
+                        secondary=broll.select_commons(verified_search,visual,broll_file,
+                            scene,proposed,length,(w,h),used_stock,run,verification_crop,
+                            lambda frames,query,phrase: assess_editorial_clip(frames,query,phrase,verifier),
+                            future_shots=len(spec["scenes"])-i)
+                    if secondary:
+                        proposed.update(method="measured_verified_broll",source_count=2,
+                                        secondary_asset=secondary)
+                        proposed.pop("zoom",None)
+                        internal_cut=proposed
                     if not internal_cut:
                         probe=json.loads(run(["ffprobe","-v","error","-select_streams","v:0",
                             "-show_entries","stream=width,height","-of","json",str(visual)],timeout=10))

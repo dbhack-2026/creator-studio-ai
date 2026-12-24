@@ -1173,3 +1173,60 @@ footage relevance, Kokoro output or professional editorial quality.
 Currently requires curated footage and measured chunks; existing
 eSpeak-only generation remains unchanged. No new assets from external
 sources, paid APIs, deployment, publication or main promotion.
+
+### Verified external B-roll discovery (2026-12-24)
+
+Parent 338126a07c516615ee0e0adcf9983d28205d5000; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51515467397 and documentary preview 51515467359 completed successfully.
+
+Local adaptive context-to-detail editing can optionally discover a
+secondary video via the existing strict Commons search path, with
+CREATOR_COMMONS_BROLL=1, CREATOR_COMMONS=1 and
+CREATOR_COMMONS_VERIFIED_SEARCH=1 and an offline verifier configured.
+Curated local B-roll retains priority when enabled; otherwise one
+optional subject-anchored secondary search (no retry) uses words from
+the detail clause, binds the full second clause using the existing
+shot key, and reuses the shared primary search instance. It must leave
+a search for each future primary scene when feasible, and it cannot
+reserve more than 16 MiB per secondary lookup or more than half the
+currently remaining byte budget when future primary scenes remain.
+Existing render-wide search/byte caps still apply. Previously used
+source identities and canonical file titles are excluded before
+reservation. At most two eligible remote candidates per proposal;
+no search when opt-in, verifier, measured framing intent, or budget
+is absent. No changes to existing primary provider ranking or lazy
+retry state.
+
+Only existing official Commons metadata with supported rights,
+attribution, restrictions absent, canonical original URL, declared
+size and provider SHA-1 can authorize the byte download. The same
+strict download validates actual size and SHA-1, computes SHA-256,
+and the secondary snapshot must differ from primary bytes. Local
+file-only probe and three sampled output-aspect frames independently
+verify source geometry, complete secondary duration, subject and
+spoken clause. Secondary metadata retains provider SHA-1, actual
+SHA-256, rights provenance, shot key, bytes and credit. Rejected
+candidates never earn a credit or reserve a timeline identity.
+Missing or rejected B-roll falls back to the previous verified
+same-source detail edit/wide shot; the existing exact-frame-count
+guard and encode-failure recovery remain. No new TTS, no music,
+no cloud or approval changes. Existing clips remain immutable.
+
+Controlled provider replay with synthetic 1280x720 moving footage,
+fixed test-tone narration and stubbed semantic acceptance. Rotor and
+glacier each rendered four complete 360p previews: baseline,
+accepted secondary, wrong provider checksum, semantic rejection.
+Decoded center RGB at 2.5s -> 4.5s was (253,0,0)->(0,0,254) for
+valid secondary and (253,0,0)->(253,0,0) for every other path.
+Each optional attempt used one additional search and one download;
+the restricted page was rejected before acquisition, primary source
+was not downloaded twice, the accepted secondary had correct SHA-1
+and SHA-256, exact 210 frames, and two credits only on success.
+All assembled previews fully decoded; decoded PCM SHA-256 and SRT
+sidecars remained identical. Reservation tests confirm one search,
+canonical source exclusions, independent detail shot binding,
+future-search preservation and optional byte cap. These are replayed
+provider tests, not a live network or real-world semantic-quality claim.
+No paid service, deployment, artifact upload, publication or main
+promotion.
