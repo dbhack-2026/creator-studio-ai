@@ -16,7 +16,7 @@ from .engine import atomic_json, render, run, validate, timestamp
 from .limits import cloud_mode, storage_check
 from .quality import inspect_export
 from .studio_schematic import studio_enabled, review_studio_look
-from . import speech_beats, quantitative_direction, causal_direction
+from . import speech_beats, quantitative_direction, causal_direction, assembly_direction
 
 MAX_VERSIONS = 6
 MAX_SCENES = 30
@@ -79,6 +79,7 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
+    spec.pop("assembly_style", None)  # assembly direction never invalidates clip input
     profile=spec.get("direction_profile") if scene["media_strategy"]=="adaptive" else None
     # Bind behavior only for affected clips instead of invalidating the
     # complete project merely because a new direction profile was selected.
@@ -119,6 +120,8 @@ def _checked(root, scene_id, version):
     if (record["video_sha256"] != _sha(folder / "final.mp4") or
             record["captions_sha256"] != _sha(folder / "captions.srt")):
         raise ValueError("Clip content changed since generation")
+    if record.get("clean_video_sha256") and record["clean_video_sha256"] != _sha(folder/"clean.mp4"):
+        raise ValueError("Clean clip content changed since generation")
     return folder, record
 
 
@@ -150,11 +153,16 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=())
                   "quality": result["quality"], "visual_source": evidence,
                   "media_request_fulfilled": evidence["media_request_fulfilled"],
                   "credits": result["credits"]}
+        # Retain a caption-free video-only plate for new local versions.
+        # No extra encode and no copy of the unmastered narration.
+        run(["ffmpeg","-v","error","-i",str(folder/"joined.mp4"),"-map","0:v:0",
+             "-c:v","copy","-an",str(folder/"clean.mp4")],timeout=120)
+        record["clean_video_sha256"] = _sha(folder/"clean.mp4")
         if exclude_assets:
             record["asset_exclusions"] = list(exclude_assets)
         # Keep only review video, captions, result and immutable version metadata.
         for path in folder.iterdir():
-            if path.name not in {"final.mp4", "captions.srt", "result.json"} and path.is_file():
+            if path.name not in {"final.mp4", "captions.srt", "result.json", "clean.mp4"} and path.is_file():
                 path.unlink()
         atomic_json(folder / "clip.json", record)
         from .clip_quality import evaluate_clip
@@ -269,6 +277,9 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         raise ValueError("Scene plan and selected versions required")
     if set(versions) != {s["scene_id"] for s in normalized["scenes"]}:
         raise ValueError("Select exactly one approved version per scene")
+    style = normalized.get("assembly_style")
+    if style and not draft:
+        raise ValueError("Chapter transition assembly is preview-only; remove assembly_style for approved hard cuts")
     selected, entries, cursor = [], [], 0.
     w, h = ((resolution, resolution*16//9) if normalized["format"] == "vertical"
             else (resolution*16//9, resolution))
@@ -308,6 +319,13 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
         run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
              "-c", "copy", "-movflags", "+faststart", video_name], cwd=out, timeout=180)
+        (out / "captions.srt").write_text("\n".join(entries), encoding="utf-8")
+        transitions = None
+        if style:
+            rows = assembly_direction.plan_boundaries(normalized["scenes"], [r for _,r in selected])
+            status, applied = assembly_direction.render_preview(out,selected,rows,video_name,w,h,run)
+            transitions = {"style":style,"status":status,"boundaries":rows,"applied":applied,
+                           "requires_editorial_review":True,"narration_stream_preserved_before_optional_mix":True}
         soundtrack = None
         if original_score:
             from .audio_mix import finish_original_score
@@ -317,7 +335,6 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         run(["ffmpeg", "-v", "error", "-xerror", "-i", video_name, "-f", "null", "-"], cwd=out, timeout=180)
         if abs(quality["duration"] - cursor) > max(.15, .05*len(selected)):
             raise RuntimeError("Assembled duration does not match selected clips")
-        (out / "captions.srt").write_text("\n".join(entries), encoding="utf-8")
         for name in names + ["concat.txt"]:
             (out / name).unlink()
         from .caption_audit import audit_captions
@@ -326,11 +343,14 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         from .frame_motion import review_export_motion
         result = {"export_id": export_id, "quality": quality, "clips": [r for _, r in selected],
                   "video": video_name, "review_status": "draft_not_approved" if draft else "operator_approved",
-                  "video_sha256": _sha(out / video_name), "assembly": "video_stream_copy_audio_mix" if soundtrack else "stream_copy",
+                  "video_sha256": _sha(out / video_name), "assembly": ("caption_safe_chapter_dips" if transitions and transitions["applied"] else
+                      "video_stream_copy_audio_mix" if soundtrack else "stream_copy"),
                   "caption_audit": audit_captions(out / "captions.srt", quality["duration"]),
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
                   "editorially_verified": False,
                   "studio_look_review": review_studio_look([r["visual_source"] for _,r in selected])}
+        if transitions:
+            result["transition_review"] = transitions
         if soundtrack:
             result["soundtrack"] = soundtrack
         timeline = [{**r["visual_source"], "duration_seconds":r["duration_seconds"]}

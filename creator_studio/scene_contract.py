@@ -5,8 +5,9 @@ import re
 from .visual_strategy import GOALS
 from .direction_profile import validate_profile
 from .narration_asset import validate_asset
+from .assembly_direction import validate_style
 
-PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile"}
+PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
                 "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset"}
 
@@ -32,6 +33,7 @@ def compile_plan(plan, validate_legacy):
     if type(plan.get("stock", False)) is not bool:
         raise ValueError("stock must be a boolean")
     profile = validate_profile(plan.get("direction_profile"))
+    assembly_style = validate_style(plan.get("assembly_style"))
     title = _text(plan.get("title"), "title", 160)
     for key, default, allowed in (
         ("format", "vertical", ("vertical", "landscape")),
@@ -88,9 +90,10 @@ def compile_plan(plan, validate_legacy):
                              **({"visual_goal": goal} if goal is not None else {}),
                              **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}
                                 if "narration_asset" in scene else {})))
-    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile")},
+    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile", "assembly_style")},
                               "title": title, "scenes": legacy_scenes})
     for scene, meta in zip(legacy["scenes"], metadata):
         scene.update(meta)
-    return {"schema_version": 1, **legacy, **({"direction_profile": profile} if profile else {})}
+    return {"schema_version": 1, **legacy, **({"direction_profile": profile} if profile else {}),
+            **({"assembly_style": assembly_style} if assembly_style else {})}
 

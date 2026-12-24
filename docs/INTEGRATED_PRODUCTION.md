@@ -1534,3 +1534,49 @@ is a technical audio-ingestion benchmark, not evidence of the spoken
 text, recording rights, voice quality or alignment accuracy. These
 require operator review; no professional-quality certification or
 automatic approval.
+
+### Caption-safe chapter transition preview
+
+Parent candidate `d283dd93897df654bbbc7b8e292b7762cbbee5b9` passed
+Storage-free CI 51666753393 and Documentary preview 51666753510.
+
+Scene Plan v1 now accepts the optional local-only project field
+`"assembly_style": "chapter_dip_v1"`. Use it on a normalized plan
+or pass `--assembly-style chapter_dip_v1` to the scripted production
+CLI. It does not enter individual clip input fingerprints. New local clip
+versions retain a hash-pinned, video-only, caption-free plate (remuxed
+from the existing uncaptioned render; no new video encoding at clip
+generation). This adds local disk usage, bounded by the existing version
+and workspace admission limits; no remote artifacts are introduced.
+Legacy clip versions without plates remain valid and fall back to
+ordinary hard cuts, explicitly reported, without forced regeneration.
+A missing or changed *declared* plate is an integrity failure.
+
+The assembly policy chooses a short (0.20 s on either side), non-overlapping
+dip only at a scene-opening explicit topic-change cue (e.g. "Turning to",
+"Now let's turn to", or "On a different topic"). Ordinary continuation
+cues such as "Then" and "Next" stay hard cuts. At most five dips are
+planned, and scenes under two seconds are excluded. This is a conservative
+heuristic, not a semantic editor or an automatic quality approval.
+
+The preview renderer applies the visual effect on the clean plates,
+then burns the *combined* shifted captions once. The audio is remuxed
+from the baseline hard-cut assembly, with payload and packet timing
+checks; video frame count, start, duration, full decode and resolution
+are checked as well. The caption timing and text are unchanged.
+No footage overlaps or is shortened; no synthesized audio or music is
+added by this feature. Review records distinguish actual applied dips
+from retained cuts and reasons. The existing default stream-copy path
+remains unchanged. Transitioned previews are deliberately not final
+approved exports: remove the assembly style for the existing
+operator-approved hard-cut export pathway. A separate assembly
+approval workflow is still needed before transitioned final exports.
+
+Actual three-scene 360p comparison: a local controlled narration
+fixture, baseline and transition preview of 12.321 seconds, three
+cached versions reused with zero new clip generation. Decoded
+before/after samples demonstrate luminance reduction only near the
+authored transition and the ordinary hard cut remains intact. The
+caption file, encoded audio payload, and frame count are preserved.
+This establishes technical behavior, not professional cinematic
+quality or narration naturalness.
