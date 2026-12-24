@@ -4,10 +4,11 @@ from __future__ import annotations
 import re
 from .visual_strategy import GOALS
 from .direction_profile import validate_profile
+from .narration_asset import validate_asset
 
 PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
-                "media_strategy", "graphic", "query", "visual", "visual_goal"}
+                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset"}
 
 
 def _text(value, field, maximum, required=True):
@@ -84,7 +85,9 @@ def compile_plan(plan, validate_legacy):
         legacy_scenes.append(raw)
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
                              setting=setting, media_strategy=strategy,
-                             **({"visual_goal": goal} if goal is not None else {})))
+                             **({"visual_goal": goal} if goal is not None else {}),
+                             **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}
+                                if "narration_asset" in scene else {})))
     legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile")},
                               "title": title, "scenes": legacy_scenes})
     for scene, meta in zip(legacy["scenes"], metadata):

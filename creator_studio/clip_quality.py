@@ -121,7 +121,9 @@ def assess_clip(path, captions, spec, record):
             issue("adaptive_still_alternative", "review", "Review whether the still provides useful context; it does not demonstrate motion.")
         else:
             issue("adaptive_graphic_alternative", "review", "Review whether the authored alternative communicates the intended visual goal.")
-    if spec["tts"] != "kokoro":
+    if expected.get("narration_asset"):
+        issue("recorded_voice_review", "review", "Review recording rights, spoken text, pronunciation and naturalness.")
+    elif spec["tts"] != "kokoro":
         issue("preview_voice", "review", "Use neural narration for a release candidate and review pronunciation.")
     blocking = [i for i in issues if i["severity"] == "blocking"]
     # The fallback may be perfectly decodable, but the requested visual

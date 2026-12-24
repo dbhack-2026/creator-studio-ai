@@ -1488,3 +1488,49 @@ native fallback, and repeated production reused selected versions.
 This two-film fallback run passed in 73.204 seconds including
 repeat audits. The separate single-clip native-unavailable test
 also passed.
+
+### Local recorded narration (Scene Plan v1)
+
+The local operator can pin an authorized, pre-recorded narration WAV to
+any scene by adding `narration_asset` to its normalized plan. Set
+`CREATOR_NARRATION_ROOT` to a trusted local directory; supply a simple
+WAV basename and the lowercase SHA-256 of its exact bytes. For example,
+the following asset describes two contiguous phrases in a 24 kHz,
+four-second recording (replace the digest with the actual file hash):
+
+```json
+{
+  "file": "scene-01.wav",
+  "sha256": "<actual 64-character lowercase SHA-256>",
+  "chunks": [
+    {"text": "When water flows in,", "samples": 72000},
+    {"text": "the float rises.", "samples": 24000}
+  ]
+}
+```
+
+Chunk texts must exactly cover the normalized scene narration, and sample
+counts must sum to the WAV frame count. Without chunks, captions and
+graphic cues use estimated timing within the recording. With chunks,
+the existing timing consumers use the supplied phrase boundaries, not
+verified word alignment. The recording is read once, bounded to 4 MiB,
+hash-checked and restricted to regular non-symlink mono PCM16 WAVs
+at 16–48 kHz and .65–30 seconds. Missing, mismatched, malformed files
+fail closed; no substitution with synthesized narration. All-recorded
+projects need no TTS model; mixed projects retain their configured
+engine for unrecorded scenes. A changed digest or timing map invalidates
+only that scene's cached versions. Previously rendered immutable
+versions retain their original audio and evidence. Local-only; cloud
+admission rejects the field. Do not expose the trusted directory or
+local production interface to untrusted users.
+
+An actual two-clip 360p test using existing controlled audio fixtures
+produced and decoded an 8.221-second conditional/quantitative preview,
+with second visual beats at 3.0 seconds, measured encoded caption audit,
+and zero new renders on repeat. Tests check exact file digest, safe
+basename, symlink rejection, missing file, incorrect sample counts,
+cloud rejection, source immutability and isolated cache identity. This
+is a technical audio-ingestion benchmark, not evidence of the spoken
+text, recording rights, voice quality or alignment accuracy. These
+require operator review; no professional-quality certification or
+automatic approval.

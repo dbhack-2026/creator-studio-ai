@@ -85,7 +85,7 @@ def _input(plan, scene_id, resolution):
     identity_spec={k:v for k,v in spec.items() if k != "direction_profile"}
     identity = {"clip_contract": (3 if spec["stock"] else 2) if scene["media_strategy"] == "adaptive" else 1,
                 "resolution": resolution, "spec": identity_spec}
-    if speech_beats.enabled(scene, profile) and speech_beats.plan_beats(scene["narration"], profile):
+    if "narration_asset" not in scene and speech_beats.enabled(scene, profile) and speech_beats.plan_beats(scene["narration"], profile):
         # This opt-in can change the narration itself. Never silently reuse a
         # version rendered under the whole-scene speech profile.
         identity["speech_beat_profile"] = 1

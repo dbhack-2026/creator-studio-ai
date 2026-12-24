@@ -52,7 +52,9 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None, continuit
                          or (s.get("kind")=="original_3d" and s.get("animated_3d") is True))
     longest = max(durations)
     blockers = []
-    if narration_engine != "kokoro":
+    if narration_engine in ("recorded", "mixed"):
+        blockers.append("recorded_voice_unreviewed")
+    if narration_engine not in ("kokoro", "recorded", "mixed") or any(s.get("narration_engine") == "espeak" for s in shots):
         blockers.append("non_neural_preview_voice")
     if slide_seconds / total > .10:
         blockers.append("standalone_slide_dominance")
@@ -109,3 +111,4 @@ def require_preview_visual_milestone(report, *, internet_first=False):
         if (motion.get("status") != "sampled" or not isinstance(seconds, (float, int))
                 or isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 7):
             raise ValueError("No material decoded motion gain")
+

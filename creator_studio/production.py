@@ -113,7 +113,8 @@ def review_direction(plan, export):
         rows.append({"scene_id":scene["scene_id"],"planned_fallback":expected,
                      "actual_method":method,
                      "actual_kind":source.get("kind"),"status":status,
-                     "speech_timing":(source.get("speech_beat_evidence") or {}).get("method"),
+                     "speech_timing":(source.get("narration_asset_evidence") or {}).get("timing_origin")
+                                     or (source.get("speech_beat_evidence") or {}).get("method"),
                      "reason": (source.get("causal_direction") or {}).get("reason")
                             or (source.get("quantitative_direction") or {}).get("reason")
                             or source.get("schematic_render_reason") or source.get("strategy_reason")})

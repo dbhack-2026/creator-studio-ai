@@ -20,7 +20,7 @@ from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
 from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
-from . import detail_cut, broll, speech_beats, quantitative_direction, causal_direction
+from . import detail_cut, broll, speech_beats, quantitative_direction, causal_direction, narration_asset
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -362,6 +362,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
     prefer_studio_motion = motion_budget.enabled and os.getenv("CREATOR_PREFER_STUDIO_MOTION") == "1"
     continuous_original_motion = not cloud_mode() and os.getenv("CREATOR_CONTINUOUS_ORIGINAL_MOTION") == "1"
     measured_caption_scenes = 0
+    supplied_caption_scenes = 0
     detail_cut_budget = detail_cut.MAX_CUTS_PER_RENDER
     pipeline = None
     verifier = None
@@ -377,7 +378,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         handoff_entries = web_handoff.load_handoff(handoff_manifest)
         if os.getenv("CREATOR_COMMONS_REFERENCES")=="1" and os.getenv("CREATOR_COMMONS")=="1":
             exact_references=commons_reference.ReferenceDiscovery(web_handoff.read_manifest(handoff_manifest))
-    if spec['tts'] == 'kokoro':
+    if spec['tts'] == 'kokoro' and any('narration_asset' not in s for s in spec['scenes']):
         from kokoro import KPipeline
         pipeline = KPipeline(lang_code=spec['voice'][0], device='cpu')
     for i, scene in enumerate(spec["scenes"], 1):
@@ -391,7 +392,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             return speak(text, path, spec["tts"], spec["voice"], pipeline=pipeline)
         beat_evidence = None
         timings = None
-        if speech_beats.enabled(scene, scene_profile):
+        recording_evidence = None
+        if "narration_asset" in scene:
+            timings, recording_evidence = narration_asset.load(scene["narration_asset"], scene["narration"], audio)
+        elif speech_beats.enabled(scene, scene_profile):
             timings, beat_evidence = speech_beats.synthesize(scene["narration"], audio, scene_speak, scene_profile)
         if timings is None:
             timings = scene_speak(scene["narration"], audio)
@@ -902,6 +906,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         visual_sources[-1]["duration_seconds"] = actual
         if beat_evidence is not None:
             visual_sources[-1]["speech_beat_evidence"] = beat_evidence
+        if recording_evidence is not None:
+            visual_sources[-1]["narration_asset_evidence"] = recording_evidence
+        visual_sources[-1]["narration_engine"] = "recorded" if recording_evidence else spec["tts"]
         if "schema_version" in spec:
             kind = visual_sources[-1]["kind"]
             if adaptive:
@@ -921,7 +928,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 requested_setting=scene["setting"], media_request_fulfilled=fulfilled,
                 start_seconds=round(cursor, 6), segment=segment.name)
         part, index, measured = timed_captions(scene["narration"], timings, cursor, actual, index)
-        measured_caption_scenes += int(measured)
+        measured_caption_scenes += int(measured and recording_evidence is None)
+        supplied_caption_scenes += int(measured and recording_evidence is not None)
         entries.extend(part)
         cursor += actual
     (folder/"captions.srt").write_text("\n".join(entries),encoding="utf-8")
@@ -961,20 +969,25 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             "segment_retention": "local intermediates may be removed by cloud cleanup"}
     result["research_verified"] = False
     result["caption_measured_scenes"] = measured_caption_scenes
+    result["caption_operator_timed_scenes"] = supplied_caption_scenes
     if measured_caption_scenes:
         result["caption_precision"] = "measured speech chunk boundaries where available; estimated within chunks and fallback scenes"
-    result["narration_engine"] = spec["tts"]
+    voice_engines = {v["narration_engine"] for v in visual_sources}
+    actual_engine = next(iter(voice_engines)) if len(voice_engines) == 1 else "mixed"
+    if "recorded" in voice_engines:
+        result["caption_precision"] = "operator-supplied phrase boundaries where provided; otherwise estimated; no verified word alignment"
+    result["narration_engine"] = actual_engine
     result["background_music"] = bool(music_root)
     result["visual_sources"] = visual_sources
     from .studio_schematic import review_studio_look
     result["studio_look_review"] = review_studio_look(visual_sources)
     result["editorial_review"] = review_shots(visual_sources)
-    result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if spec["tts"] != "kokoro" else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
+    result["quality_review"] = {"status": "unreviewed", "blockers": (["synthetic_preview_voice"] if "espeak" in voice_engines else []) + (["recorded_voice_unreviewed"] if "recorded" in voice_engines else []) + (["placeholder_illustrations"] if any(v["kind"] == "editorial_illustration" for v in visual_sources) else [])}
     result["frame_motion_review"] = (review_export_motion(folder/"final.mp4", visual_sources, quality["duration"])
         if not cloud_mode() else {"status":"unavailable_in_pinned_cloud_profile","candidate_screen_fraction":None,"requires_human_review":True})
     if continuous_original_motion:
         result["continuity_review"] = review_original_continuity(folder/"final.mp4", visual_sources, quality["duration"])
-    result["presentation_review"] = assess_presentation(visual_sources, narration_engine=spec["tts"],
+    result["presentation_review"] = assess_presentation(visual_sources, narration_engine=actual_engine,
                                                         frame_motion=result["frame_motion_review"],
                                                         continuity=result.get("continuity_review"))
     atomic_json(folder/"result.json",result)
