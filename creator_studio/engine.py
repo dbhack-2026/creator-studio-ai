@@ -20,7 +20,7 @@ from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
 from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
-from . import detail_cut, broll, speech_beats
+from . import detail_cut, broll, speech_beats, quantitative_direction
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -705,7 +705,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"
             animated_graphic = render_adaptive_graphic(visual, graphic, scene["narration"],
-                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats)
+                spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats,
+                comparison=quantitative_direction.plan(scene))
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats)
@@ -753,6 +754,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing=graphic_beats.get("method", "estimated_narration_word_offsets"),
                 graphic_beat_schedule=graphic_beats, graphic_claim_verification="unverified")
+        if "quantitative_direction" in render_evidence:
+            visual_sources[-1]["quantitative_direction"] = render_evidence["quantitative_direction"]
         if animated_graphic and animated_graphic.startswith("schematic_"):
             visual_sources[-1].update(schematic_motion=graphic["motion"], schematic_is_abstract=True,
                 subject_motion_verified=False, **render_evidence)

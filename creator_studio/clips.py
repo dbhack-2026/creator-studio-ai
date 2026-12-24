@@ -16,7 +16,7 @@ from .engine import atomic_json, render, run, validate, timestamp
 from .limits import cloud_mode, storage_check
 from .quality import inspect_export
 from .studio_schematic import studio_enabled, review_studio_look
-from . import speech_beats
+from . import speech_beats, quantitative_direction
 
 MAX_VERSIONS = 6
 MAX_SCENES = 30
@@ -85,6 +85,8 @@ def _input(plan, scene_id, resolution):
         # This opt-in can change the narration itself. Never silently reuse a
         # version rendered under the whole-scene speech profile.
         identity["speech_beat_profile"] = 1
+    if quantitative_direction.plan(scene) is not None:
+        identity["quantitative_direction_profile"] = 1
     if (scene.get("graphic") or {}).get("render_style") == "studio_3d":
         # A previously disabled/missing Blender fallback must not mask a
         # newly enabled native capability. Other clips retain their hashes.

@@ -1285,3 +1285,53 @@ adapter test is in CI; local eSpeak and Kokoro are unavailable, so
 actual voice naturalness, live footage and editorial quality remain
 unverified. No artifact uploads, paid service, deployment, publication
 or main promotion.
+
+### Narration-grounded quantitative visual direction (2026-12-24)
+
+Parent 496b272889f4d4c7c6a9d3ad9b2aeb18225b28b3; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51532819874 and documentary preview 51532819780 completed successfully.
+
+The local adaptive comparison renderer can now automatically choose
+a quantitative chart instead of two kinetic text cards. Enable
+CREATOR_QUANT_COMPARE=1. No new scene schema, provider, model,
+external assets or narration edits. A conservative anchored parser
+requires two distinct named subjects, the same explicit predicate,
+the same supported unit spelling and one bounded nonnegative
+number per clause, joined by an explicit comparison connective.
+Approximate, negated, ranged, mixed-unit, multi-value and structurally
+ambiguous statements retain the prior text comparison. Both zero
+values, percentages above 100 and quantities above one million
+are rejected. No conversion, extrapolation, inferred metric,
+or independent fact verification is claimed.
+
+The original graphic and caption path stays available. Actual
+chart animation draws two equal-length tracks on a common zero
+origin and uses the spoken maximum as the endpoint, with exact
+labels and values, and grows each proportional bar at its audible
+clause onset (measured chunks where available, otherwise the existing
+estimated schedule). The other row remains hidden until its beat.
+The shared native-resolution FFmpeg encoder caps temporary frames
+at 360 and cleans them. Render/evidence failure restores the existing
+text comparison, without marking an unsuccessful chart as applied.
+Local adaptive comparison only; strict, cloud and legacy scenes
+unchanged. The opt-in changes eligible clip fingerprints so existing
+versions stay immutable without silently satisfying the new visual
+profile. Noneligible clips retain their fingerprints.
+
+Controlled script-to-preview tests across two unrelated topics and
+formats (pumps landscape, tanks vertical), using identical reused
+test audio fixtures, decoded proportional bar widths at 2.5s and
+3.75s: 256/0 -> 256/512 pixels for 20 vs 40 watts, and
+72/0 -> 72/288 pixels for 12.5 vs 50 liters. Both charts reveal the
+second value at measured 3.0s. Baseline and accepted exports plus
+one forced chart failure fully decoded, caption audit passed,
+identical decoded PCM hashes and SRT bytes, unchanged duration
+within 0.05s. Forced failure restored the text comparison, with
+the same decoded frame hash at 3.75s. Vertical frame inspected
+for clear labels, aligned scale and caption separation. Tests
+also cover parser rejections and fingerprint isolation. These
+are exact authored illustrative values and test audio, not
+verified real measurements, actual Kokoro or editorial acceptance.
+No paid services, cloud deployment, publication, artifact upload
+or main promotion.
