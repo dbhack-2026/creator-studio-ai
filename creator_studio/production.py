@@ -16,6 +16,12 @@ def _asset(record):
     return identity if isinstance(identity, str) and 0 < len(identity) <= 2048 else None
 
 
+def _asset_ids(record):
+    source=record.get("visual_source", {})
+    return {v for v in (_asset(record),source.get("secondary_asset_identity"))
+            if isinstance(v,str) and 0<len(v)<=2048}
+
+
 def _diversify(plan, root, scene_id, report, used, resolution):
     """Prefer a distinct source of the same media kind without modifying any clip.
 
@@ -27,8 +33,7 @@ def _diversify(plan, root, scene_id, report, used, resolution):
     if not version or not used:
         return report
     _, current = _checked(root, scene_id, version)
-    identity = _asset(current)
-    if identity not in used:
+    if not (_asset_ids(current) & used):
         return report
     result = {**report, "asset_continuity": "repeat_retained"}
     if report.get("approved"):
@@ -41,7 +46,7 @@ def _diversify(plan, root, scene_id, report, used, resolution):
         old_verified = (old_source.get("semantic_evidence") or {}).get("accepted") is True
         new_verified = (new_source.get("semantic_evidence") or {}).get("accepted") is True
         return (row.get("matches_plan", True) and _asset(row) is not None
-                and _asset(row) not in used and row.get("media_request_fulfilled") is True
+                and not (_asset_ids(row) & used) and row.get("media_request_fulfilled") is True
                 and new_source.get("kind") == old_source.get("kind")
                 and (not old_verified or new_verified))
 
@@ -89,8 +94,7 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
             selected[scene_id] = report["selected_version"]
             if plan["stock"]:
                 _, record = _checked(root, scene_id, selected[scene_id])
-                if identity := _asset(record):
-                    used.add(identity)
+                used.update(_asset_ids(record))
     result = {"status":"blocked", "selected_versions":selected, "scene_reports":reports,
               "new_renders":sum(r["new_renders"] for r in reports.values()),
               "editorially_verified":False, "published":False}

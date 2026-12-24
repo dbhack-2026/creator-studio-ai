@@ -1123,3 +1123,53 @@ a real-world relevance result, or professional editorial certification.
 The production path needs matching measured speech chunks; current
 eSpeak without chunks remains unchanged.
 No deployment, paid APIs, artifacts, publication or main promotion.
+
+### Verified local B-roll at measured detail beats (2026-12-24)
+
+Parent 673528732edc802900ff5d499b07d4162fc5b341; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51507849553 and documentary preview 51507849602 both completed
+successfully.
+
+The existing measured context-to-detail edit can optionally use a
+second independently verified moving source instead of a crop of the
+first. Set CREATOR_LOCAL_BROLL=1 with CREATOR_LOCAL_MEDIA configured
+and the existing offline semantic verifier. Off by default; local
+only, no new remote provider calls. Reuses the existing explicit
+two-chunk framing intent, scene duration and per-render proposal limit.
+The secondary source must be a distinct operator-curated CC0 or
+CC-BY-4.0 MP4 with attribution metadata, adequate source duration
+and resolution, accepted subject and detail-clause evidence on three
+decoded output-aspect frames, and different SHA-256 from the primary.
+At most two eligible local candidates per proposal; identical-byte
+aliases and already reserved identities cannot be selected. Only the
+verified local snapshot is encoded. If no second source passes,
+the existing verified same-source detail cut is still considered.
+If the optional B-roll encoding fails or its video timing is invalid,
+the original verified wide edit is retained; no secondary credit or
+reservation is recorded. Audio is mapped exclusively from narration,
+the cut is excluded from motion-credit sampling, and exact expected
+video frame count is checked. Source identity and hash, independent
+semantic evidence and timing are retained in clip metadata. Both
+primary and secondary source identities participate in clip-level
+diversity; existing approved versions remain immutable. The exclusion
+list cap grows to 60 identities for at most 30 scenes with two sources.
+
+Actual 360p before/after tests across rotor and glacier topics with
+synthetic moving-video fixtures, fixed test tone and stubbed pixel
+semantic gate: center decoded RGB before/after boundary (2.5s / 4.5s)
+was (253,0,0) -> (253,0,0) same-source detail edit, versus
+(253,0,0) -> (0,0,254) admitted B-roll. Both rejected and reserved
+secondary sources retained primary-source pixels. Duplicate-byte
+alias was rejected; the second candidate was independently admitted.
+Two source credits only on successful B-roll, 210 frames, identical
+decoded PCM SHA-256 and SRT sidecar, fully decoded assembled previews,
+no temporary B-roll files retained. Forced optional B-roll encoding
+failure restored the original wide shot without crediting the attempted
+secondary. Secondary identity collision regressions preserve approved
+versions and select distinct cached alternatives where eligible.
+These fixtures demonstrate actual distinct-source insertion, not live
+footage relevance, Kokoro output or professional editorial quality.
+Currently requires curated footage and measured chunks; existing
+eSpeak-only generation remains unchanged. No new assets from external
+sources, paid APIs, deployment, publication or main promotion.

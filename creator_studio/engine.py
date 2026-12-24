@@ -20,7 +20,7 @@ from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
 from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
-from . import detail_cut
+from . import detail_cut, broll
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -350,7 +350,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
     cursor, index = 0.0, 1
     # Local clip assembly may reserve previously selected source identities.
     # This is a search preference, never a semantic or rights bypass.
-    if (not isinstance(exclude_assets, (list, tuple)) or len(exclude_assets) > 30
+    if (not isinstance(exclude_assets, (list, tuple)) or len(exclude_assets) > 60
             or any(not isinstance(v, str) or not v or len(v) > 2048 for v in exclude_assets)):
         raise ValueError("Invalid asset exclusions")
     if exclude_assets and cloud_mode():
@@ -756,6 +756,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 annotation_beat_schedule=graphic_beats,
                 annotation_source_url=scene.get("source_url"))
         internal_cut = None
+        secondary = None
+        broll_file = folder/f"broll-{i:02}.mp4"
         if (adaptive and use_stock and not selected_original and not overlay_requested
                 and (semantic_evidence or {}).get("accepted") is True and verifier is not None
                 and crop_anchor == .5 and not cloud_mode() and detail_cut_budget > 0):
@@ -769,30 +771,40 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                     source_seconds = duration(visual)
                     if source_seconds < source_start+length+.05:
                         raise ValueError("Source cannot provide full non-looped edit")
-                    probe=json.loads(run(["ffprobe","-v","error","-select_streams","v:0",
-                        "-show_entries","stream=width,height","-of","json",str(visual)],timeout=10))
-                    dims=probe["streams"][0]
-                    if not (0<dims["width"]<=4096 and 0<dims["height"]<=4096):
-                        raise ValueError("Detail source geometry unsupported")
-                    frames = []
-                    for fraction in (.15,.5,.85):
-                        at = source_start+proposed["cut_seconds"]+(length-proposed["cut_seconds"])*fraction
-                        run(["ffmpeg","-y","-v","error","-ss",f"{at:.6f}","-i",str(visual),
-                             "-frames:v","1","-threads","1",str(frame)],timeout=15)
-                        with Image.open(frame) as photo:
-                            if not detail_cut.enough_resolution(*photo.size,w,h):
-                                raise ValueError("Detail source too small")
-                            base=verification_crop(photo,w,h)
-                            bw,bh=base.size
-                            dx,dy=(bw-bw/detail_cut.GATE_ZOOM)/2,(bh-bh/detail_cut.GATE_ZOOM)/2
-                            frames.append(base.crop((round(dx),round(dy),bw-round(dx),bh-round(dy))))
-                        frame.unlink(missing_ok=True)
-                    evidence=assess_editorial_clip(frames,scene["query"],proposed["detail_phrase"],verifier)
-                    proposed["detail_semantic_evidence"]=evidence
-                    if evidence.get("accepted") is True:
-                        internal_cut=proposed
-                    else:
-                        proposed["reason"]="detail_semantics_rejected"
+                    if os.getenv("CREATOR_LOCAL_BROLL")=="1" and os.getenv("CREATOR_LOCAL_MEDIA"):
+                        secondary=broll.select_local(os.getenv("CREATOR_LOCAL_MEDIA"),visual,broll_file,
+                            scene,proposed,length,(w,h),used_stock,run,verification_crop,
+                            lambda frames,query,phrase: assess_editorial_clip(frames,query,phrase,verifier))
+                        if secondary:
+                            proposed.update(method="measured_verified_broll",source_count=2,
+                                            secondary_asset=secondary)
+                            proposed.pop("zoom",None)
+                            internal_cut=proposed
+                    if not internal_cut:
+                        probe=json.loads(run(["ffprobe","-v","error","-select_streams","v:0",
+                            "-show_entries","stream=width,height","-of","json",str(visual)],timeout=10))
+                        dims=probe["streams"][0]
+                        if not (0<dims["width"]<=4096 and 0<dims["height"]<=4096):
+                            raise ValueError("Detail source geometry unsupported")
+                        frames = []
+                        for fraction in (.15,.5,.85):
+                            at = source_start+proposed["cut_seconds"]+(length-proposed["cut_seconds"])*fraction
+                            run(["ffmpeg","-y","-v","error","-ss",f"{at:.6f}","-i",str(visual),
+                                 "-frames:v","1","-threads","1",str(frame)],timeout=15)
+                            with Image.open(frame) as photo:
+                                if not detail_cut.enough_resolution(*photo.size,w,h):
+                                    raise ValueError("Detail source too small")
+                                base=verification_crop(photo,w,h)
+                                bw,bh=base.size
+                                dx,dy=(bw-bw/detail_cut.GATE_ZOOM)/2,(bh-bh/detail_cut.GATE_ZOOM)/2
+                                frames.append(base.crop((round(dx),round(dy),bw-round(dx),bh-round(dy))))
+                            frame.unlink(missing_ok=True)
+                        evidence=assess_editorial_clip(frames,scene["query"],proposed["detail_phrase"],verifier)
+                        proposed["detail_semantic_evidence"]=evidence
+                        if evidence.get("accepted") is True:
+                            internal_cut=proposed
+                        else:
+                            proposed["reason"]="detail_semantics_rejected"
                 except (OSError,ValueError,RuntimeError,KeyError,IndexError,subprocess.SubprocessError):
                     proposed["reason"]="detail_evidence_unavailable"
                 finally:
@@ -801,7 +813,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 if internal_cut:
                     visual_sources[-1]["authored_cut_seconds"]=internal_cut["cut_seconds"]
                     previous_composition_method=visual_sources[-1]["composition_method"]
-                    visual_sources[-1]["composition_method"]="verified_context_detail_cut"
+                    visual_sources[-1]["composition_method"]="verified_broll_cut" if secondary else "verified_context_detail_cut"
         segment = folder/f"segment-{i:02}.mp4"
         # A selected shifted interval fits entirely inside its source. Never
         # silently loop to an unverified part of the clip after the seek.
@@ -815,6 +827,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             inputs = ["-i",str(visual)]
         elif internal_cut:
             inputs = ["-ss",f"{source_start:.6f}","-i",str(visual)]
+            if secondary:
+                inputs += ["-protocol_whitelist","file,pipe","-i",str(broll_file)]
         elif use_stock and source_start > 0:
             inputs = ["-ss",f"{source_start:.6f}","-i",str(visual)]
         elif use_stock:
@@ -828,12 +842,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         annotation_inputs = [arg for path, *_ in annotations for arg in ("-i", str(path))]
         video_args = (["-filter_complex_threads","1","-filter_complex",overlay_graph(vf,annotations),"-map","[vout]"]
                       if annotations else ["-map","0:v:0","-vf",vf])
-        def encode_segment(visual_inputs, visual_args):
+        if secondary and internal_cut:
+            video_args=["-filter_complex_threads","1","-filter_complex",broll.edit_filter(w,h,internal_cut["cut_seconds"],length),"-map","[vout]"]
+        def encode_segment(visual_inputs, visual_args, audio_index=1):
             run(["ffmpeg","-y","-v","error","-filter_threads","1",*visual_inputs,"-i",str(audio),*annotation_inputs,
-                 *visual_args,"-map","1:a:0","-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
+                 *visual_args,"-map",f"{audio_index}:a:0","-af","apad","-t",f"{length:.6f}","-c:v","libx264","-preset","veryfast",
                  "-threads","1" if compact_mode() else "2","-crf","23","-c:a","aac","-ar","48000","-ac","1",str(segment)], timeout=240)
         try:
-            encode_segment(inputs,video_args)
+            encode_segment(inputs,video_args,2 if secondary and internal_cut else 1)
             if internal_cut:
                 from .audio_mix import video_stream_timing
                 measured_video=video_stream_timing(segment)
@@ -841,18 +857,26 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                         or abs(measured_video["duration_seconds"]-length)>1/30):
                     raise RuntimeError("Detail cut video timing mismatch")
                 visual_sources[-1]["internal_edit"]["video_timing"]=measured_video
+                if secondary:
+                    credits.append(secondary["credit"])
+                    used_stock.add(secondary["asset_identity"])
+                    visual_sources[-1]["secondary_asset_identity"]=secondary["asset_identity"]
         except (RuntimeError,subprocess.SubprocessError,KeyError,ValueError,IndexError):
             if not internal_cut:
                 raise
             # A failed optional edit must not discard an already admitted clip.
             segment.unlink(missing_ok=True)
-            visual_sources[-1]["internal_edit"].update(applied=False,reason="detail_encode_failed")
+            visual_sources[-1]["internal_edit"].update(applied=False,reason="broll_encode_failed" if secondary else "detail_encode_failed",source_count=1)
+            if secondary:
+                attempted=visual_sources[-1]["internal_edit"].pop("secondary_asset")
+                visual_sources[-1]["internal_edit"]["attempted_secondary_asset"]=attempted
             visual_sources[-1].pop("authored_cut_seconds")
             visual_sources[-1]["composition_method"]=previous_composition_method
             baseline_inputs=(
                 ["-ss",f"{source_start:.6f}","-i",str(visual)] if source_start>0
                 else ["-stream_loop","-1","-i",str(visual)])
             encode_segment(baseline_inputs,["-map","0:v:0","-vf",baseline_vf])
+        broll_file.unlink(missing_ok=True)
         segments.append(segment.name)
         actual = duration(segment)
         visual_sources[-1]["duration_seconds"] = actual
