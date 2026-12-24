@@ -8,6 +8,7 @@ from pathlib import Path
 
 from .limits import cloud_mode
 from .still_direction import requested_camera
+from . import causal_direction
 
 # Commas alone often occur in lists. Split only at explicit discourse cues,
 # or an independently recognized context/detail pair. Semicolons are stronger.
@@ -27,6 +28,10 @@ def plan_beats(text):
     text = " ".join(text.split())
     if not 6 <= len(text.split()) <= 42 or len(text) > 350:
         return []
+    if causal_direction.enabled() and (direction := causal_direction.parse(text)):
+        parts = direction["phrases"]
+        if all(len(part.split()) >= 3 for part in parts) and " ".join(parts) == text:
+            return parts
     cuts = []
     for boundary in _BOUNDARY.finditer(text):
         end = boundary.start() + 1

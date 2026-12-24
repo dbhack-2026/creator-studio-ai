@@ -1335,3 +1335,65 @@ are exact authored illustrative values and test audio, not
 verified real measurements, actual Kokoro or editorial acceptance.
 No paid services, cloud deployment, publication, artifact upload
 or main promotion.
+
+### Conditional state-change visual direction (2026-12-24)
+
+Parent 3d5bc99ee2f4d2e51d06bada8dc669c41df90cee; main
+0449bb696a31e2c9716cff2048fc474434896ea9. Parent storage-free CI
+51561451622 and documentary preview 51561451745 completed
+successfully.
+
+Enable CREATOR_CAUSAL_DIRECTION=1 on the local adaptive path. The
+renderer may now choose a state-change schematic rather than
+kinetic text when the supplied narration explicitly says
+"When [trigger], [subject] expands/contracts/rises/falls."
+This is a bounded English conditional parser, not factual
+verification or an inferred causal mechanism. It rejects negation,
+uncertainty, compound alternatives, quantities, other actions,
+extra clauses and malformed delimiters. The chart route, existing
+authored motion, strict graphics, stock routing and cloud paths
+remain unchanged. This treatment applies only when an adaptive
+standalone fallback is selected; admitted media is still preferred.
+
+The original PCM and timing pipeline are unchanged. Where both
+CREATOR_CAUSAL_DIRECTION and CREATOR_MEASURED_BEATS are enabled,
+the existing clause-synthesis path can additionally recognize these
+explicit conditional pairs, subject to its existing bounds and
+fallbacks. Otherwise the existing measured or estimated label
+schedule is used. The trigger is displayed before the consequence;
+at the consequence beat a pulse marks the transition of a symbolic
+body whose radius or vertical position changes in the explicitly
+spoken direction. A dashed starting contour is retained once motion
+begins to expose the relative change. No invented units, scale,
+physical models or literal simulation; the graphic is explicitly
+labelled schematic/not to scale. Renderer failure or an unrenderably
+short beat falls back to the original visual. Temporary frames are
+bounded to 360 and cleaned. Source metadata records the literal
+phrases, conditional mode, chunk schedule and applied/failure state.
+Only eligible opt-in clips acquire a new visual profile fingerprint;
+old immutable versions are retained. Existing approval rules apply.
+
+Actual script-to-preview controlled comparisons used the same
+existing fixed two-part test audio fixture throughout, with first
+3 seconds and second 1 second. Four unrelated subjects, landscape
+and vertical, baseline and new treatment, plus forced failure:
+balloon expansion, cooling metal contraction, float rise and piston
+fall. The tests measure the colored body's decoded width or vertical
+center at 2.5s and 3.8s and require the intended direction with
+stable unaffected coordinates. All exports are fully decoded; the
+PCM hashes, SRT bytes and duration are checked against baseline;
+forced failure restores the exact baseline decoded frame.
+No automatic approval, real-world claim verification, professional
+editorial certification, paid API, deployment, artifact upload or
+publication. The schematic is intentionally abstract and requires
+further illustration and creative-direction work.
+
+Final measured decoded geometry on the four state tests:
+balloon width 62 -> 94 px (center Y 165.5 unchanged);
+metal width 94 -> 62 px (center Y 294 unchanged);
+float center Y 338.5 -> 255.5 px (width 58 unchanged);
+piston center Y 143.5 -> 190.5 px (width 58 unchanged).
+Nine full previews in the final run passed, with matching PCM/SRT
+and fallback frame checks. Three new test methods, three existing
+quantitative-direction methods and two speech-planning/fingerprint
+regressions passed locally; Python compilation passed.

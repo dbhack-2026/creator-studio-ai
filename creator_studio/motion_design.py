@@ -219,7 +219,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -257,6 +257,23 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             Path(path).unlink(missing_ok=True)
             if render_evidence is not None:
                 render_evidence["quantitative_direction"] = {"applied": False, "reason": "chart_render_failed"}
+    if causal is not None and not graphic.get("motion"):
+        from . import causal_direction
+        import subprocess
+        try:
+            causal_schedule = label_schedule(narration, causal["phrases"], seconds,
+                                             chunks, first_at_zero=True)
+            method = causal_direction.render(path, causal, causal_schedule["starts_seconds"],
+                                             size, font, seconds, run, _fit)
+            if timing_evidence is not None:
+                timing_evidence.update(causal_schedule)
+            if render_evidence is not None:
+                render_evidence["causal_direction"] = {**causal, "applied": True, "timing": causal_schedule}
+            return method
+        except (ValueError, OSError, RuntimeError, subprocess.SubprocessError, StopIteration):
+            Path(path).unlink(missing_ok=True)
+            if render_evidence is not None:
+                render_evidence["causal_direction"] = {"applied":False,"reason":"state_render_failed"}
     if graphic.get("motion"):
         if graphic.get("render_style") == "studio_3d":
             model, camera = graphic.get("studio_model"), graphic.get("studio_camera","fixed")
