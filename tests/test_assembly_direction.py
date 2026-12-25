@@ -43,11 +43,31 @@ class AssemblyDirectionTests(unittest.TestCase):
                                      _input(styled,scene["scene_id"],360)[1])
                 with patch("creator_studio.engine.speak",side_effect=AssertionError("TTS must not run")):
                     baseline=produce_plan(plan,root/"work")
+                    # Reproduce the CI platform's one-frame discrepancy
+                    # on *every* clip even if local FFmpeg has equal counts.
+                    import json
+                    from creator_studio.audio_mix import video_stream_timing
+                    from creator_studio.clips import _version_dir
+                    for sid,version in baseline["selected_versions"].items():
+                        folder=_version_dir(root/"work",sid,version)
+                        final_count=video_stream_timing(folder/"final.mp4")["frames"]
+                        clean_count=video_stream_timing(folder/"clean.mp4")["frames"]
+                        if clean_count!=final_count-1:
+                            run(["ffmpeg","-v","error","-i",str(folder/"clean.mp4"),
+                                 "-vf",f"trim=end_frame={final_count-1},setpts=N/(30*TB)",
+                                 "-c:v","libx264","-threads","1","-an",str(folder/"fixture.mp4")])
+                            (folder/"fixture.mp4").replace(folder/"clean.mp4")
+                        record_file=folder/"clip.json"
+                        record=json.loads(record_file.read_text())
+                        record["clean_video_sha256"]=hashlib.sha256((folder/"clean.mp4").read_bytes()).hexdigest()
+                        record_file.write_text(json.dumps(record))
+                        self.assertEqual(video_stream_timing(folder/"clean.mp4")["frames"],final_count-1)
                     edited=produce_plan(styled,root/"work")
                 self.assertEqual(baseline["new_renders"],3)
                 self.assertEqual(edited["new_renders"],0)
                 self.assertEqual(edited["selected_versions"],baseline["selected_versions"])
                 before=baseline["preview"]; after=edited["preview"]
+                self.assertEqual([c["clean_plate_frame_adjustment"] for c in after["clips"]],[1,1,1])
                 self.assertEqual(after["transition_review"]["status"],"chapter_dips_rendered")
                 review=after["transition_review"]
                 self.assertEqual([r["method"] for r in review["boundaries"]],["dip","cut"])

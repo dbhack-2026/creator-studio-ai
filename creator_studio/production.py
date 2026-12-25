@@ -11,6 +11,7 @@ from .clips import assemble_preview, _workspace, _checked, clip_status, render_c
 from .engine import atomic_json, validate
 from .direction_profile import INTEGRATED
 from .assembly_direction import CHAPTER_DIP
+from .visual_theme import THEMES
 from . import causal_direction, quantitative_direction
 
 
@@ -160,11 +161,13 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
 
 
 def produce_script(title, script, workspace, *, stock=False, tts="espeak",
-                   voice="bm_george", format="vertical", resolution=360, original_score=False, direction_profile=None, assembly_style=None):
+                   voice="bm_george", format="vertical", resolution=360, original_score=False, direction_profile=None, assembly_style=None, visual_theme=None):
     plan = plan_script(title, script, stock=stock, tts=tts, voice=voice, format=format,
                        direction_profile=direction_profile)
     if assembly_style is not None:
         plan = validate({**plan,"assembly_style":assembly_style})
+    if visual_theme is not None:
+        plan = validate({**plan,"visual_theme":visual_theme})
     return produce_plan(plan, workspace, resolution, original_score=original_score)
 
 
@@ -180,6 +183,7 @@ def main():
     parser.add_argument("--stock", action="store_true")
     parser.add_argument("--direction-profile", choices=[INTEGRATED],
                         help="Persist integrated local narration and visual direction in the scene plan")
+    parser.add_argument("--visual-theme",choices=list(THEMES),help="Shared editorial colors and caption styling")
     parser.add_argument("--assembly-style",choices=[CHAPTER_DIP],help="Preview caption-safe chapter transitions")
     parser.add_argument("--original-score", action="store_true", help="Mix a continuous original score after clip assembly")
     args = parser.parse_args()
@@ -188,7 +192,7 @@ def main():
     result = produce_script(args.title, script, args.workspace, stock=args.stock,
                             tts=args.tts, voice=args.voice, format=args.format,
                             resolution=args.resolution, original_score=args.original_score,
-                            direction_profile=args.direction_profile,assembly_style=args.assembly_style)
+                            direction_profile=args.direction_profile,assembly_style=args.assembly_style,visual_theme=args.visual_theme)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if result["status"] != "preview_ready":
         raise SystemExit(2)

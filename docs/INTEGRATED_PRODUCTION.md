@@ -1580,3 +1580,47 @@ authored transition and the ordinary hard cut remains intact. The
 caption file, encoded audio payload, and frame count are preserved.
 This establishes technical behavior, not professional cinematic
 quality or narration naturalness.
+
+### Transition portability correction and shared visual theme
+
+Parent e9c9685c8b23bfbceafef5f6ccd5ab5cad583b1e: Documentary
+preview 51671705364 passed. Storage-free CI 51671705348 failed one
+test (333 passed, 12 skipped): FFmpeg on the runner generated 121
+captioned frames vs 120 clean frames per scene. The assembly guard
+correctly refused the inconsistent 363-vs-360-frame export.
+
+Assembly now reconciles each clean plate to its reviewed clip frame
+count, at most two frames of tail cloning or trimming, in temporary
+files only. Larger discrepancies remain errors. The original clip
+and recorded narration remain immutable; the output still requires
+an exact total frame count and unchanged audio payload and packet
+times. A regression test artificially supplies one fewer clean frame
+for every scene, independent of the local FFmpeg version. Frame
+adjustments are exposed per selected clip in the preview result.
+
+The optional local Scene Plan v1 field `visual_theme` selects either
+`midnight_teal` or `graphite_amber`; it can also be set with
+`--visual-theme` on the production CLI. Theme values are fixed internal
+palettes, not executable inputs. They coordinate background gradients,
+semantic accents, text and panel colors across kinetic typography,
+quantitative comparisons, causal diagrams, 2D schematics, authored
+graphic plates and small overlays. Caption styling follows the same
+palette, including on the transition path. Native Blender materials
+and admitted source footage are intentionally not recolored. The
+per-scene review identifies caption/graphic coverage, and does not
+certify visual quality or media fidelity. The default legacy
+appearance and clip identity remain unchanged. A theme change
+invalidates affected clip versions (including footage clips because
+their caption appearance changes), while identical theme/input
+combinations reuse rendered clips.
+
+Local validation: the forced three-clip one-frame mismatch produced a
+fully decoded 12.321-second transition preview, with unchanged audio
+packet timing, encoded payload and combined SRT. The themed
+three-clip landscape preview also decoded at 12.321 seconds:
+kinetic narration, conditional rise and proportional comparison.
+Decoded corner samples from all three scenes matched the selected
+warm graphite base within encoding tolerance. Repeat production
+used zero new clip renders. Recorded-narration regression produced
+its 8.221-second preview. These controlled audio fixtures are not
+professional narration or an artistic quality certification.

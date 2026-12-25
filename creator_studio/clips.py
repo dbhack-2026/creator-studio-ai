@@ -323,7 +323,7 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         transitions = None
         if style:
             rows = assembly_direction.plan_boundaries(normalized["scenes"], [r for _,r in selected])
-            status, applied = assembly_direction.render_preview(out,selected,rows,video_name,w,h,run)
+            status, applied = assembly_direction.render_preview(out,selected,rows,video_name,w,h,run,theme=normalized.get("visual_theme"))
             transitions = {"style":style,"status":status,"boundaries":rows,"applied":applied,
                            "requires_editorial_review":True,"narration_stream_preserved_before_optional_mix":True}
         soundtrack = None
@@ -349,6 +349,8 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
                   "editorially_verified": False,
                   "studio_look_review": review_studio_look([r["visual_source"] for _,r in selected])}
+        if normalized.get("visual_theme"):
+            result["visual_theme_review"]={"id":normalized["visual_theme"],"scenes":[r["visual_source"].get("visual_theme") for _,r in selected],"editorially_verified":False}
         if transitions:
             result["transition_review"] = transitions
         if soundtrack:

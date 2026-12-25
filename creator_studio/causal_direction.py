@@ -66,20 +66,22 @@ def pose(mode, progress, size):
     raise ValueError("Unsupported schematic state")
 
 
-def render(path, direction, starts, size, font, seconds, run, fit):
+def render(path, direction, starts, size, font, seconds, run, fit, *, theme=None):
     if (len(starts)!=2 or starts[0]!=0 or not .5<=starts[1]<=seconds-.5):
         raise ValueError("State change needs two visible beats")
     w,h=size
     u=min(w,h)
-    white=(244,246,249)
-    muted=(137,157,176)
-    gold=(244,188,112)
-    teal=(94,224,206)
-    bg=Image.new("RGB",size,(18,26,39))
+    from .visual_theme import palette, gradient_at
+    p=palette(theme)
+    white=p["white"]
+    muted=p["muted"]
+    gold=p["secondary"]
+    teal=p["accent"]
+    bg=Image.new("RGB",size,p["base"])
     d=ImageDraw.Draw(bg)
     for y in range(h):
         t=y/h
-        d.line((0,y,w,y),fill=(18+int(9*t),26+int(13*t),39+int(17*t)))
+        d.line((0,y,w,y),fill=gradient_at(p,t))
     fit(d,direction["trigger"],(round(w*.08),round(h*.075),round(w*.84),round(h*.12)),
         font,color=white,max_size=round(u*.073),center=True)
     # A conditional marker and fixed connector. The pulse marks the spoken

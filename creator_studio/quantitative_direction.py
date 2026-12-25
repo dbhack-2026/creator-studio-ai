@@ -62,7 +62,7 @@ def plan(scene, profile=None):
     return parse(scene["narration"])
 
 
-def render(path, comparison, starts, size, font, seconds, run, fit):
+def render(path, comparison, starts, size, font, seconds, run, fit, *, theme=None):
     """Render the exact two values on the same zero-based scale."""
     if not (len(starts) == 2 and starts[0] == 0 and 0 < starts[1] < seconds):
         raise ValueError("Comparison needs two ordered timing beats")
@@ -71,14 +71,16 @@ def render(path, comparison, starts, size, font, seconds, run, fit):
     x0,x1=round(w*.10),round(w*.90)
     width=x1-x0
     thickness=max(8,round(unit*.062))
-    white=(244,246,249)
-    accent=(94,224,206)
-    muted=(137,157,176)
-    bg=Image.new("RGB",size,(18,26,39))
+    from .visual_theme import palette, gradient_at
+    colors=palette(theme)
+    white=colors["white"]
+    accent=colors["accent"]
+    muted=colors["muted"]
+    bg=Image.new("RGB",size,colors["base"])
     d=ImageDraw.Draw(bg)
     for y in range(h):
         t=y/h
-        d.line((0,y,w,y),fill=(18+int(9*t),26+int(13*t),39+int(17*t)))
+        d.line((0,y,w,y),fill=gradient_at(colors,t))
     # The scale origin and endpoint are literal values from the comparison.
     d.line((x0,round(h*.19),x0,round(h*.62)),fill=muted,width=max(1,unit//180))
     axis_y=round(h*.62)
@@ -107,7 +109,7 @@ def render(path, comparison, starts, size, font, seconds, run, fit):
                 val=row["value_text"]+("" if row["unit"]=="%" else " ")+row["unit"]
                 fit(d,val,(x0+label_width+round(w*.025),top,width-label_width-round(w*.025),round(h*.085)),
                     font,color=white,max_size=round(unit*.060),center=True)
-                d.rectangle((x0,bar,x1,bar+thickness),fill=(37,53,68))
+                d.rectangle((x0,bar,x1,bar+thickness),fill=colors["outline"])
                 p=max(0.,min(1.,(t-starts[i])/min(.35,max(.08,(seconds-starts[i])*.5))))
                 p=p*p*(3-2*p)
                 length=round(width*row["value"]/comparison["scale_max"]*p)

@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 MOTIONS = ("stage_progression", "rotation", "separation", "hinge_open", "hinge_close")
 
 
-def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit):
+def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit, *, theme=None):
     """Animate an explicitly selected schematic using only internal primitives.
 
     No generated code, numerical claims, physical simulation, external assets or
@@ -24,13 +24,17 @@ def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit
     teal = (87,218,210)
     gold = (246,178,94)
     muted = (75,101,123)
+    if theme:
+        from .visual_theme import palette
+        p=palette(theme)
+        white,teal,gold,muted=(p[k] for k in ("white","accent","secondary","muted"))
     # Static lighting gradient, generated once. Bright subject, quiet background.
     small = Image.new("RGB",(96,96))
     pix = small.load()
     for y in range(96):
         for x in range(96):
             glow = max(0.,1-math.hypot((x-47)/65,(y-39)/60))
-            pix[x,y] = (int(9+15*glow),int(15+28*glow),int(25+41*glow))
+            pix[x,y] = (tuple(min(255,a+int(b*2*glow)) for a,b in zip(p["base"],p["gradient"])) if theme else (int(9+15*glow),int(15+28*glow),int(25+41*glow)))
     base = small.resize(size, Image.Resampling.BILINEAR)
     # Precompute the shaded puck once. Its highlight belongs to the object.
     radius = max(12,int(unit*.115))
@@ -38,7 +42,7 @@ def render_schematic(path, labels, starts, motion, size, font, seconds, run, fit
     pd = ImageDraw.Draw(puck)
     for rr in range(radius,0,-1):
         f=1-rr/radius
-        color=(int(18+67*f),int(94+117*f),int(112+106*f),255)
+        color=(*[int(v*(.50+.50*f)) for v in teal],255) if theme else (int(18+67*f),int(94+117*f),int(112+106*f),255)
         cx=radius+2-int(f*radius*.23)
         cy=radius+2-int(f*radius*.28)
         pd.ellipse((cx-rr,cy-rr,cx+rr,cy+rr),fill=color)

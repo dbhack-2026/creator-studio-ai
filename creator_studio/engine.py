@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageOps
 from .quality import frame_duration, scene_filter, caption_filter, inspect_export, master_export_audio
 from .limits import cloud_mode, stock_admit, storage_check, compact_mode
 from .storycraft import caption_blocks, caption_text, scene_palette
+from .visual_theme import static_palette
 from .visual_plan import capabilities, selection_evidence
 from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
@@ -244,12 +245,12 @@ def font(size: int):
                 pass
     return ImageFont.load_default(size=size)
 
-def card(path: Path, heading: str, title: str, size: tuple[int, int], number: int, visual: str = "auto") -> None:
+def card(path: Path, heading: str, title: str, size: tuple[int, int], number: int, visual: str = "auto", theme=None) -> None:
     w, h = size
     im = Image.new("RGB", size, "#101a30")
     draw = ImageDraw.Draw(im)
     # A project retains one visual identity rather than rotating colors every scene.
-    base, gradient, accent, outline = scene_palette(1 + sum(title.encode("utf-8")) % 4)
+    base, gradient, accent, outline = static_palette(theme,scene_palette(1 + sum(title.encode("utf-8")) % 4))
     for y in range(h):
         draw.line((0,y,w,y), fill=tuple(a+y*b//h for a,b in zip(base, gradient)))
     style = VISUALS[(number-1)%len(VISUALS)] if visual == "auto" else visual
@@ -688,7 +689,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if overlay_requested and (use_stock or use_photo):
             if adaptive:
                 try:
-                    annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats)
+                    annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats,theme=spec.get("visual_theme"))
                 except (ValueError, OSError):
                     annotations = []
                 if len(annotations) != len(graphic["labels"]):
@@ -702,7 +703,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                     selected_match = semantic_evidence = asset_identity = asset_subject = motion_selection = interval_evidence = None
                     source_start = 0.
             else:
-                annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats)
+                annotations = draw_overlays(folder, graphic, scene["narration"], spec["title"], (w,h), font, length, i, chunks=timings, timing_evidence=graphic_beats,theme=spec.get("visual_theme"))
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
@@ -713,14 +714,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats,
                 comparison=quantitative_direction.plan(scene, scene_profile),
                 causal=causal_direction.plan(scene, scene_profile),
-                direction_profile=scene_profile)
+                direction_profile=scene_profile,theme=spec.get("visual_theme"))
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
-            background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats)
+            background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats,theme=spec.get("visual_theme"))
             reveal = reveal_filter(background, regions, length)
         elif not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
-            card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"])
+            card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"],theme=spec.get("visual_theme"))
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         if motion_selection is not None:
@@ -904,6 +905,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         segments.append(segment.name)
         actual = duration(segment)
         visual_sources[-1]["duration_seconds"] = actual
+        if spec.get("visual_theme"):
+            source=visual_sources[-1]
+            # Real footage and native 3D materials are intentionally not recolored.
+            graphics_themed = source["kind"] in ("original_motion_graphic","editorial_illustration") and source.get("schematic_render_actual")!="studio_3d"
+            source["visual_theme"]={"id":spec["visual_theme"],"caption_style_applied":True,
+                                    "generated_graphics_applied":graphics_themed or bool(annotations),
+                                    "media_recolored":False}
         if beat_evidence is not None:
             visual_sources[-1]["speech_beat_evidence"] = beat_evidence
         if recording_evidence is not None:
@@ -945,7 +953,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         credits.append({**credit,"kind":"music"})
     # libass burns phrase captions into final export. SRT is also retained separately.
     run(["ffmpeg","-y","-v","error","-filter_threads","1","-i","joined.mp4",*audio_input,"-vf",
-         caption_filter(h>w),
+         caption_filter(h>w,theme=spec.get("visual_theme")),
          "-c:v","libx264","-threads","1" if compact_mode() else "2","-preset","veryfast","-crf","22",
          *audio_filter,"-c:a","aac","-ar","48000","-ac","1",
          "-movflags","+faststart","final.mp4"],cwd=folder,timeout=600)

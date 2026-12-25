@@ -2,6 +2,7 @@
 import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
+from .visual_theme import palette, static_palette, gradient_at
 from .schematic_motion import MOTIONS, render_schematic
 from .studio_schematic import render_studio, STUDIO_MODELS, STUDIO_CAMERAS, STUDIO_LOOKS, STUDIO_ANNOTATIONS
 
@@ -129,11 +130,11 @@ def _fit(draw, content, bounds, font, *, color, max_size=None, center=False):
     raise ValueError("Graphic text cannot fit safe area")
 
 
-def draw_graphic(path, graphic, narration, title, heading, size, font, *, seconds=1., chunks=(), timing_evidence=None):
+def draw_graphic(path, graphic, narration, title, heading, size, font, *, seconds=1., chunks=(), timing_evidence=None, theme=None):
     """Render one native-resolution plate; return bounded reveal regions and timing."""
     graphic = validate_graphic(graphic, narration)
     w, h = size
-    base, _, accent, outline = scene_palette(1 + sum(title.encode("utf-8")) % 4)
+    base, _, accent, outline = static_palette(theme,scene_palette(1 + sum(title.encode("utf-8")) % 4))
     background = "#%02x%02x%02x" % base
     im = Image.new("RGB", size, background)
     d = ImageDraw.Draw(im)
@@ -179,11 +180,11 @@ def reveal_filter(background, regions, seconds):
                    for x,y,w,h,fraction in regions if fraction > 0)
 
 
-def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_index, *, chunks=(), timing_evidence=None):
+def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_index, *, chunks=(), timing_evidence=None, theme=None):
     """Small, individually timed annotations that never replace the underlying shot."""
     graphic = validate_graphic(graphic, narration)
     w, h = size
-    _, _, accent, _ = scene_palette(1 + sum(title.encode("utf-8")) % 4)
+    _, _, accent, _ = static_palette(theme,scene_palette(1 + sum(title.encode("utf-8")) % 4))
     margin = int(w*.07)
     width, height = int(w*.64), int(h*.12)
     results = []
@@ -199,7 +200,7 @@ def draw_overlays(folder, graphic, narration, title, size, font, seconds, scene_
         plate = Image.new("RGBA", (width, height), (0,0,0,0))
         d = ImageDraw.Draw(plate)
         pad = max(6, int(min(w,h)*.018))
-        d.rounded_rectangle((0,0,width-1,height-1), radius=pad, fill=(12,22,33,210))
+        d.rounded_rectangle((0,0,width-1,height-1), radius=pad, fill=(*palette(theme)["caption_bg"],210))
         d.rectangle((0,pad,max(2,pad//4),height-pad), fill=accent)
         _fit(d, label, (pad*2, 0, width-pad*3, height), font,
              color="white", max_size=int(min(w,h)*.045), center=True)
@@ -219,7 +220,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None, theme=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -246,7 +247,7 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             comparison_schedule = label_schedule(narration, comparison["phrases"], seconds,
                                                  chunks, first_at_zero=True)
             method = quantitative_direction.render(path, comparison, comparison_schedule["starts_seconds"],
-                                                   size, font, seconds, run, _fit)
+                                                   size, font, seconds, run, _fit,theme=theme)
             if timing_evidence is not None:
                 timing_evidence.update(comparison_schedule)
             if render_evidence is not None:
@@ -264,7 +265,7 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             causal_schedule = label_schedule(narration, causal["phrases"], seconds,
                                              chunks, first_at_zero=True)
             method = causal_direction.render(path, causal, causal_schedule["starts_seconds"],
-                                             size, font, seconds, run, _fit)
+                                             size, font, seconds, run, _fit,theme=theme)
             if timing_evidence is not None:
                 timing_evidence.update(causal_schedule)
             if render_evidence is not None:
@@ -291,7 +292,7 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
                     render_evidence.update(schematic_model_actual=None, schematic_camera_actual=None, schematic_look_actual=None, schematic_annotation_actual=None)
             if method:
                 return method
-        return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit)
+        return render_schematic(path, labels, starts, graphic["motion"], size, font, seconds, run, _fit,theme=theme)
     # A single sentence starting with "first"/"then" is not two stages.
     sequential = goal == "explain_process" and any(
         word in ("then", "next", "finally", "afterward", "afterwards")
@@ -300,17 +301,14 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
               "animated_sequence" if sequential else "kinetic_narration")
     w, h = size
     unit = min(w, h)
-    base = (18, 26, 39)
-    accent = (94, 224, 206)
-    secondary = (244, 188, 112)
-    white = (244, 246, 249)
-    muted = (137, 157, 176)
+    p = palette(theme)
+    base,accent,secondary,white,muted = (p[k] for k in ("base","accent","secondary","white","muted"))
     bg = Image.new("RGB", size, base)
     draw = ImageDraw.Draw(bg)
     # Subtle depth without a generic science/technology illustration.
     for y in range(h):
         t = y / h
-        draw.line((0,y,w,y), fill=(18+int(9*t),26+int(13*t),39+int(17*t)))
+        draw.line((0,y,w,y), fill=gradient_at(p,t))
     draw.line((int(w*.09),int(h*.15),int(w*.91),int(h*.15)),fill=(62,79,94),width=max(1,unit//240))
     _fit(draw, title[:40], (int(w*.09),int(h*.075),int(w*.82),int(h*.06)), font,
          color=muted, max_size=int(unit*.043))

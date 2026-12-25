@@ -65,7 +65,7 @@ def _audio_clock(path, run):
                 "-of","csv=p=0",str(path)],timeout=90)
 
 
-def render_preview(out: Path, selected, rows, video_name, w, h, run):
+def render_preview(out: Path, selected, rows, video_name, w, h, run, theme=None):
     """Re-encode clean visuals only, then burn the unchanged combined SRT.
     Keep the baseline encoded narration stream and frame count.
     """
@@ -81,8 +81,27 @@ def render_preview(out: Path, selected, rows, video_name, w, h, run):
     names = []
     for i, (folder, record) in enumerate(selected):
         name = f"clean-{i:02}.mp4"
-        # Hard-link only the previously hash-verified immutable clean plate.
-        (out/name).hardlink_to(folder/"clean.mp4")
+        # FFmpeg versions differ in whether the caption encode emits a
+        # final duplicate frame. Match each reviewed clip's actual count
+        # rather than manufacturing extra frames at the end of the film.
+        clean, reviewed = folder/"clean.mp4", folder/"final.mp4"
+        source_clock, target_clock = video_stream_timing(clean), video_stream_timing(reviewed)
+        delta = target_clock["frames"] - source_clock["frames"]
+        if abs(delta) > 2:
+            raise RuntimeError("Clean plate frame count differs from reviewed clip by more than two frames")
+        if delta:
+            # Only a bounded tail adjustment; source clips remain untouched.
+            vf = (f"tpad=stop_mode=clone:stop={max(0,delta)},"
+                  f"trim=end_frame={target_clock['frames']},setpts=N/(30*TB)")
+            run(["ffmpeg","-v","error","-filter_threads","1","-i",str(clean),
+                 "-vf",vf,"-an","-c:v","libx264","-threads","2","-preset","veryfast",
+                 "-crf","23","-fps_mode","passthrough",str(out/name)],timeout=240)
+            if video_stream_timing(out/name)["frames"] != target_clock["frames"]:
+                raise RuntimeError("Clean plate frame reconciliation failed")
+        else:
+            # Hard-link only the previously hash-verified immutable clean plate.
+            (out/name).hardlink_to(clean)
+        record["clean_plate_frame_adjustment"] = delta
         names.append(name)
     (out/"clean-concat.txt").write_text("".join(
         f"file '{name}'\nduration {record['duration_seconds']:.6f}\n"
@@ -94,7 +113,7 @@ def render_preview(out: Path, selected, rows, video_name, w, h, run):
         # Timeline-enable each fade half, so it cannot black out other scenes.
         filters += [f"fade=t=out:st={start:.6f}:d={HALF_SECONDS}:enable='gte(t,{start:.6f})*lt(t,{at:.6f})'",
                     f"fade=t=in:st={at:.6f}:d={HALF_SECONDS}:enable='between(t,{at:.6f},{end:.6f})'"]
-    filters.append(caption_filter(h>w))
+    filters.append(caption_filter(h>w,theme=theme))
     baseline = out/video_name
     candidate = out/"transitioned.mp4"
     before = inspect_export(baseline,w,h)
