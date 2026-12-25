@@ -167,7 +167,8 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
         raise ValueError("Generation budget must be one or two attempts")
     root = _workspace(workspace)
     _input(plan, scene_id, resolution)
-    current = [r for r in clip_status(plan, root, resolution)[scene_id] if r["matches_plan"]]
+    current = [r for r in clip_status(plan, root, resolution)[scene_id] if r["matches_plan"]
+               and (not r.get("quality_recovery_from") or r["approved"])]
     evidence = []
     seen = set()
     fallback = None

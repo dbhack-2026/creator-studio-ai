@@ -13,6 +13,7 @@ from .direction_profile import INTEGRATED
 from .assembly_direction import CHAPTER_DIP
 from .visual_theme import THEMES
 from .pacing_direction import EDITORIAL_BEATS
+from .quality_recovery import MOTION_RECOVERY, refine_motion
 from . import causal_direction, quantitative_direction
 
 
@@ -50,7 +51,7 @@ def _diversify(plan, root, scene_id, report, used, resolution):
         new_source = row.get("visual_source", {})
         old_verified = (old_source.get("semantic_evidence") or {}).get("accepted") is True
         new_verified = (new_source.get("semantic_evidence") or {}).get("accepted") is True
-        return (row.get("matches_plan", True) and _asset(row) is not None
+        return (row.get("matches_plan", True) and not row.get("quality_recovery_from") and _asset(row) is not None
                 and not (_asset_ids(row) & used) and row.get("media_request_fulfilled") is True
                 and new_source.get("kind") == old_source.get("kind")
                 and (not old_verified or new_verified))
@@ -138,6 +139,8 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
     for scene in plan["scenes"]:
         scene_id = scene["scene_id"]
         report = improve_clip(plan, root, scene_id, resolution)
+        if plan.get("quality_profile"):
+            report = refine_motion(plan,root,scene_id,report,used,resolution)
         if plan["stock"]:
             report = _diversify(plan, root, scene_id, report, used, resolution)
         reports[scene_id] = report
@@ -162,7 +165,7 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
 
 
 def produce_script(title, script, workspace, *, stock=False, tts="espeak",
-                   voice="bm_george", format="vertical", resolution=360, original_score=False, direction_profile=None, assembly_style=None, visual_theme=None, pacing_style=None):
+                   voice="bm_george", format="vertical", resolution=360, original_score=False, direction_profile=None, assembly_style=None, visual_theme=None, pacing_style=None, quality_profile=None):
     plan = plan_script(title, script, stock=stock, tts=tts, voice=voice, format=format,
                        direction_profile=direction_profile)
     if assembly_style is not None:
@@ -171,6 +174,8 @@ def produce_script(title, script, workspace, *, stock=False, tts="espeak",
         plan = validate({**plan,"visual_theme":visual_theme})
     if pacing_style is not None:
         plan = validate({**plan,"pacing_style":pacing_style})
+    if quality_profile is not None:
+        plan = validate({**plan,"quality_profile":quality_profile})
     return produce_plan(plan, workspace, resolution, original_score=original_score)
 
 
@@ -186,6 +191,7 @@ def main():
     parser.add_argument("--stock", action="store_true")
     parser.add_argument("--direction-profile", choices=[INTEGRATED],
                         help="Persist integrated local narration and visual direction in the scene plan")
+    parser.add_argument("--quality-profile",choices=[MOTION_RECOVERY],help="Bounded verified-footage motion recovery")
     parser.add_argument("--pacing-style",choices=[EDITORIAL_BEATS],help="Narrated context/detail/question/takeaway emphasis")
     parser.add_argument("--visual-theme",choices=list(THEMES),help="Shared editorial colors and caption styling")
     parser.add_argument("--assembly-style",choices=[CHAPTER_DIP],help="Preview caption-safe chapter transitions")
@@ -196,7 +202,7 @@ def main():
     result = produce_script(args.title, script, args.workspace, stock=args.stock,
                             tts=args.tts, voice=args.voice, format=args.format,
                             resolution=args.resolution, original_score=args.original_score,
-                            direction_profile=args.direction_profile,assembly_style=args.assembly_style,visual_theme=args.visual_theme,pacing_style=args.pacing_style)
+                            direction_profile=args.direction_profile,assembly_style=args.assembly_style,visual_theme=args.visual_theme,pacing_style=args.pacing_style,quality_profile=args.quality_profile)
     print(json.dumps(result, indent=2, ensure_ascii=False))
     if result["status"] != "preview_ready":
         raise SystemExit(2)

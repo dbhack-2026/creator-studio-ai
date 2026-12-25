@@ -79,6 +79,7 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
+    spec.pop("quality_profile", None)  # selection policy only
     spec.pop("assembly_style", None)  # assembly direction never invalidates clip input
     from .pacing_direction import eligible
     if not eligible(scene):
@@ -128,9 +129,11 @@ def _checked(root, scene_id, version):
     return folder, record
 
 
-def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=()):
+def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(), quality_recovery_from=None):
     """Always create a new immutable version; do not overwrite approved clips."""
     root = _workspace(workspace)
+    if quality_recovery_from is not None and (not isinstance(quality_recovery_from,str) or not _VERSION.fullmatch(quality_recovery_from) or not exclude_assets):
+        raise ValueError("Invalid quality recovery reference")
     if os.getenv("CREATOR_LOCAL_MUSIC"):
         raise ValueError("Clip versions do not support per-clip background music; mix music after assembly")
     spec, fingerprint = _input(plan, scene_id, resolution)
@@ -163,6 +166,8 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=())
         record["clean_video_sha256"] = _sha(folder/"clean.mp4")
         if exclude_assets:
             record["asset_exclusions"] = list(exclude_assets)
+        if quality_recovery_from is not None:
+            record["quality_recovery_from"] = quality_recovery_from
         # Keep only review video, captions, result and immutable version metadata.
         for path in folder.iterdir():
             if path.name not in {"final.mp4", "captions.srt", "result.json", "clean.mp4"} and path.is_file():

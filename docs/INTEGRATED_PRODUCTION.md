@@ -1665,3 +1665,51 @@ change, a stronger detail panel, and a settled hold. SRT bytes were
 unchanged, and repeat preview production rendered zero new clips. The test
 audio is not professional narration, and the layout is not a replacement
 for footage or literal visual reconstruction.
+
+### Selective verified-footage motion recovery
+
+Parent candidate a4e460a5cc3291755d1d070c56de3a5648fe83ed passed
+Storage-free CI 51735878755 and Documentary preview 51735878659.
+
+Scene Plan v1 now supports optional local-only
+`"quality_profile": "motion_recovery_v1"` (production CLI
+`--quality-profile motion_recovery_v1`). This is selection policy,
+not a clip render setting, so existing scene fingerprints are unchanged.
+It honors the existing stock opt-in and semantic acceptance; it never
+turns on stock discovery itself. It only considers unapproved,
+single-source admitted stock footage with adequate decoded frame sampling,
+passing audio and no blocking review issues; stills, authored graphics,
+multi-source edits, missing evidence and approved versions are excluded.
+
+When localized motion candidate screen-time fraction is at most 0.15,
+one alternate version is rendered excluding the incumbent asset and
+already-used source identities. A replacement must remain admitted moving
+footage with passing review/audio, achieve at least 0.40 motion fraction
+and improve by at least 0.25, preserve the exact caption hash, video
+duration within 0.10 s, encoded narration payload and narration packet
+timestamps. The original remains reviewable even if an alternate passes.
+No automatic approval or aesthetic/semantic certification is inferred
+from the motion proxy. The normal version selector excludes unapproved
+quality-recovery trials: turning off this policy or explicitly approving
+the original preserves ordinary selection behavior. The diversity
+selector also does not automatically admit a rejected quality trial.
+
+A fingerprint-specific exclusive reservation under
+`quality-attempts/<scene-id>/<input-sha256>` precedes the trial, so even
+a failed or interrupted worker cannot cause unbounded retries on repeat
+production. The immutable candidate records its originating version; a
+repeat evaluation can reuse that trial rather than render again. No
+deployment or remote artifacts are involved. The one-extra-attempt rule
+can also exhaust the existing diversity retry budget for that scene;
+this is intentional to keep resource consumption bounded.
+
+Actual local benchmark used existing controlled video fixtures and a
+stub semantic scorer (not real-world footage), with an existing
+controlled PCM narration fixture. The static admitted fixture scored
+0.0000 and the moving candidate 0.8537 on the decoded localization proxy.
+Only one selected clip needed a new version; the second clip stayed
+unchanged. Encoded narration packet order/timing and payload, combined
+SRT and full export decode passed. Repeat production used zero new
+renders, and explicit approval of the original preserved that version.
+This is a technical recovery test, not a proof of natural narration,
+subject movement semantics or publishable quality.
