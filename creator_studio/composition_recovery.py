@@ -1,4 +1,4 @@
-"""One immutable repair trial for a measured missed component reveal."""
+"""One immutable repair trial for a measured authored composition defect."""
 import json
 import subprocess
 
@@ -42,7 +42,9 @@ def refine_composition(plan, root, scene_id, report, resolution):
         # Never sacrifice narration/captions or treat a changed plan as recovery.
         if (bound(candidate,review) and candidate.get("input_sha256")==fingerprint
                 and measured.get("status")=="all_reveals_detected"
+                and measured.get("method")==evidence.get("method")
                 and measured.get("expected_count")==evidence.get("expected_count")
+                and measured.get("detected_count")==measured.get("expected_count")
                 and candidate.get("media_request_fulfilled") is True):
             if candidate["captions_sha256"]!=original["captions_sha256"]:
                 status="caption_timing_changed"

@@ -102,10 +102,16 @@ def assess_clip(path, captions, spec, record):
     composition=assess_composition(path.parent/"clean.mp4",spec,record,seconds)
     if composition is not None:
         measurements["composition"]=composition
+        from .composition_review import QUANT_METHOD,CAUSAL_METHOD
+        kind={QUANT_METHOD:"quantitative_bar_geometry",CAUSAL_METHOD:"causal_state_geometry"}.get(composition["method"],"component_reveal")
         if composition["status"]=="missing_reveal_candidate":
-            issue("component_reveal_missing_candidate","review","Review the component animation; a narrated reveal did not visibly change its intended region.")
+            issue("component_reveal_missing_candidate" if kind=="component_reveal" else kind+"_mismatch_candidate",
+                  "review","Inspect the actual authored composition; the expected reveal or geometry was not detected.")
         elif composition["status"]=="unavailable":
-            issue("component_reveal_evidence_unavailable","review","Inspect the caption-free visual and its timing manually.")
+            issue(kind+"_evidence_unavailable","review","Inspect the caption-free visual and its timing manually.")
+        elif composition["status"]=="preferred_treatment_not_rendered":
+            issue(kind+"_preferred_treatment_not_rendered","review","Inspect the fallback and decide whether to revise the visual direction.")
+
     source = record["visual_source"]
     if record.get("media_request_fulfilled") is not True:
         issue("requested_media_missing", "blocking", "Retry stock discovery or revise subject/action/setting.",

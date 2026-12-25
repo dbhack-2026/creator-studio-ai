@@ -1850,3 +1850,54 @@ renders; disabling the profile or approving the original retained the
 original. Separate actual landscape and portrait diagram tests pass;
 a failed worker consumes the reserved budget. These are bounded
 technical diagnostics only, not a certification of professional quality.
+
+### Decoded quantitative and causal composition geometry
+
+Parent candidate 1a409050b57f9aca4a11ed9eb62e0c2b5d3bf6af passed
+Storage-free CI 51769185104 and Documentary preview 51769185183.
+
+Integrated local direction now extends the existing clean-plate
+composition audit and editorial_v1 bounded repair policy to numeric
+comparison and conditional-state graphics. The clip bytes, plan and
+fingerprints do not change for this evaluation-only upgrade. The
+existing selected receipt includes method-specific measured geometry.
+
+For a two-value same-unit chart the audit reads literal expected ratios
+from the validated scene, independently samples two decoded RGB frames
+before and after the second narrated beat, and checks the colored
+bar prefix and backing track on three central scanlines per row.
+The track distinguishes an intentional zero-valued bar from an absent
+row. Prefix mismatches above 4% of sample width (minimum two pixels),
+missing tracks, or a materially premature second track are review
+candidates. A positive value below two sample pixels or an insufficient
+settled timing window is unavailable evidence, not a failed chart.
+This is not OCR, exact numeric validation at arbitrary resolutions,
+nor verification of the narrated factual claims.
+
+For causal animations, the same two bounded samples estimate the
+accent-colored schematic body's bounding geometry, excluding the top
+trigger and bottom labels. The audit checks both symbolic endpoint
+poses and signed vertical or width change for rise, fall, expansion
+and contraction. These are dimensionless renderer-layout checks, not
+physical simulation, object recognition or real-world causality.
+Both methods use 320x180 or 180x320 RGB frames, theme-aware color
+tolerances and the existing 15-second decode budget. Legacy opt-ins
+without integrated direction are unchanged. Missing clean-plate,
+timing, or decoder evidence cannot trigger repair; explicit preferred
+treatment failure still needs review. The candidate must pass the same
+audit method and every expected check, as well as the pre-existing
+caption, duration, narration packet and immutable evidence guards.
+Only one reserved repair per fingerprint and no automatic approvals.
+
+Actual controlled landscape fault test: a 20/40 comparison was encoded
+with a 0.75 first bar instead of 0.50, and a float intended to rise was
+encoded falling by 23.5 sampled pixels. Both were detected despite
+success metadata. Two actual selective repairs restored the first bar
+to 0.50 and the float displacement to -23.5 pixels, while an unrelated
+scene was unchanged. Repeat production rendered zero new clips and
+selected the same versions. Separate real portrait graphite-amber
+renders passed the zero/full bar check and all four causal pose checks
+(width +16/-16 pixels and center-y -41.5/+41.5 pixels); insufficient
+settled timing was correctly unavailable. The unified four-scene
+production-profile regression also passed. These are fixture-based
+technical checks, not professional editorial quality certification.
