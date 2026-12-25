@@ -140,6 +140,7 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
     if plan.get("schema_version") != 1:
         raise ValueError("Production requires scene plan v1")
     selected, reports, used = {}, {}, set()
+    previous=None
     for scene in plan["scenes"]:
         scene_id = scene["scene_id"]
         report = improve_clip(plan, root, scene_id, resolution)
@@ -150,6 +151,10 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
             report=refine_composition(plan,root,scene_id,report,resolution)
         if plan["stock"]:
             report = _diversify(plan, root, scene_id, report, used, resolution)
+        if plan.get("production_profile"):
+            from .layout_diversity import refine_layout
+            report=refine_layout(plan,root,scene_id,report,previous,resolution)
+        previous=(scene_id,report) if report.get("selected_version") else None
         reports[scene_id] = report
         if report.get("selected_version"):
             selected[scene_id] = report["selected_version"]

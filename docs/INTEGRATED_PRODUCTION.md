@@ -1901,3 +1901,52 @@ renders passed the zero/full bar check and all four causal pose checks
 settled timing was correctly unavailable. The unified four-scene
 production-profile regression also passed. These are fixture-based
 technical checks, not professional editorial quality certification.
+
+### Selected adjacent generic composition variety
+
+Parent candidate 85bb2f7f9414a8514b950a5faf563b6a8e29a5ed passed
+Storage-free CI 51773757131 and Documentary preview 51773757152.
+
+Integrated direction now measures the horizontal focal position of the
+opening settled text beat in otherwise generic, unpaced kinetic
+narration graphics. It reads one bounded 160x90 or 90x160 RGB sample
+from the immutable clean plate, excluding the header, caption area,
+accent lines and darker panel fill. Theme-aware near-white pixel
+centroid is a coarse framing proxy; it is not OCR, text correctness,
+readability, subject tracking or artistic quality. Unavailable timing,
+too few text pixels or a decode failure remains unavailable, not a
+successful or failed measurement. The selected production receipt binds
+the clean-plate hash and reports adjacent measured generic pairs, flags
+similar framing candidates (horizontal gap at most .09 of frame width)
+and records attempted variation.
+
+For offline editorial_v1 projects only, two consecutive selected
+unpaced centered graphics with measured similar framing can trigger
+one asymmetric statement variation of the second clip. It preserves
+the literal labels, timing, theme, title and caption-safe area but
+replaces centered typography and underlining with a left-aligned
+editorial panel and accent rail. Other methods, paced graphics and
+explicit operator approvals remain unchanged. Stock-enabled projects
+receive measurements and review findings only; this variation does not
+rerun searches or substitute typography for admitted media.
+
+This is a local selection policy, not an input fingerprint change.
+The candidate is an immutable trial, excluded from ordinary selection
+unless explicitly approved. It must have the requested variant on
+actual render evidence, matching labels and beat schedule, passing
+audio, matching file hashes, unchanged caption bytes, duration within
+0.10 seconds and identical encoded narration packets and clock.
+Its measured focal gap to the previous selected clip must be at least
+.12, improve by at least .08, and move left by at least .08 from the
+original. One reserved attempt per scene fingerprint survives worker
+failure, and a cached trial is evaluated against the currently selected
+neighbor rather than blindly reused. No approval is inferred.
+
+Actual three-scene fixture renders in landscape and portrait verify
+that two adjacent centered pairs become two differently framed pairs
+by regenerating only the middle clip. Repeat production renders zero
+new clips. Removing the selection policy restores the original
+versions; approving an original preserves that version, and a failed
+worker consumes its budget. The test uses controlled PCM test material,
+not professional narration. This demonstrates a measurable
+composition-variety improvement, not cinematic or semantic quality.

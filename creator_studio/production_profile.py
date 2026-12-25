@@ -78,7 +78,7 @@ def review(plan, result, captions=None):
                        if r.get("version")==version and clip
                        and all(r.get(k)==clip.get(k) for k in
                                ("input_sha256","video_sha256","captions_sha256"))
-                       and ("composition" not in r.get("measurements",{}) or
+                       and (not any(k in r.get("measurements",{}) for k in ("composition","layout")) or
                             r.get("clean_video_sha256")==clip.get("clean_video_sha256"))),None)
         if not version:
             technical.append({"scene_id":sid,"code":"no_selected_clip"})
@@ -104,11 +104,17 @@ def review(plan, result, captions=None):
                      "component_direction":component_evidence,
                      "composition_measurement":composition_measurement,
                      "composition_recovery":composition_recovery,
+                     "layout_measurement":(evidence or {}).get("measurements",{}).get("layout"),
+                     "layout_recovery":report.get("layout_recovery"),
                      "pacing_applied":bool(source.get("pacing_direction")),
                      "motion_recovery_status":motion_recovery.get("status"),
                      "recovered_version_selected":recovery_selected,
                      "incoming_transition":boundaries.get(sid),
                      "new_renders":report.get("new_renders",0)})
+    from .layout_diversity import summarize
+    layout_review=summarize(rows)
+    if layout_review["similar_pair_count"]:
+        editorial.append({"code":"similar_generic_framing_candidates"})
     coverage=None
     presentation=None
     if export:
@@ -135,5 +141,5 @@ def review(plan, result, captions=None):
             "stock_opt_in":plan["stock"],"requested_tts":plan["tts"],
             "status":status,"selected_scenes":rows,"technical_findings":technical,
             "editorial_findings":editorial,"caption_content_matches_script":coverage,
-            "presentation_proxy":presentation,"requires_human_review":True,
+            "presentation_proxy":presentation,"layout_review":layout_review,"requires_human_review":True,
             "professional_quality_verified":False,"release_ready":False,"automatic_approval":False}

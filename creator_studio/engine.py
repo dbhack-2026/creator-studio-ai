@@ -335,8 +335,10 @@ def preferred_studio_motion(root, query, length, size, budget):
     return accepted
 
 
-def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=()) -> dict:
+def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(), layout_variant=None) -> dict:
     spec = validate(spec)
+    if layout_variant is not None and (layout_variant!="asymmetric_statement_v1" or cloud_mode() or spec["stock"] or len(spec["scenes"])!=1 or spec.get("direction_profile")!="integrated_v1"):
+        raise ValueError("Layout variants require one offline local scene")
     if resolution not in (360,720,1080):
         raise ValueError("Unsupported resolution")
     if compact_mode() and (resolution != 360 or spec["stock"] or spec["tts"] != "espeak"):
@@ -716,7 +718,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 causal=causal_direction.plan(scene, scene_profile),
                 components=component_direction.plan(scene, scene_profile),
                 direction_profile=scene_profile,theme=spec.get("visual_theme"),
-                pacing_style=spec.get("pacing_style") if adaptive else None)
+                pacing_style=spec.get("pacing_style") if adaptive else None,
+                layout_variant=layout_variant if adaptive else None)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats,theme=spec.get("visual_theme"))
@@ -765,6 +768,9 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing=graphic_beats.get("method", "estimated_narration_word_offsets"),
                 graphic_beat_schedule=graphic_beats, graphic_claim_verification="unverified")
+        if "layout_variant" in render_evidence:
+            visual_sources[-1]["layout_variant"]=render_evidence["layout_variant"]
+            visual_sources[-1]["composition_id"]+=":"+render_evidence["layout_variant"]
         if "pacing_direction" in render_evidence:
             visual_sources[-1]["pacing_direction"] = render_evidence["pacing_direction"]
         if "quantitative_direction" in render_evidence:

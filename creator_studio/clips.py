@@ -131,7 +131,7 @@ def _checked(root, scene_id, version):
     return folder, record
 
 
-def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(), quality_recovery_from=None, composition_recovery_from=None):
+def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(), quality_recovery_from=None, composition_recovery_from=None, layout_variant=None):
     """Always create a new immutable version; do not overwrite approved clips."""
     root = _workspace(workspace)
     if quality_recovery_from is not None and (not isinstance(quality_recovery_from,str) or not _VERSION.fullmatch(quality_recovery_from) or not exclude_assets):
@@ -139,6 +139,10 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
     if composition_recovery_from is not None and (not isinstance(composition_recovery_from,str)
             or not _VERSION.fullmatch(composition_recovery_from) or quality_recovery_from or exclude_assets):
         raise ValueError("Invalid composition recovery reference")
+    if layout_variant is not None and (layout_variant!="asymmetric_statement_v1"
+            or not composition_recovery_from or plan.get("production_profile")!="editorial_v1"
+            or plan.get("stock")):
+        raise ValueError("Unsupported local composition variant")
     if os.getenv("CREATOR_LOCAL_MUSIC"):
         raise ValueError("Clip versions do not support per-clip background music; mix music after assembly")
     spec, fingerprint = _input(plan, scene_id, resolution)
@@ -155,8 +159,11 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
     folder.mkdir()
     started_ns = time.time_ns()
     try:
-        result = (render(spec, folder, resolution, exclude_assets=exclude_assets)
-                  if exclude_assets else render(spec, folder, resolution))
+        if layout_variant is not None:
+            result=render(spec,folder,resolution,layout_variant=layout_variant)
+        else:
+            result = (render(spec, folder, resolution, exclude_assets=exclude_assets)
+                      if exclude_assets else render(spec, folder, resolution))
         evidence = result["visual_sources"][0]
         record = {"schema_version": 1, "scene_id": scene_id, "version": version,
                   "input_sha256": fingerprint, "resolution": resolution, "evaluation_required": True,
@@ -177,6 +184,8 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
             record["quality_recovery_from"] = quality_recovery_from
         if composition_recovery_from is not None:
             record["composition_recovery_from"] = composition_recovery_from
+        if layout_variant is not None:
+            record["requested_layout_variant"]=layout_variant
         # Keep only review video, captions, result and immutable version metadata.
         for path in folder.iterdir():
             if path.name not in {"final.mp4", "captions.srt", "result.json", "clean.mp4"} and path.is_file():
@@ -217,7 +226,7 @@ def _enforce_evaluation(folder, record):
         if any(evaluation.get(k) != record[k] for k in
                ("scene_id", "version", "input_sha256", "video_sha256", "captions_sha256")):
             raise ValueError("Clip evaluation is stale")
-        if ("composition" in evaluation.get("measurements",{})
+        if (("composition" in evaluation.get("measurements",{}) or "layout" in evaluation.get("measurements",{}))
                 and evaluation.get("clean_video_sha256") != record.get("clean_video_sha256")):
             raise ValueError("Clip composition evaluation is stale")
         if evaluation.get("status") != "review_required":

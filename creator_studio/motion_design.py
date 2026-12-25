@@ -221,7 +221,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, components=None, direction_profile=None, theme=None, pacing_style=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, components=None, direction_profile=None, theme=None, pacing_style=None, layout_variant=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -335,6 +335,9 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     prepared = pacing_direction.prepare(paced["beats"],size,font,_fit,p) if paced else None
     if paced and render_evidence is not None:
         render_evidence["pacing_direction"] = paced
+    alternate = (layout_variant=="asymmetric_statement_v1" and method=="kinetic_narration" and not paced)
+    if alternate and render_evidence is not None:
+        render_evidence["layout_variant"]=layout_variant
     colors = p
     vertical = h > w
     count = len(labels)
@@ -342,9 +345,11 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     for i, label in enumerate([] if paced else labels):
         pw = int(w*(.80 if vertical or method == "kinetic_narration" else (.25 if count == 3 else .38)))
         ph = int(h*(.28 if method == "kinetic_narration" else .12 if count == 3 else .17))
+        if alternate:
+            pw,ph=int(w*(.69 if vertical else .56)),int(h*.29)
         plate = Image.new("RGBA",(pw,ph))
         _fit(ImageDraw.Draw(plate), label, (0,0,pw,ph),font,color=white,
-             max_size=int(unit*(.10 if method == "kinetic_narration" else .068)),center=True)
+             max_size=int(unit*(.10 if method == "kinetic_narration" else .068)),center=not alternate)
         plates.append(plate)
 
     def ease(value):
@@ -365,10 +370,19 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             elif method == "kinetic_narration":
                 p = ease((t-starts[active])/.36)
                 plate = plates[active]
-                x = (w-plate.width)//2
-                y = int(h*.43-plate.height/2 + (1-p)*unit*.08)
-                d.rounded_rectangle((int(w*.13),int(h*.62),int(w*(.13+.74*p)),int(h*.63)),
-                                    radius=max(1,unit//180),fill=accent)
+                if alternate:
+                    # A left-aligned editorial focal area and quiet negative
+                    # space, rather than a second centered slide.
+                    x=int(w*.13)
+                    y=int(h*.31+(1-p)*unit*.035)
+                    d.rounded_rectangle((int(w*.075),int(h*.26),int(w*.90 if vertical else w*.76),int(h*.64)),
+                                        radius=max(4,unit//35),fill=colors["outline"])
+                    d.rectangle((int(w*.088),int(h*.29),int(w*.10),int(h*(.29+.30*p))),fill=accent)
+                else:
+                    x = (w-plate.width)//2
+                    y = int(h*.43-plate.height/2 + (1-p)*unit*.08)
+                    d.rounded_rectangle((int(w*.13),int(h*.62),int(w*(.13+.74*p)),int(h*.63)),
+                                        radius=max(1,unit//180),fill=accent)
                 image.paste(plate,(x,y),plate)
             else:
                 # Two distinct zones for contrast; a connecting line only for
