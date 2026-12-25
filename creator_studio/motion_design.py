@@ -3,6 +3,7 @@ import re
 from PIL import Image, ImageDraw, ImageFont
 from .storycraft import scene_palette
 from .visual_theme import palette, static_palette, gradient_at
+from . import pacing_direction
 from .schematic_motion import MOTIONS, render_schematic
 from .studio_schematic import render_studio, STUDIO_MODELS, STUDIO_CAMERAS, STUDIO_LOOKS, STUDIO_ANNOTATIONS
 
@@ -220,7 +221,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None, theme=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None, theme=None, pacing_style=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -312,10 +313,16 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     draw.line((int(w*.09),int(h*.15),int(w*.91),int(h*.15)),fill=(62,79,94),width=max(1,unit//240))
     _fit(draw, title[:40], (int(w*.09),int(h*.075),int(w*.82),int(h*.06)), font,
          color=muted, max_size=int(unit*.043))
+    paced = (pacing_direction.plan(narration,labels,starts,seconds,schedule["method"])
+             if pacing_style == pacing_direction.EDITORIAL_BEATS and method == "kinetic_narration" else None)
+    prepared = pacing_direction.prepare(paced["beats"],size,font,_fit,p) if paced else None
+    if paced and render_evidence is not None:
+        render_evidence["pacing_direction"] = paced
+    colors = p
     vertical = h > w
     count = len(labels)
     plates = []
-    for i, label in enumerate(labels):
+    for i, label in enumerate([] if paced else labels):
         pw = int(w*(.80 if vertical or method == "kinetic_narration" else (.25 if count == 3 else .38)))
         ph = int(h*(.28 if method == "kinetic_narration" else .12 if count == 3 else .17))
         plate = Image.new("RGBA",(pw,ph))
@@ -336,7 +343,9 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             image = bg.copy()
             d = ImageDraw.Draw(image)
             active = max(i for i, start in enumerate(starts) if start <= t)
-            if method == "kinetic_narration":
+            if paced:
+                pacing_direction.draw_beat(image,paced["beats"][active],prepared[active],t,colors)
+            elif method == "kinetic_narration":
                 p = ease((t-starts[active])/.36)
                 plate = plates[active]
                 x = (w-plate.width)//2

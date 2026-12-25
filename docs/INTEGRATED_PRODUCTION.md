@@ -1624,3 +1624,44 @@ warm graphite base within encoding tolerance. Repeat production
 used zero new clip renders. Recorded-narration regression produced
 its 8.221-second preview. These controlled audio fixtures are not
 professional narration or an artistic quality certification.
+
+### Narration-bound editorial pacing
+
+Parent candidate 7ef129b5b8f7be43aecce6dbb8aaac14921f978c:
+Documentary preview 51731004462 passed; full Storage-free CI
+51731004532 had 334 passed, 12 skipped and one failure. The transition
+regression passed; the remaining failure was the legacy neural-pipeline
+title-card mock accepting only positional arguments. The legacy renderer
+now supplies the optional theme keyword only when a theme is configured.
+A model-free regression reproduces that exact call signature.
+
+Scene Plan v1 accepts the optional local-only
+`"pacing_style": "editorial_beats_v1"`; production CLI support is
+`--pacing-style editorial_beats_v1`. It changes the composition of
+otherwise generic kinetic typography only, rather than replacing admitted
+footage, native 3D, explicit schematic motion, comparisons or causal
+graphics. The labels must be existing ordered literal narration phrases.
+Explicit cues select an overview framing, detail-focused tighter typography,
+interrogative opening, or takeaway panel. Other beats are quiet statements.
+Entrances settle quickly (at most 0.42 seconds and at most 24% of a beat),
+then hold. A scene with any beat shorter than 0.65 seconds or with no cue
+retains the ordinary layout. No semantic correctness, physical camera
+motion, or professional editorial quality is certified. Pacing follows the
+existing label schedule, including estimated timing when no valid measured
+chunk map is available; it is not verified word alignment.
+
+The selected pacing policy participates in clip fingerprints only for
+possible affected adaptive fallback scenes with explicit cue phrases or a
+question. Other clips remain reusable. Per-scene actual pacing evidence
+records the applied layout, start, end and entrance timing; project preview
+review identifies applied vs unchanged clips. The feature uses the current
+project palette and safe display regions.
+
+Actual two-scene landscape preview (8.221 seconds) with existing
+controlled PCM test material: baseline vs directed overview/detail and
+detail/takeaway compositions. Measured chunk boundaries place the second
+beat at 3 seconds. Decoded frame differences verified actual composition
+change, a stronger detail panel, and a settled hold. SRT bytes were
+unchanged, and repeat preview production rendered zero new clips. The test
+audio is not professional narration, and the layout is not a replacement
+for footage or literal visual reconstruction.

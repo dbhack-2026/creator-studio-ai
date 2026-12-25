@@ -714,14 +714,16 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats,
                 comparison=quantitative_direction.plan(scene, scene_profile),
                 causal=causal_direction.plan(scene, scene_profile),
-                direction_profile=scene_profile,theme=spec.get("visual_theme"))
+                direction_profile=scene_profile,theme=spec.get("visual_theme"),
+                pacing_style=spec.get("pacing_style") if adaptive else None)
         elif graphic and not overlay_requested:
             visual = folder/f"graphic-{i:02}.png"
             background, regions = draw_graphic(visual, graphic, scene["narration"], spec["title"], scene["heading"], (w,h), font, seconds=length, chunks=timings, timing_evidence=graphic_beats,theme=spec.get("visual_theme"))
             reveal = reveal_filter(background, regions, length)
         elif not (use_stock or use_photo):
             visual = folder/f"card-{i:02}.png"
-            card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"],theme=spec.get("visual_theme"))
+            card(visual, scene["heading"], spec["title"], (w,h), i, scene["visual"],
+                 **({"theme":spec["visual_theme"]} if spec.get("visual_theme") else {}))
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         if motion_selection is not None:
@@ -762,6 +764,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 graphic_labels=graphic["labels"], graphic_source_url=scene.get("source_url"),
                 graphic_timing=graphic_beats.get("method", "estimated_narration_word_offsets"),
                 graphic_beat_schedule=graphic_beats, graphic_claim_verification="unverified")
+        if "pacing_direction" in render_evidence:
+            visual_sources[-1]["pacing_direction"] = render_evidence["pacing_direction"]
         if "quantitative_direction" in render_evidence:
             visual_sources[-1]["quantitative_direction"] = render_evidence["quantitative_direction"]
         if "causal_direction" in render_evidence:

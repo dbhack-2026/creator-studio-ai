@@ -80,6 +80,9 @@ def _input(plan, scene_id, resolution):
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
     spec.pop("assembly_style", None)  # assembly direction never invalidates clip input
+    from .pacing_direction import eligible
+    if not eligible(scene):
+        spec.pop("pacing_style", None)
     profile=spec.get("direction_profile") if scene["media_strategy"]=="adaptive" else None
     # Bind behavior only for affected clips instead of invalidating the
     # complete project merely because a new direction profile was selected.
@@ -349,6 +352,8 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
                   "editorially_verified": False,
                   "studio_look_review": review_studio_look([r["visual_source"] for _,r in selected])}
+        if normalized.get("pacing_style"):
+            result["pacing_review"]={"style":normalized["pacing_style"],"scenes":[{"scene_id":r["scene_id"],"applied":bool(r["visual_source"].get("pacing_direction")), "direction":r["visual_source"].get("pacing_direction")} for _,r in selected],"editorially_verified":False}
         if normalized.get("visual_theme"):
             result["visual_theme_review"]={"id":normalized["visual_theme"],"scenes":[r["visual_source"].get("visual_theme") for _,r in selected],"editorially_verified":False}
         if transitions:

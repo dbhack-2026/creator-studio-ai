@@ -7,8 +7,9 @@ from .direction_profile import validate_profile
 from .narration_asset import validate_asset
 from .assembly_direction import validate_style
 from .visual_theme import validate_theme
+from .pacing_direction import validate_pacing
 
-PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style", "visual_theme"}
+PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
                 "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset"}
 
@@ -36,6 +37,7 @@ def compile_plan(plan, validate_legacy):
     profile = validate_profile(plan.get("direction_profile"))
     assembly_style = validate_style(plan.get("assembly_style"))
     theme = validate_theme(plan.get("visual_theme"))
+    pacing = validate_pacing(plan.get("pacing_style"))
     title = _text(plan.get("title"), "title", 160)
     for key, default, allowed in (
         ("format", "vertical", ("vertical", "landscape")),
@@ -92,11 +94,12 @@ def compile_plan(plan, validate_legacy):
                              **({"visual_goal": goal} if goal is not None else {}),
                              **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}
                                 if "narration_asset" in scene else {})))
-    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile", "assembly_style", "visual_theme")},
+    legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style")},
                               "title": title, "scenes": legacy_scenes})
     for scene, meta in zip(legacy["scenes"], metadata):
         scene.update(meta)
     return {"schema_version": 1, **legacy, **({"direction_profile": profile} if profile else {}),
             **({"assembly_style": assembly_style} if assembly_style else {}),
-            **({"visual_theme":theme} if theme else {})}
+            **({"visual_theme":theme} if theme else {}),
+            **({"pacing_style":pacing} if pacing else {})}
 
