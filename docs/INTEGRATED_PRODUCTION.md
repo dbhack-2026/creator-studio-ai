@@ -1950,3 +1950,57 @@ versions; approving an original preserves that version, and a failed
 worker consumes its budget. The test uses controlled PCM test material,
 not professional narration. This demonstrates a measurable
 composition-variety improvement, not cinematic or semantic quality.
+
+### Narrative-aware opening and closing compositions
+
+Parent candidate 21fdde4cfbc2bdd5475ba1159733654faa07e4ef passed
+Storage-free CI 51778208739 and Documentary preview 51778208788.
+
+The editorial_v1 preview now records the selected scene order and
+explicit opening/closing cues. On a multi-scene project, a short
+single literal question in the first adaptive scene can serve as an
+opening hook, and a short single explicit takeaway sentence (Remember,
+In summary, The main point, Key takeaway) in the last adaptive scene
+can serve as closing emphasis. Each is bounded to 4–13 words and
+85 characters. No script rewriting, reordering, invented summary,
+new narration, or automatic recommendation that a question is
+necessary occurs. Middle scenes keep their existing routing and
+rendering; comparison, authored motion and unsupported cues are
+excluded. Single-scene projects are not assigned two roles.
+
+For offline production only, the engine may create a separate
+role-specific immutable variant from a selected unapproved generic
+paced clip. The opening treatment displays the complete literal
+question with a short accent entrance and holds it throughout that
+scene. The closing treatment retains the preceding beat composition
+and displays the complete literal takeaway in a panel beginning at
+the last existing spoken-label beat; it is intentionally a recap
+rather than a new fact. Both use caption-safe regions and the
+existing visual theme. Stock projects remain review-only.
+
+Before selecting any variant, a bounded caption-free decoded frame
+check verifies its actual role-specific accent region and presence
+of bright text pixels, not just renderer metadata. The source clip's
+marker must be mostly absent (at most .20); the alternate must show
+at least .65 occupancy and improve by at least .45, with text-pixel
+evidence. Missing timing, decode or immutable plate evidence cannot
+trigger automatic selection. This proxy is not OCR, proof of wording
+visibility, audience retention, or professional artistic quality.
+The existing immutable review binding, literal labels and beat
+schedule, caption hash, duration tolerance, and encoded narration
+payload/packet timestamps must be preserved. An exclusive per-input
+reservation permits at most one trial; unapproved variants are
+excluded from ordinary selection. A role changes when scene order
+changes at the project level, not by rewriting the clip fingerprint.
+Explicit approvals remain authoritative and no approval is inferred.
+
+Actual three-scene landscape and portrait fixture productions selected
+both bookend alternatives, retaining the middle component diagram
+unchanged. Marker occupancy increased from zero to 100% at the
+opening in both formats, and from zero to 100% landscape / 75%
+portrait at the closing sample. Caption content, full decode,
+zero repeat renders, policy removal, explicit approval and failed
+worker budget checks passed. The selected receipt reports the actual
+measured bookends and ordered body methods; unsupported or unmeasured
+explicit cues require editorial review. The fixture uses controlled
+PCM, not professional narration or a viewer engagement evaluation.

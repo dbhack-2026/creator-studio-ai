@@ -78,7 +78,7 @@ def review(plan, result, captions=None):
                        if r.get("version")==version and clip
                        and all(r.get(k)==clip.get(k) for k in
                                ("input_sha256","video_sha256","captions_sha256"))
-                       and (not any(k in r.get("measurements",{}) for k in ("composition","layout")) or
+                       and (not any(k in r.get("measurements",{}) for k in ("composition","layout","narrative")) or
                             r.get("clean_video_sha256")==clip.get("clean_video_sha256"))),None)
         if not version:
             technical.append({"scene_id":sid,"code":"no_selected_clip"})
@@ -106,6 +106,9 @@ def review(plan, result, captions=None):
                      "composition_recovery":composition_recovery,
                      "layout_measurement":(evidence or {}).get("measurements",{}).get("layout"),
                      "layout_recovery":report.get("layout_recovery"),
+                     "layout_variant":source.get("layout_variant"),
+                     "narrative_measurement":(evidence or {}).get("measurements",{}).get("narrative"),
+                     "bookend_direction":report.get("bookend_direction"),
                      "pacing_applied":bool(source.get("pacing_direction")),
                      "motion_recovery_status":motion_recovery.get("status"),
                      "recovered_version_selected":recovery_selected,
@@ -115,6 +118,11 @@ def review(plan, result, captions=None):
     layout_review=summarize(rows)
     if layout_review["similar_pair_count"]:
         editorial.append({"code":"similar_generic_framing_candidates"})
+    from .narrative_sequence import summarize as summarize_narrative
+    narrative_review=summarize_narrative(plan,rows)
+    for entry in narrative_review["ordered_scenes"]:
+        if entry["explicit_bookend"] and not entry["treatment_measured"]:
+            editorial.append({"scene_id":entry["scene_id"],"code":"explicit_bookend_emphasis_review_required"})
     coverage=None
     presentation=None
     if export:
@@ -141,5 +149,5 @@ def review(plan, result, captions=None):
             "stock_opt_in":plan["stock"],"requested_tts":plan["tts"],
             "status":status,"selected_scenes":rows,"technical_findings":technical,
             "editorial_findings":editorial,"caption_content_matches_script":coverage,
-            "presentation_proxy":presentation,"layout_review":layout_review,"requires_human_review":True,
+            "presentation_proxy":presentation,"layout_review":layout_review,"narrative_review":narrative_review,"requires_human_review":True,
             "professional_quality_verified":False,"release_ready":False,"automatic_approval":False}

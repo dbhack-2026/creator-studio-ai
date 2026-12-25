@@ -139,7 +139,7 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
     if composition_recovery_from is not None and (not isinstance(composition_recovery_from,str)
             or not _VERSION.fullmatch(composition_recovery_from) or quality_recovery_from or exclude_assets):
         raise ValueError("Invalid composition recovery reference")
-    if layout_variant is not None and (layout_variant!="asymmetric_statement_v1"
+    if layout_variant is not None and (layout_variant not in ("asymmetric_statement_v1","opening_question_v1","closing_takeaway_v1")
             or not composition_recovery_from or plan.get("production_profile")!="editorial_v1"
             or plan.get("stock")):
         raise ValueError("Unsupported local composition variant")
@@ -226,7 +226,7 @@ def _enforce_evaluation(folder, record):
         if any(evaluation.get(k) != record[k] for k in
                ("scene_id", "version", "input_sha256", "video_sha256", "captions_sha256")):
             raise ValueError("Clip evaluation is stale")
-        if (("composition" in evaluation.get("measurements",{}) or "layout" in evaluation.get("measurements",{}))
+        if (("composition" in evaluation.get("measurements",{}) or "layout" in evaluation.get("measurements",{}) or "narrative" in evaluation.get("measurements",{}))
                 and evaluation.get("clean_video_sha256") != record.get("clean_video_sha256")):
             raise ValueError("Clip composition evaluation is stale")
         if evaluation.get("status") != "review_required":

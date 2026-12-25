@@ -116,6 +116,10 @@ def assess_clip(path, captions, spec, record):
     layout=measure_layout(path.parent/"clean.mp4",spec,record,seconds)
     if layout is not None:
         measurements["layout"]=layout
+    from .narrative_sequence import measure as measure_bookend
+    narrative=measure_bookend(path.parent/"clean.mp4",spec,record,seconds)
+    if narrative is not None:
+        measurements["narrative"]=narrative
     source = record["visual_source"]
     if record.get("media_request_fulfilled") is not True:
         issue("requested_media_missing", "blocking", "Retry stock discovery or revise subject/action/setting.",
@@ -169,7 +173,7 @@ def evaluate_clip(plan, workspace, scene_id, version, resolution=360):
     result = assess_clip(folder / "final.mp4", folder / "captions.srt", spec, record)
     result.update(scene_id=scene_id, version=version, input_sha256=fingerprint,
                   video_sha256=record["video_sha256"], captions_sha256=record["captions_sha256"])
-    if "composition" in result["measurements"] or "layout" in result["measurements"]:
+    if any(k in result["measurements"] for k in ("composition","layout","narrative")):
         result["clean_video_sha256"]=record.get("clean_video_sha256")
     if (folder / "evaluation.json").is_symlink():
         raise ValueError("Workspace symlinks are not supported")

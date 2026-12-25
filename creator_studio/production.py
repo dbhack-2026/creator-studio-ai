@@ -140,6 +140,8 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
     if plan.get("schema_version") != 1:
         raise ValueError("Production requires scene plan v1")
     selected, reports, used = {}, {}, set()
+    from .narrative_sequence import roles,refine_bookend
+    bookends=roles(plan) if plan.get("production_profile") else {}
     previous=None
     for scene in plan["scenes"]:
         scene_id = scene["scene_id"]
@@ -153,6 +155,7 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
             report = _diversify(plan, root, scene_id, report, used, resolution)
         if plan.get("production_profile"):
             from .layout_diversity import refine_layout
+            report=refine_bookend(plan,root,scene_id,report,resolution,bookends.get(scene_id))
             report=refine_layout(plan,root,scene_id,report,previous,resolution)
         previous=(scene_id,report) if report.get("selected_version") else None
         reports[scene_id] = report

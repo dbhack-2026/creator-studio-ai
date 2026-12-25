@@ -337,7 +337,7 @@ def preferred_studio_motion(root, query, length, size, budget):
 
 def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(), layout_variant=None) -> dict:
     spec = validate(spec)
-    if layout_variant is not None and (layout_variant!="asymmetric_statement_v1" or cloud_mode() or spec["stock"] or len(spec["scenes"])!=1 or spec.get("direction_profile")!="integrated_v1"):
+    if layout_variant is not None and (layout_variant not in ("asymmetric_statement_v1","opening_question_v1","closing_takeaway_v1") or cloud_mode() or spec["stock"] or len(spec["scenes"])!=1 or spec.get("direction_profile")!="integrated_v1"):
         raise ValueError("Layout variants require one offline local scene")
     if resolution not in (360,720,1080):
         raise ValueError("Unsupported resolution")
@@ -771,6 +771,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if "layout_variant" in render_evidence:
             visual_sources[-1]["layout_variant"]=render_evidence["layout_variant"]
             visual_sources[-1]["composition_id"]+=":"+render_evidence["layout_variant"]
+        if "narrative_bookend" in render_evidence:
+            visual_sources[-1]["narrative_bookend"]=render_evidence["narrative_bookend"]
         if "pacing_direction" in render_evidence:
             visual_sources[-1]["pacing_direction"] = render_evidence["pacing_direction"]
         if "quantitative_direction" in render_evidence:

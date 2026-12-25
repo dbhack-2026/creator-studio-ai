@@ -338,6 +338,16 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
     alternate = (layout_variant=="asymmetric_statement_v1" and method=="kinetic_narration" and not paced)
     if alternate and render_evidence is not None:
         render_evidence["layout_variant"]=layout_variant
+    from . import narrative_sequence
+    role_plate=None
+    role_start=0.
+    if layout_variant in narrative_sequence.VARIANTS and method=="kinetic_narration" and paced:
+        probe={"narration":narration,"media_strategy":"adaptive","visual_goal":goal,"graphic":graphic}
+        if narrative_sequence.cue(probe)==layout_variant:
+            role_start=0. if layout_variant==narrative_sequence.OPENING else starts[-1]
+            role_plate=narrative_sequence.prepare(narration,layout_variant,size,font,_fit,p)
+            if render_evidence is not None:
+                render_evidence.update(layout_variant=layout_variant,narrative_bookend={"text":narration,"role":layout_variant,"start_seconds":role_start})
     colors = p
     vertical = h > w
     count = len(labels)
@@ -365,7 +375,9 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             image = bg.copy()
             d = ImageDraw.Draw(image)
             active = max(i for i, start in enumerate(starts) if start <= t)
-            if paced:
+            if role_plate is not None and t>=role_start:
+                narrative_sequence.draw(image,role_plate,layout_variant,ease((t-role_start)/.30),colors)
+            elif paced:
                 pacing_direction.draw_beat(image,paced["beats"][active],prepared[active],t,colors)
             elif method == "kinetic_narration":
                 p = ease((t-starts[active])/.36)
