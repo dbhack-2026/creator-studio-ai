@@ -27,6 +27,9 @@ def _point(p, low=0, high=1):
 
 
 def validate_motion(value):
+    if isinstance(value,dict) and value.get("effect")=="layered_scene":
+        from .layered_motion import validate
+        return validate(value)
     if not isinstance(value,dict) or set(value)!={"effect","polygon","direction","focus","zoom","cut_fraction"}:
         raise ValueError("Invalid image motion fields")
     if value["effect"]!="directional_flow":
@@ -59,8 +62,79 @@ def _crop(im,ratio,focus,zoom,target):
     return im.transform(target,Image.Transform.EXTENT,(x,y,x+cw,y+ch),Image.Resampling.BICUBIC)
 
 
+class FlowLayer:
+    """Prepared texture effect for a single reviewed polygon."""
+    def __init__(self,base,m):
+        w,h=base.size
+        polygon=[(round(x*w),round(y*h)) for x,y in m["polygon"]]
+        mask=Image.new("L",base.size)
+        ImageDraw.Draw(mask).polygon(polygon,fill=255)
+        mask=mask.filter(ImageFilter.GaussianBlur(max(1,min(w,h)*.003)))
+        # Keep the effect strictly confined to authored polygon, including feather.
+        hard=Image.new("L",base.size)
+        ImageDraw.Draw(hard).polygon(polygon,fill=255)
+        from PIL import ImageChops
+        mask=ImageChops.multiply(mask,hard)
+        bounds=hard.getbbox()
+        x0,y0,x1,y1=bounds
+        rw,rh=x1-x0,y1-y0
+        crop=base.crop(bounds)
+        local_mask=mask.crop(bounds)
+        dx,dy=m["direction"]
+        dx,dy=dx*w,dy*h
+        norm=math.hypot(dx,dy)
+        dx,dy=dx/norm,dy/norm
+        # Moving fine highlights follow the flow direction through the authored
+        # region. The region's existing texture also shimmers; no bars/labels.
+        rng=random.Random(741)
+        n=max(20,min(110,round(rw*rh/350)))
+        points=[(rng.random()*rw,rng.random()*rh,rng.uniform(.3,1.0),
+                 rng.uniform(.6,1.5),rng.uniform(0,math.tau)) for _ in range(n)]
+        speed=max(8,min(rw,rh)*.65)
+        self.params=(w,h,x0,y0,rw,rh,crop,local_mask,dx,dy,points,speed)
+
+    def apply(self,plate,t):
+        w,h,x0,y0,rw,rh,crop,local_mask,dx,dy,points,speed=self.params
+        # A gentle refractive shift in the moving interior only.
+        # Travelling, smoothly varying refraction field. Unlike a
+        # single affine wiggle, different interior points move in
+        # different phases, while bounded edges are left stable.
+        amplitude=max(1,min(rw,rh)*.085)
+        def warped(x,y):
+            along=(x*dx+y*dy)/max(1,min(rw,rh))
+            cross=(-x*dy+y*dx)/max(1,min(rw,rh))
+            phase=math.tau*(along*1.25-t*.9)
+            edge=min(1.,x/max(1,rw*.13),(rw-x)/max(1,rw*.13),
+                     y/max(1,rh*.13),(rh-y)/max(1,rh*.13))
+            a=math.sin(phase+cross*.8)*amplitude*edge
+            b=math.sin(phase*.8+cross*2.4)*amplitude*.45*edge
+            return (max(0,min(rw,x+dx*a-dy*b)),max(0,min(rh,y+dy*a+dx*b)))
+        mesh=[]
+        for cy in range(5):
+            for cx in range(7):
+                l,r=round(cx*rw/7),round((cx+1)*rw/7)
+                u,b=round(cy*rh/5),round((cy+1)*rh/5)
+                quad=[warped(x,y) for x,y in ((l,u),(l,b),(r,b),(r,u))]
+                mesh.append(((l,u,r,b),tuple(v for point in quad for v in point)))
+        moved=crop.transform(crop.size,Image.Transform.MESH,mesh,Image.Resampling.BICUBIC)
+        region=Image.blend(crop,moved,.80)
+        trail=Image.new("RGBA",crop.size)
+        draw=ImageDraw.Draw(trail)
+        for px,py,alpha,scale,phase in points:
+            x=(px+dx*speed*t*scale)%rw
+            y=(py+dy*speed*t*scale)%rh
+            glow=max(0.,.55+.45*math.sin(t*2.5+phase))
+            length=max(1,min(rw,rh)*.028*scale)
+            draw.line((x-dx*length,y-dy*length,x+dx*length,y+dy*length),
+                      fill=(205,249,246,round(190*alpha*glow)),width=max(1,round(min(rw,rh)*.007*scale)))
+        region=Image.alpha_composite(region.convert("RGBA"),trail).convert("RGB")
+        plate.paste(region,(x0,y0),local_mask)
+
 def render(source, target, size, seconds, motion):
     m=validate_motion(motion)
+    if m["effect"]=="layered_scene":
+        from .layered_motion import render as render_layered
+        return render_layered(source,target,size,seconds,m)
     if not 1.5<=seconds<=20:
         raise ValueError("Directed image motion requires 1.5–20 seconds")
     with Image.open(source) as im:
@@ -68,32 +142,7 @@ def render(source, target, size, seconds, motion):
     # Bound CPU render dimensions; the existing job encoder delivers requested
     # output resolution. Keep source texture and mask in identical coordinates.
     base.thumbnail((1280,1280),Image.Resampling.LANCZOS)
-    w,h=base.size
-    polygon=[(round(x*w),round(y*h)) for x,y in m["polygon"]]
-    mask=Image.new("L",base.size)
-    ImageDraw.Draw(mask).polygon(polygon,fill=255)
-    mask=mask.filter(ImageFilter.GaussianBlur(max(1,min(w,h)*.003)))
-    # Keep the effect strictly confined to authored polygon, including feather.
-    hard=Image.new("L",base.size)
-    ImageDraw.Draw(hard).polygon(polygon,fill=255)
-    from PIL import ImageChops
-    mask=ImageChops.multiply(mask,hard)
-    bounds=hard.getbbox()
-    x0,y0,x1,y1=bounds
-    rw,rh=x1-x0,y1-y0
-    crop=base.crop(bounds)
-    local_mask=mask.crop(bounds)
-    dx,dy=m["direction"]
-    dx,dy=dx*w,dy*h
-    norm=math.hypot(dx,dy)
-    dx,dy=dx/norm,dy/norm
-    # Moving fine highlights follow the flow direction through the authored
-    # region. The region's existing texture also shimmers; no bars/labels.
-    rng=random.Random(741)
-    n=max(20,min(110,round(rw*rh/350)))
-    points=[(rng.random()*rw,rng.random()*rh,rng.uniform(.3,1.0),
-             rng.uniform(.6,1.5),rng.uniform(0,math.tau)) for _ in range(n)]
-    speed=max(8,min(rw,rh)*.65)
+    flow=FlowLayer(base,m)
     outw,outh=size
     native_scale=min(1,1280/max(size))
     target_size=(max(2,round(outw*native_scale/2)*2),max(2,round(outh*native_scale/2)*2))
@@ -109,41 +158,8 @@ def render(source, target, size, seconds, motion):
         try:
             for i in range(frames):
                 t=i/FPS
-                # A gentle refractive shift in the moving interior only.
-                # Travelling, smoothly varying refraction field. Unlike a
-                # single affine wiggle, different interior points move in
-                # different phases, while bounded edges are left stable.
-                amplitude=max(1,min(rw,rh)*.085)
-                def warped(x,y):
-                    along=(x*dx+y*dy)/max(1,min(rw,rh))
-                    cross=(-x*dy+y*dx)/max(1,min(rw,rh))
-                    phase=math.tau*(along*1.25-t*.9)
-                    edge=min(1.,x/max(1,rw*.13),(rw-x)/max(1,rw*.13),
-                             y/max(1,rh*.13),(rh-y)/max(1,rh*.13))
-                    a=math.sin(phase+cross*.8)*amplitude*edge
-                    b=math.sin(phase*.8+cross*2.4)*amplitude*.45*edge
-                    return (max(0,min(rw,x+dx*a-dy*b)),max(0,min(rh,y+dy*a+dx*b)))
-                mesh=[]
-                for cy in range(5):
-                    for cx in range(7):
-                        l,r=round(cx*rw/7),round((cx+1)*rw/7)
-                        u,b=round(cy*rh/5),round((cy+1)*rh/5)
-                        quad=[warped(x,y) for x,y in ((l,u),(l,b),(r,b),(r,u))]
-                        mesh.append(((l,u,r,b),tuple(v for point in quad for v in point)))
-                moved=crop.transform(crop.size,Image.Transform.MESH,mesh,Image.Resampling.BICUBIC)
-                region=Image.blend(crop,moved,.80)
-                trail=Image.new("RGBA",crop.size)
-                draw=ImageDraw.Draw(trail)
-                for px,py,alpha,scale,phase in points:
-                    x=(px+dx*speed*t*scale)%rw
-                    y=(py+dy*speed*t*scale)%rh
-                    glow=max(0.,.55+.45*math.sin(t*2.5+phase))
-                    length=max(1,min(rw,rh)*.028*scale)
-                    draw.line((x-dx*length,y-dy*length,x+dx*length,y+dy*length),
-                              fill=(205,249,246,round(190*alpha*glow)),width=max(1,round(min(rw,rh)*.007*scale)))
-                region=Image.alpha_composite(region.convert("RGBA"),trail).convert("RGB")
                 plate=base.copy()
-                plate.paste(region,(x0,y0),local_mask)
+                flow.apply(plate,t)
                 # A motivated cut from context to detail (not zooming the
                 # same composition for the entire narration).
                 if i<cut:

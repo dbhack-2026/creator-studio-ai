@@ -111,8 +111,8 @@ def stage_base64(encoded, origin="chatgpt_generated", camera="push"):
     return stage(data, origin, camera)
 
 
-def load(asset, output, size):
-    """Fail closed: missing, changed, or unusable keyframes never become cards."""
+def read_image(asset):
+    """Decode and verify an original asset before use in the render."""
     ref = validate_asset(asset)
     data = _read(_root() / ref["file"])
     if hashlib.sha256(data).hexdigest() != ref["sha256"]:
@@ -120,6 +120,13 @@ def load(asset, output, size):
     image, ext = _decode(data)
     if not ref["file"].endswith("." + ext):
         raise ValueError("Visual asset extension mismatch")
+    return image
+
+
+def load(asset, output, size):
+    """Fail closed: missing, changed, or unusable keyframes never become cards."""
+    ref = validate_asset(asset)
+    image = read_image(ref)
     w, h = size
     cropped_w = min(image.width, image.height * w / h)
     cropped_h = min(image.height, image.width * h / w)

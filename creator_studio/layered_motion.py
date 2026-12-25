@@ -1,0 +1,164 @@
+"""Local cutout-layer choreography on original, reviewed image plates.
+
+Coordinates are normalized in source/canvas space. Each actor is a masked
+crop from a content-addressed original image, independently translated and
+scaled along its authored path. No automatic segmentation or generated
+views of occluded surfaces are implied.
+"""
+import math
+import subprocess
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFilter, ImageChops
+
+FPS=24
+
+def _number(value, lo, hi):
+    if type(value) not in (float,int) or not math.isfinite(value) or not lo<=value<=hi:
+        raise ValueError("Layer direction outside bounds")
+    return float(value)
+
+def _point(value, lo=0, hi=1):
+    if not isinstance(value,list) or len(value)!=2:
+        raise ValueError("Expected coordinate pair")
+    return [_number(v,lo,hi) for v in value]
+
+def validate(value):
+    from .visual_asset import validate_asset
+    from .image_motion import validate_motion
+    if not isinstance(value,dict) or set(value)!={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"} or value["effect"]!="layered_scene":
+        raise ValueError("Invalid layered scene direction")
+    if not isinstance(value["source"],dict) or "motion" in value["source"]:
+        raise ValueError("Layer source must be a non-animated original asset")
+    source=validate_asset(value["source"])
+    detail_source=value["detail_source"]
+    if detail_source is not None:
+        if not isinstance(detail_source,dict) or "motion" in detail_source:
+            raise ValueError("Detail source must be a non-animated original asset")
+        detail_source=validate_asset(detail_source)
+    actors=value["actors"]
+    if not isinstance(actors,list) or not 1<=len(actors)<=6:
+        raise ValueError("Expected 1–6 independent actors")
+    normalized=[]
+    for actor in actors:
+        if not isinstance(actor,dict) or set(actor)!={"polygon","path"}:
+            raise ValueError("Invalid actor fields")
+        poly=actor["polygon"]
+        if not isinstance(poly,list) or not 3<=len(poly)<=20:
+            raise ValueError("Expected 3–20 actor polygon vertices")
+        poly=[_point(v) for v in poly]
+        area=abs(sum(a[0]*b[1]-a[1]*b[0] for a,b in zip(poly,poly[1:]+poly[:1])))/2
+        if not .00015<=area<=.14:
+            raise ValueError("Actor polygon outside bounds")
+        path=actor["path"]
+        if not isinstance(path,list) or not 2<=len(path)<=8:
+            raise ValueError("Expected 2–8 actor keyframes")
+        out=[]
+        for key in path:
+            if not isinstance(key,dict) or set(key)!={"at","center","scale"}:
+                raise ValueError("Invalid actor keyframe")
+            out.append({"at":_number(key["at"],0,1),"center":_point(key["center"],-.25,1.25),"scale":_number(key["scale"],.25,2.5)})
+        if out[0]["at"]!=0 or out[-1]["at"]!=1 or any(a["at"]>=b["at"] for a,b in zip(out,out[1:])):
+            raise ValueError("Actor keyframes must span 0–1 in increasing order")
+        if all(k["center"]==out[0]["center"] and k["scale"]==out[0]["scale"] for k in out):
+            raise ValueError("Actor must have independent motion")
+        normalized.append({"polygon":poly,"path":out})
+    cameras={}
+    for name in ("wide","detail"):
+        shot=value[name]
+        if not isinstance(shot,dict) or set(shot)!={"focus","zoom"}:
+            raise ValueError("Expected shot focus and zoom")
+        cameras[name]={"focus":_point(shot["focus"]),"zoom":_number(shot["zoom"],1,2.8)}
+    flow=value["flow"]
+    if flow is not None:
+        if not isinstance(flow,dict) or flow.get("effect")!="directional_flow":
+            raise ValueError("Layered scene flow must be directional_flow")
+        flow=validate_motion(flow)
+    return {"effect":"layered_scene","source":source,"detail_source":detail_source,"actors":normalized,**cameras,
+            "cut_fraction":_number(value["cut_fraction"],.25,.75),"flow":flow}
+
+def pose(path, fraction):
+    for a,b in zip(path,path[1:]):
+        if fraction<=b["at"]:
+            p=max(0,min(1,(fraction-a["at"])/(b["at"]-a["at"])))
+            return ([x+(y-x)*p for x,y in zip(a["center"],b["center"])],a["scale"]+(b["scale"]-a["scale"])*p)
+    return path[-1]["center"],path[-1]["scale"]
+
+def sprites(source, actors, base_size):
+    w,h=source.size
+    bw,bh=base_size
+    result=[]
+    for a in actors:
+        mask=Image.new("L",source.size)
+        ImageDraw.Draw(mask).polygon([(round(x*w),round(y*h)) for x,y in a["polygon"]],fill=255)
+        bounds=mask.getbbox()
+        if not bounds: raise ValueError("Empty actor mask")
+        mask=mask.crop(bounds)
+        mask=ImageChops.multiply(mask,mask.filter(ImageFilter.GaussianBlur(.55)))
+        layer=source.crop(bounds).convert("RGBA")
+        layer.putalpha(mask)
+        # Normalize scale against the clean plate, not the source dimensions.
+        layer=layer.resize((max(1,round(layer.width*bw/w)),max(1,round(layer.height*bh/h))),Image.Resampling.LANCZOS)
+        result.append((layer,a["path"]))
+    return result
+
+def composite(base, layers, fraction):
+    out=base.convert("RGBA")
+    w,h=base.size
+    # Actor ordering is explicit, back to front; each independently transformed.
+    for layer,path in layers:
+        center,scale=pose(path,fraction)
+        rw,rh=max(1,round(layer.width*scale)),max(1,round(layer.height*scale))
+        actor=layer.resize((rw,rh),Image.Resampling.BICUBIC)
+        x,y=round(center[0]*w-rw/2),round(center[1]*h-rh/2)
+        if x+rw>0 and y+rh>0 and x<w and y<h:
+            out.alpha_composite(actor,(x,y))
+    return out.convert("RGB")
+
+def render(base_path,target,size,seconds,motion):
+    from .visual_asset import read_image
+    from .image_motion import _crop, FlowLayer
+    m=validate(motion)
+    if not 1.5<=seconds<=12:
+        raise ValueError("Layered scene requires 1.5–12 seconds")
+    with Image.open(base_path) as im: base=im.convert("RGB")
+    base.thumbnail((1920,1920),Image.Resampling.LANCZOS)
+    source=read_image(m["source"])
+    layers=sprites(source,m["actors"],base.size)
+    detail=read_image(m["detail_source"]) if m["detail_source"] else base
+    detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
+    flow=FlowLayer(detail,m["flow"]) if m["flow"] else None
+    outw,outh=size
+    scale=min(1,1920/max(size))
+    native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
+    frames=math.ceil(seconds*FPS)
+    cut=round(frames*m["cut_fraction"])
+    target=Path(target)
+    cmd=["ffmpeg","-y","-v","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{native[0]}x{native[1]}",
+         "-r",str(FPS),"-i","pipe:0","-vf","fps=30,format=yuv420p","-an","-c:v","libx264",
+         "-threads","2","-preset","veryfast","-crf","18",str(target)]
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
+        try:
+            for i in range(frames):
+                t=i/FPS
+                if i<cut:
+                    plate=composite(base,layers,min(1,i/max(1,cut-1)))
+                else:
+                    plate=detail.copy()
+                    if flow: flow.apply(plate,t)
+                    if m["detail_source"] is None:
+                        plate=composite(plate,layers,1)
+                shot=m["wide"] if i<cut else m["detail"]
+                f=i/max(1,cut-1) if i<cut else (i-cut)/max(1,frames-cut-1)
+                frame=_crop(plate,outw/outh,shot["focus"],shot["zoom"]*(1+.035*f),native)
+                proc.stdin.write(frame.tobytes())
+            proc.stdin.close()
+            err=proc.stderr.read()
+            if proc.wait(timeout=60): raise RuntimeError("Layered scene encoder failed: "+err.decode(errors="replace")[-500:])
+        except BaseException:
+            proc.kill();proc.wait();target.unlink(missing_ok=True);raise
+    return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
+            "actor_count":len(layers),"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow),
+            "detail_source_sha256":m["detail_source"]["sha256"] if m["detail_source"] else None,
+            "wide_source_dimensions":list(base.size),"detail_source_dimensions":list(detail.size),
+            "cut_seconds":round(cut/FPS,3),"native_size":list(native),"native_fps":FPS,"rendered_frames":frames,
+            "physical_simulation":False,"subject_motion_verified":False,"requires_human_review":True}

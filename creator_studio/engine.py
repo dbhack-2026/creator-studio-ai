@@ -730,7 +730,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             provided_evidence["motion"] = render_image_motion(
                 visual, motion_output, (w,h), length, scene["visual_asset"]["motion"])
             visual = motion_output
-            animated_graphic = "provided_image_region_motion"
+            animated_graphic = ("provided_image_layered_motion" if provided_evidence["motion"].get("effect")=="layered_scene"
+                                else "provided_image_region_motion")
         render_evidence = {}
         if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"

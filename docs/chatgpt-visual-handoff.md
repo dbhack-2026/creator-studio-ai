@@ -71,3 +71,40 @@ This is not fluid physics, a general-purpose object-animation model, or
 verified real-world subject motion. Requiring editorial review is intentional.
 Unrecognized or invalid direction fails rather than silently replacing the
 visual with a slide. For videos longer than 20 seconds, split into scenes.
+
+## Independent actor layers and matched detail plates
+
+An original image can now carry `motion.effect: "layered_scene"`. This is
+a separate local 2.5D compositing route, not a fluid simulation or a
+text-to-video model. Start with an original, reviewed clean background
+plate (e.g. a ChatGPT image edit that removes moving vehicles), then stage
+the original with the objects and an independently generated, visually
+matched detail keyframe. All three assets are SHA-256-verified.
+
+The motion object takes:
+- `source`: the staged original image with the actors (no nested motion).
+- `detail_source`: staged matched detail image or null to reuse the background.
+- `actors`: 1–6 layers in explicit back-to-front order, each with a
+  normalized source polygon and 2–8 path keyframes. Each keyframe has
+  `at` (0 to 1 over the wide shot), `center` (normalized canvas x/y),
+  and `scale` (0.25–2.5). Paths must span 0–1 and actually move.
+- `wide` and `detail`: each has normalized `focus` and `zoom` (1–2.8).
+- `cut_fraction`: 0.25–0.75 of the scene.
+- `flow`: optional existing directional_flow descriptor on the detail
+  plate, or null. Its region and direction control a separate mask effect.
+
+The renderer composites actual cutout pixels independently along each path,
+then cuts to the separate detail asset and animates its reviewed flow region.
+Native animation is sampled at 24 fps up to a 1920-pixel long edge. Source
+resolution is recorded separately; exporting in Full HD does not invent
+source detail. No external calls or arbitrary user paths occur in the render.
+There is no automatic matte extraction, 3D reconstruction, wheel rotation,
+occlusion modeling, or physical flow simulation. Bad paths, missing assets
+and invalid direction fail rather than silently becoming a card.
+
+The previous city scene is a proof of concept, not a topic-specific code
+path: new projects supply their own aligned clean plate, actor-containing
+source, hand-authored masks and trajectories, and matched detail. The human
+review must check perspective, occlusion, contact shadows, visual continuity
+and actual action. The professional gate is unchanged; the layered route
+does not earn verified-moving-footage credit simply from its metadata.
