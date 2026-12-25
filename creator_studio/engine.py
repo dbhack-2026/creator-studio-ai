@@ -437,6 +437,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             elif adaptive_route == "hybrid":
                 graphic = {k:v for k,v in graphic.items() if k != "motion"}
                 graphic["placement"] = "overlay"
+        provided_evidence = None
+        if scene.get("media_strategy") == "provided_image":
+            from .visual_asset import load
+            visual = folder/f"provided-{i:02}.png"
+            provided_evidence = load(scene["visual_asset"], visual, (w,h))
+            use_photo = True
+            asset_identity = "provided:" + provided_evidence["sha256"]
         overlay_requested = bool(graphic and graphic.get("placement") == "overlay")
         if (not graphic or overlay_requested) and spec["stock"] and scene["query"]:
             try:
@@ -730,6 +737,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                  **({"theme":spec["visual_theme"]} if spec.get("visual_theme") else {}))
         fallback_style = VISUALS[(i-1) % len(VISUALS)] if scene["visual"] == "auto" else scene["visual"]
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
+        if provided_evidence is not None:
+            visual_sources[-1].update(kind="provided_original_image", asset_provider="operator_handoff", asset_license="original",
+                composition_method="provided_image_camera", composition_id="provided:"+provided_evidence["sha256"],
+                provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=True)
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -738,7 +749,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if interval_evidence is not None:
             visual_sources[-1].update(source_start_seconds=source_start,
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
-        still_camera = None
+        still_camera = provided_evidence["camera"] if provided_evidence is not None else None
         if adaptive and use_photo:
             requested, reason = requested_camera(scene, length, bool(annotations))
             tight_crop = None
@@ -942,6 +953,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                              and (adaptive_route not in ("hybrid", "photo_explainer") or len(annotations) == len(graphic["labels"])))
                 visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason,
                     adaptive_attempts, photo_attempts))
+            elif scene["media_strategy"] == "provided_image":
+                fulfilled = kind == "provided_original_image" and provided_evidence is not None
             else:
                 fulfilled = (kind == "original_motion_graphic" if scene["media_strategy"] == "original_graphic"
                              else kind in ("stock_footage", "licensed_photo"))

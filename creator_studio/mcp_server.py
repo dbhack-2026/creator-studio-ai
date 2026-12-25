@@ -32,7 +32,8 @@ def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical"
 @mcp.tool()
 def create_video_from_plan(plan: dict[str, Any]) -> dict:
     """Submit a version 1 declarative scene plan; stable scene IDs, subject/action/setting,
-    narration, and per-scene stock, adaptive or original_graphic media strategy.
+    narration, and per-scene stock, adaptive, original_graphic or provided_image media strategy.
+    For provided_image, stage an original keyframe and supply the returned visual_asset; no stock fallback.
     Standalone sequence graphics optionally accept motion: stage_progression, rotation,
     separation, hinge_open or hinge_close for abstract schematic animation; never a literal subject reconstruction.
     Optional render_style: studio_3d requests local CPU-native abstract geometry;
@@ -58,6 +59,23 @@ def create_editorial_video(title: str, script: str, format: str="vertical",
     plan = plan_script(title, script, stock=stock, tts=tts, voice=voice,
                        format=format, production_profile="editorial_v1")
     return submit(plan)
+
+@mcp.tool()
+def prepare_visual_briefs(plan: dict[str, Any]) -> list[dict]:
+    """Return exact-scene creative briefs for ChatGPT or another human-directed image workflow.
+    No external API calls, publishing or automatic fact verification."""
+    from .visual_asset import briefs
+    return briefs(plan)
+
+@mcp.tool()
+def stage_original_image(image_base64: str, origin: str="chatgpt_generated",
+                         camera: str="push") -> dict:
+    """Local-only bounded image handoff. Supply base64 bytes of an original image
+    you have reviewed and are authorized to use. Returns a content-addressed
+    visual_asset for a scene with media_strategy provided_image.
+    Camera movement only; no claim of subject animation."""
+    from .visual_asset import stage_base64
+    return stage_base64(image_base64, origin, camera)
 
 @mcp.tool()
 def get_job_status(job_id:str)->dict:

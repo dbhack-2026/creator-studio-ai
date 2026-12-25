@@ -5,6 +5,7 @@ import re
 from .visual_strategy import GOALS
 from .direction_profile import validate_profile
 from .narration_asset import validate_asset
+from .visual_asset import validate_asset as validate_visual_asset
 from .assembly_direction import validate_style
 from .visual_theme import validate_theme
 from .pacing_direction import validate_pacing
@@ -13,7 +14,7 @@ from .production_profile import expand
 
 PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style", "quality_profile", "production_profile"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
-                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset"}
+                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset", "visual_asset"}
 
 
 def _text(value, field, maximum, required=True):
@@ -65,7 +66,7 @@ def compile_plan(plan, validate_legacy):
         action = _text(scene.get("action"), "action", 35)
         setting = _text(scene.get("setting"), "setting", 23)
         strategy = scene.get("media_strategy")
-        if strategy not in ("stock", "original_graphic", "adaptive"):
+        if strategy not in ("stock", "original_graphic", "adaptive", "provided_image"):
             raise ValueError("Unsupported media_strategy")
         query = f"{subject} {action} {setting}" if strategy in ("stock", "adaptive") else ""
         if strategy != "adaptive" and "visual_goal" in scene:
@@ -75,7 +76,12 @@ def compile_plan(plan, validate_legacy):
         raw = {"narration": _text(scene.get("narration"), "narration", 350),
                "heading": _text(scene.get("heading", ""), "heading", 100, False),
                "query": query, "visual": "auto"}
-        if strategy == "stock":
+        if strategy == "provided_image":
+            if "graphic" in scene or "visual_asset" not in scene:
+                raise ValueError("Provided image requires an exact visual asset and no graphic")
+        elif "visual_asset" in scene:
+            raise ValueError("Visual asset requires provided_image strategy")
+        elif strategy == "stock":
             if not plan.get("stock", False) or scene.get("graphic") is not None:
                 raise ValueError("Stock scene requires stock opt-in and no standalone graphic")
         else:
@@ -96,6 +102,7 @@ def compile_plan(plan, validate_legacy):
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
                              setting=setting, media_strategy=strategy,
                              **({"visual_goal": goal} if goal is not None else {}),
+                             **({"visual_asset": validate_visual_asset(scene["visual_asset"])} if strategy == "provided_image" else {}),
                              **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}
                                 if "narration_asset" in scene else {})))
     legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style", "quality_profile", "production_profile")},

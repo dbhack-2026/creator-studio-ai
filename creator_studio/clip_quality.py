@@ -129,6 +129,8 @@ def assess_clip(path, captions, spec, record):
             issue("stock_semantics_unverified", "review", "Verify the visual really depicts the requested subject and action.")
         if source.get("kind") == "licensed_photo":
             issue("still_photo", "review", "Check whether moving footage is needed.")
+    elif source.get("kind") == "provided_original_image":
+        issue("provided_image_editorial_review", "review", "Review semantic accuracy, framing and visual relevance; camera motion is not subject animation.")
     elif source.get("kind") == "original_motion_graphic":
         issue("standalone_graphic", "review", "Assess whether the graphic explains the narration rather than behaving like a slide.")
     if source.get("schematic_render_requested") == "studio_3d":

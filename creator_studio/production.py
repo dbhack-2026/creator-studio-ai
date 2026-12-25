@@ -109,6 +109,8 @@ def review_direction(plan, export):
             expected=None
         if source.get("kind")=="stock_footage" and (source.get("semantic_evidence") or {}).get("accepted") is True:
             status="admitted_moving_media"
+        elif source.get("kind")=="provided_original_image":
+            status="provided_image_review"
         elif source.get("kind")=="licensed_photo":
             status="contextual_still_review"
         elif expected=="studio_3d":

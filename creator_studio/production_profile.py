@@ -100,6 +100,7 @@ def review(plan, result, captions=None):
                      "narration_engine":source.get("narration_engine"),
                      "narration_timing":narration.get("timing_origin") or (source.get("speech_beat_evidence") or {}).get("method"),
                      "visual_kind":source.get("kind"),"composition_method":source.get("composition_method"),
+                     "provided_visual":source.get("provided_visual"),
                      "theme_evidence":source.get("visual_theme"),
                      "component_direction":component_evidence,
                      "composition_measurement":composition_measurement,
