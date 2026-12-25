@@ -12,6 +12,9 @@ def explainer_preference(scene, profile=None):
     from .causal_direction import plan
     if plan(scene, profile) is not None:
         return "conditional_explanation_preferred"
+    from .component_direction import plan as component_plan
+    if component_plan(scene, profile) is not None:
+        return "component_breakdown_preferred"
     if (scene.get("graphic") or {}).get("motion"):
         return "authored_mechanism_preferred"
     return None

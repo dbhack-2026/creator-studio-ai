@@ -21,7 +21,7 @@ from .editorial import review_shots, assess_presentation
 from .frame_motion import review_export_motion
 from .continuity import original_playback, review_original_continuity
 from .still_direction import requested_camera, camera_evidence, GATE_ZOOM
-from . import detail_cut, broll, speech_beats, quantitative_direction, causal_direction, narration_asset
+from . import detail_cut, broll, speech_beats, quantitative_direction, causal_direction, narration_asset, component_direction
 from .motion_selection import MotionSelectionBudget, select_verified_interval, select_verified_reframe
 from .semantic import SemanticVerifier, assess_image, requires_pixel_gate, assess_editorial_image, assess_editorial_clip
 from .visuals import VISUALS, draw_illustration
@@ -714,6 +714,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 spec["title"], scene.get("visual_goal", "explain_process"), (w,h), font, length, run, render_evidence, chunks=timings, timing_evidence=graphic_beats,
                 comparison=quantitative_direction.plan(scene, scene_profile),
                 causal=causal_direction.plan(scene, scene_profile),
+                components=component_direction.plan(scene, scene_profile),
                 direction_profile=scene_profile,theme=spec.get("visual_theme"),
                 pacing_style=spec.get("pacing_style") if adaptive else None)
         elif graphic and not overlay_requested:
@@ -768,6 +769,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             visual_sources[-1]["pacing_direction"] = render_evidence["pacing_direction"]
         if "quantitative_direction" in render_evidence:
             visual_sources[-1]["quantitative_direction"] = render_evidence["quantitative_direction"]
+        if "component_direction" in render_evidence:
+            visual_sources[-1]["component_direction"] = render_evidence["component_direction"]
         if "causal_direction" in render_evidence:
             visual_sources[-1]["causal_direction"] = render_evidence["causal_direction"]
         if animated_graphic and animated_graphic.startswith("schematic_"):

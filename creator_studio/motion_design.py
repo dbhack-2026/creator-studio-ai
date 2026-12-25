@@ -221,7 +221,7 @@ def overlay_graph(base_filter, overlays):
 
 
 
-def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, direction_profile=None, theme=None, pacing_style=None):
+def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, seconds, run, render_evidence=None, *, chunks=(), timing_evidence=None, comparison=None, causal=None, components=None, direction_profile=None, theme=None, pacing_style=None):
     """Animate narration-grounded phrases, not fabricated subject illustrations.
 
     Only use a relationship diagram for an actual comparison or explicit
@@ -276,6 +276,23 @@ def render_adaptive_graphic(path, graphic, narration, title, goal, size, font, s
             Path(path).unlink(missing_ok=True)
             if render_evidence is not None:
                 render_evidence["causal_direction"] = {"applied":False,"reason":"state_render_failed"}
+    if components is not None and not graphic.get("motion"):
+        from . import component_direction
+        import subprocess
+        try:
+            component_schedule = label_schedule(narration, components["phrases"], seconds,
+                                                chunks, first_at_zero=True)
+            method = component_direction.render(path, components, component_schedule["starts_seconds"],
+                                                size, font, seconds, run, _fit, theme=theme)
+            if timing_evidence is not None:
+                timing_evidence.update(component_schedule)
+            if render_evidence is not None:
+                render_evidence["component_direction"] = {**components,"applied":True,"timing":component_schedule}
+            return method
+        except (ValueError,OSError,RuntimeError,subprocess.SubprocessError,StopIteration):
+            Path(path).unlink(missing_ok=True)
+            if render_evidence is not None:
+                render_evidence["component_direction"] = {"applied":False,"reason":"component_render_or_timing_unavailable"}
     if graphic.get("motion"):
         if graphic.get("render_style") == "studio_3d":
             model, camera = graphic.get("studio_model"), graphic.get("studio_camera","fixed")

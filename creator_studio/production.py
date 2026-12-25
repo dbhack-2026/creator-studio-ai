@@ -15,7 +15,7 @@ from .visual_theme import THEMES
 from .pacing_direction import EDITORIAL_BEATS
 from .quality_recovery import MOTION_RECOVERY, refine_motion
 from .production_profile import EDITORIAL, review as review_production
-from . import causal_direction, quantitative_direction
+from . import causal_direction, quantitative_direction, component_direction
 
 
 def _asset(record):
@@ -99,6 +99,8 @@ def review_direction(plan, export):
             expected="animated_quantitative_comparison"
         elif causal is not None:
             expected="animated_conditional_"+causal["mode"]
+        elif component_direction.plan(scene,profile) is not None:
+            expected="animated_component_breakdown"
         elif graphic.get("render_style")=="studio_3d":
             expected="studio_3d"
         elif graphic.get("motion"):
@@ -122,6 +124,7 @@ def review_direction(plan, export):
                                      or (source.get("speech_beat_evidence") or {}).get("method"),
                      "reason": (source.get("causal_direction") or {}).get("reason")
                             or (source.get("quantitative_direction") or {}).get("reason")
+                            or (source.get("component_direction") or {}).get("reason")
                             or source.get("schematic_render_reason") or source.get("strategy_reason")})
     return {"profile":profile,"scenes":rows,
             "actual_method_counts":{method:sum(r["actual_method"]==method for r in rows)

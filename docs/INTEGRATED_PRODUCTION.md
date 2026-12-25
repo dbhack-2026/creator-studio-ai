@@ -1766,3 +1766,42 @@ order rather than random UUID ordering; legacy records retain their prior
 ordering. This demonstrates cross-module
 operation, not real-world semantic accuracy, professional narration or
 publishable quality.
+
+### Explicit part/whole visual composition
+
+Parent candidate fe1488777e110d2fdff6934faf7c62c7342c3733 passed
+Storage-free CI 51761141335 and Documentary preview 51761141333.
+
+Integrated direction (including editorial_v1) now recognizes a bounded
+affirmative single sentence of the form "A report consists of a summary
+and an appendix" or a three-item explicit enumeration. It chooses a
+part/whole diagram rather than generic narration typography or unverified
+stock. The subject and item labels are literal spoken phrases; ambiguous,
+negated, quantified, multi-clause, duplicate/overlapping labels and
+unsupported lists are conservatively excluded. Strict stock, explicit
+authored motion, comparisons, and non-integrated plans are unchanged.
+Only eligible adaptive clip fingerprints change, through the existing
+integrated explainer route identity.
+
+The renderer builds a container with two or three equal-size symbolic
+cards. It reveals each card at the existing narration schedule and
+settles its accent line without inferred physical positions, proportions,
+arrows or motion. Landscape uses a horizontal composition; portrait
+uses a vertical stack. The lower caption area remains clear. Timing
+uses measured chunk boundaries when available, with word offsets
+estimated inside a chunk, or estimated narration offsets otherwise.
+Every component needs at least 0.5 seconds of screen time. If the timing
+or renderer fails, the existing graphic fallback remains and the
+direction and production reviews explicitly report failure, not success.
+The rule is not semantic understanding, a physical illustration, or
+independent claim verification.
+
+Local actual renders on two unrelated scripts produced 4.121-second
+previews at 360p (landscape report and portrait network), using existing
+controlled PCM narration fixtures. Decoded frames verified new card
+appearance (mean RGB differences 37.73 and 31.69 in the last-card
+region) and a settled prior card. Full decoding, unchanged decoded
+narration hashes, caption bytes and literal caption content, selected
+review evidence, zero repeat renders and a forced failure fallback
+passed. These are technical composition tests, not artistic validation
+or professional narration.

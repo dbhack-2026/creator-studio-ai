@@ -85,6 +85,9 @@ def review(plan, result, captions=None):
         elif evidence:
             editorial.extend({"scene_id":sid,"code":i["code"]} for i in evidence.get("issues",[])
                              if i["severity"]=="review")
+        component_evidence=source.get("component_direction")
+        if component_evidence and component_evidence.get("applied") is not True:
+            editorial.append({"scene_id":sid,"code":"component_breakdown_fallback"})
         narration=source.get("narration_asset_evidence") or {}
         motion_recovery=report.get("motion_recovery") or {}
         recovery_selected=motion_recovery.get("candidate_version")==version and bool(version) and motion_recovery.get("status","").startswith("improved_")
@@ -94,6 +97,7 @@ def review(plan, result, captions=None):
                      "narration_timing":narration.get("timing_origin") or (source.get("speech_beat_evidence") or {}).get("method"),
                      "visual_kind":source.get("kind"),"composition_method":source.get("composition_method"),
                      "theme_evidence":source.get("visual_theme"),
+                     "component_direction":component_evidence,
                      "pacing_applied":bool(source.get("pacing_direction")),
                      "motion_recovery_status":motion_recovery.get("status"),
                      "recovered_version_selected":recovery_selected,
