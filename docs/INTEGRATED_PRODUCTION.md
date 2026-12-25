@@ -1713,3 +1713,56 @@ SRT and full export decode passed. Repeat production used zero new
 renders, and explicit approval of the original preserved that version.
 This is a technical recovery test, not a proof of natural narration,
 subject movement semantics or publishable quality.
+
+### Unified editorial production profile and selected-export receipt
+
+Parent candidate 582a225b5c0ee0f059405a8dc0bf34db8bc400f9 passed
+Storage-free CI 51746841007 and Documentary preview 51746840926.
+
+Use one persisted, optional Scene Plan v1 setting,
+`"production_profile": "editorial_v1"`, or the script production CLI:
+
+```sh
+python -m creator_studio.production --title "Your topic" --script script.txt \
+  --workspace ./work --format landscape --resolution 720 \
+  --production-profile editorial_v1
+```
+
+This local-only bundle resolves integrated narration/visual direction,
+midnight teal art direction, editorial beat pacing, bounded motion
+recovery and chapter-dip preview assembly. It does not enable stock
+discovery, Kokoro, paid services, optional music, or new model downloads.
+Configure those capabilities separately where supported; recorded narration
+assets remain supported. Explicit supported setting values (for example
+graphite amber) override the profile's corresponding defaults. Normal
+per-feature availability and acceptance guards remain in force. The
+expanded settings are persisted in production-plan.json; equivalent
+explicitly configured scenes retain the same clip fingerprints. To use
+approved hard-cut assembly, remove both the profile marker and assembly
+style from a copy of the expanded plan; approvals remain mandatory.
+
+production-result.json includes a production_review receipt referencing
+the actual selected clip versions and matching immutable review hashes,
+not discarded trials. Each scene records actual narration engine/timing
+evidence, visual composition, theme, applied pacing, recovery selection,
+incoming transition, and render count. The receipt reports missing or
+mismatching evidence, literal caption content loss, caption timeline and
+audio audit issues, duplicate visual candidates, and existing presentation
+proxies. The literal SRT comparison ignores whitespace/line wrapping and
+uses the existing caption sanitization; it does not establish spoken-word
+alignment or rendered glyph quality. Technical attention and editorial
+review remain separate. No status implies release readiness, publication
+or human approval.
+
+An actual four-scene 360p landscape integration test produced a 16.421 s
+preview using controlled local footage, existing PCM test narration and
+stubbed semantic admission: weak-to-strong footage recovery, directed
+detail typography, causal animation, quantitative comparison, and a
+chapter dip. Complete FFmpeg decoding, caption text coverage, audio audit
+and selected-version evidence passed. Repeat production rendered zero
+new clips and retained selected versions. New immutable clip records carry
+a generation timestamp so equal-priority fallback selection uses creation
+order rather than random UUID ordering; legacy records retain their prior
+ordering. This demonstrates cross-module
+operation, not real-world semantic accuracy, professional narration or
+publishable quality.

@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import time
 import uuid
 from pathlib import Path
 
@@ -79,6 +80,7 @@ def _input(plan, scene_id, resolution):
         raise ValueError("Scene not in plan")
     # Standalone clips never depend on the order or contents of other scenes.
     spec = {**normalized, "stock": normalized["stock"] and scene["media_strategy"] in ("stock", "adaptive"), "scenes": [scene]}
+    spec.pop("production_profile", None)  # resolved setting values already bind identity
     spec.pop("quality_profile", None)  # selection policy only
     spec.pop("assembly_style", None)  # assembly direction never invalidates clip input
     from .pacing_direction import eligible
@@ -148,12 +150,14 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
     version = uuid.uuid4().hex
     folder = _safe_child(scene, version, _VERSION)
     folder.mkdir()
+    started_ns = time.time_ns()
     try:
         result = (render(spec, folder, resolution, exclude_assets=exclude_assets)
                   if exclude_assets else render(spec, folder, resolution))
         evidence = result["visual_sources"][0]
         record = {"schema_version": 1, "scene_id": scene_id, "version": version,
                   "input_sha256": fingerprint, "resolution": resolution, "evaluation_required": True,
+                  "render_started_ns": started_ns,
                   "video_sha256": _sha(folder / "final.mp4"),
                   "captions_sha256": _sha(folder / "captions.srt"),
                   "quality": result["quality"], "visual_source": evidence,
@@ -243,6 +247,10 @@ def clip_status(plan, workspace, resolution=360):
                 except (OSError, ValueError, KeyError):
                     rows.append({"version": entry.name, "approved": False, "matches_plan": False,
                                  "status": "unreadable_or_modified"})
+        # Stable generation order for equal-quality versions. UUID sorting
+        # alone can replace the retained first fallback on the next run.
+        # Legacy records have no timestamp and retain their prior order.
+        rows.sort(key=lambda r: r["render_started_ns"] if type(r.get("render_started_ns")) is int else 0)
         result[scene_id] = rows
     return result
 
@@ -287,7 +295,7 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         raise ValueError("Select exactly one approved version per scene")
     style = normalized.get("assembly_style")
     if style and not draft:
-        raise ValueError("Chapter transition assembly is preview-only; remove assembly_style for approved hard cuts")
+        raise ValueError("Chapter transition assembly is preview-only; remove assembly_style and production_profile for approved hard cuts")
     selected, entries, cursor = [], [], 0.
     w, h = ((resolution, resolution*16//9) if normalized["format"] == "vertical"
             else (resolution*16//9, resolution))

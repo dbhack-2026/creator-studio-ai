@@ -265,7 +265,7 @@ def explicit_multi_actor_model(narration):
 
 
 def plan_script(title: str, script: str, *, stock=False, tts="espeak",
-                voice="bm_george", format="vertical", direction_profile=None) -> dict:
+                voice="bm_george", format="vertical", direction_profile=None, production_profile=None) -> dict:
     """Convert a user-authored English script into the existing adaptive contract.
 
     This is deterministic, not factual research or a language model. All
@@ -283,7 +283,9 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
     if type(stock) is not bool:
         raise ValueError("stock must be boolean")
 
-    direction_profile = validate_profile(direction_profile)
+    from .production_profile import expand
+    settings=expand({"production_profile":production_profile,"direction_profile":direction_profile})
+    direction_profile = validate_profile(settings.get("direction_profile"))
     measured_profile = speech_beats.enabled({"media_strategy": "adaptive"}, direction_profile)
 
     def labels_for(text):
@@ -435,4 +437,5 @@ def plan_script(title: str, script: str, *, stock=False, tts="espeak",
                        "visual_goal":goal, "graphic":graphic})
     return validate({"schema_version":1,"title":title,"scenes":scenes,
                      "stock":stock,"tts":tts,"voice":voice,"format":format,
-                     **({"direction_profile":direction_profile} if direction_profile else {})})
+                     **({"direction_profile":direction_profile} if direction_profile else {}),
+                     **({"production_profile":production_profile} if production_profile else {})})
