@@ -1,7 +1,7 @@
 """Local, exact-scene handoff for operator/ChatGPT-created image keyframes.
 
 No network, external API, arbitrary paths from MCP or text-card fallback.
-Camera treatment is not subject animation or independent semantic verification.
+Camera treatment and directed region effects are not independent semantic verification or physical simulation.
 """
 import base64
 import binascii
@@ -24,7 +24,7 @@ CAMERAS = ("push", "pull", "fixed")
 def validate_asset(asset):
     if cloud_mode():
         raise ValueError("Provided images are local-only")
-    if not isinstance(asset, dict) or set(asset) != {"file", "sha256", "origin", "camera"}:
+    if not isinstance(asset, dict) or not {"file", "sha256", "origin", "camera"} <= set(asset) or set(asset) - {"file","sha256","origin","camera","motion"}:
         raise ValueError("Invalid visual asset fields")
     name, digest = asset["file"], asset["sha256"]
     if not isinstance(name, str) or not re.fullmatch(r"[0-9a-f]{64}\.(png|jpg)", name):
@@ -35,7 +35,11 @@ def validate_asset(asset):
         raise ValueError("Only operator-attested original images are admitted")
     if asset["camera"] not in CAMERAS:
         raise ValueError("Unsupported keyframe camera treatment")
-    return dict(asset)
+    result = dict(asset)
+    if "motion" in asset:
+        from .image_motion import validate_motion
+        result["motion"] = validate_motion(asset["motion"])
+    return result
 
 
 def _root():

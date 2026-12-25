@@ -46,3 +46,28 @@ scene assets. A moving camera over a still is not object animation and does
 not satisfy the professional motion gate. Extend handoff only when actual
 source assets can be safely transferred to the target runtime. No YouTube
 publishing, paid API calls, or automatic editorial approval.
+
+## Region-directed 2.5D motion
+
+A reviewed `visual_asset` can optionally include a `motion` object with:
+
+- `effect: "directional_flow"`
+- `polygon`: 3–12 normalized convex source-image points, fitted to the
+  visible material rather than its housing or background
+- `direction`: two signed normalized components in source-image x/y axes
+- `focus`: normalized source-image point for a motivated close-up
+- `zoom`: 1.2–2.4 detail magnification
+- `cut_fraction`: 0.25–0.65 of the narration duration
+
+The local renderer streams bounded frames with directional texture
+displacement and advection-like particles restricted to the polygon, then
+cuts from the wide composition to the focused detail. Input identity includes
+the motion direction. The produced motion receipt states the actual cut,
+native resolution and rendered frame count. Downstream job output can remain
+1080 × 1920 while animation is sampled natively at up to 1280 pixels on its
+long edge and 24 fps.
+
+This is not fluid physics, a general-purpose object-animation model, or
+verified real-world subject motion. Requiring editorial review is intentional.
+Unrecognized or invalid direction fails rather than silently replacing the
+visual with a slide. For videos longer than 20 seconds, split into scenes.

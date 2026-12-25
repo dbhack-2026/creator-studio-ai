@@ -73,7 +73,7 @@ def stage_original_image(image_base64: str, origin: str="chatgpt_generated",
     """Local-only bounded image handoff. Supply base64 bytes of an original image
     you have reviewed and are authorized to use. Returns a content-addressed
     visual_asset for a scene with media_strategy provided_image.
-    Camera movement only; no claim of subject animation."""
+    Camera movement by default; optional visual_asset.motion declares an authored region effect and detail cut. No claim of physical simulation."""
     from .visual_asset import stage_base64
     return stage_base64(image_base64, origin, camera)
 

@@ -137,8 +137,11 @@ def review(plan, result, captions=None):
             editorial.append({"code":"caption_readability_proxy_attention"})
         if (export.get("audio_audit") or {}).get("passes") is not True:
             technical.append({"code":"export_audio_mastering_attention"})
-        if (export.get("duplicate_review") or {}).get("repeat_candidate_count",0)>0:
+        repeat_count=(export.get("duplicate_review") or {}).get("repeat_candidate_count")
+        if type(repeat_count) is int and repeat_count>0:
             editorial.append({"code":"duplicate_visual_candidates"})
+        elif repeat_count is None and len(export.get("clips",[]))>1:
+            editorial.append({"code":"duplicate_visual_evidence_unavailable"})
         timeline=[{**c.get("visual_source",{}),"duration_seconds":c.get("duration_seconds")}
                   for c in export["clips"]]
         engines={s.get("narration_engine") or "unknown" for s in timeline}

@@ -716,6 +716,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
+        if provided_evidence is not None and scene["visual_asset"].get("motion"):
+            from .image_motion import render as render_image_motion
+            motion_output = folder / f"provided-motion-{i:02}.mp4"
+            provided_evidence["motion"] = render_image_motion(
+                visual, motion_output, (w,h), length, scene["visual_asset"]["motion"])
+            visual = motion_output
+            animated_graphic = "provided_image_region_motion"
         render_evidence = {}
         if graphic and not overlay_requested and (adaptive or graphic.get("motion")):
             visual = folder/f"graphic-{i:02}.mp4"
@@ -739,8 +746,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         visual_sources.append({**selection_evidence(selected_match, fallback_style=fallback_style), "semantic_evidence": semantic_evidence, "query": scene["query"], "asset_subject": asset_subject if isinstance(asset_subject, str) else None, "asset_identity": asset_identity, "scene_index": i-1, "animated_3d": bool(use_stock and selected_studio), "kind": "original_3d" if (use_photo or use_stock) and selected_studio else "original_illustration" if use_photo and selected_original else "stock_footage" if use_stock else "licensed_photo" if use_photo else "editorial_illustration"})
         if provided_evidence is not None:
             visual_sources[-1].update(kind="provided_original_image", asset_provider="operator_handoff", asset_license="original",
-                composition_method="provided_image_camera", composition_id="provided:"+provided_evidence["sha256"],
-                provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=True)
+                composition_method=animated_graphic or "provided_image_camera", composition_id="provided:"+provided_evidence["sha256"],
+                provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=not bool(provided_evidence.get("motion")))
+            if provided_evidence.get("motion"):
+                visual_sources[-1]["authored_cut_seconds"] = provided_evidence["motion"]["cut_seconds"]
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -749,7 +758,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         if interval_evidence is not None:
             visual_sources[-1].update(source_start_seconds=source_start,
                 source_edit_seconds=length, source_interval_attempts=interval_evidence)
-        still_camera = provided_evidence["camera"] if provided_evidence is not None else None
+        still_camera = ("fixed" if provided_evidence.get("motion") else provided_evidence["camera"]) if provided_evidence is not None else None
         if adaptive and use_photo:
             requested, reason = requested_camera(scene, length, bool(annotations))
             tight_crop = None

@@ -59,6 +59,25 @@ class VisualAssetTests(unittest.TestCase):
             load(self.asset,self.root/"output.png",(360,640))
         self.assertFalse((self.root/"output.png").exists())
 
+    def test_directed_motion_is_executed_by_production(self):
+        plan=copy.deepcopy(self.plan)
+        plan["scenes"][0]["visual_asset"]["motion"]={
+            "effect":"directional_flow","polygon":[[.2,.2],[.8,.2],[.8,.42],[.2,.42]],
+            "direction":[1,0],"focus":[.5,.33],"zoom":1.8,"cut_fraction":.4}
+        self.assertNotEqual(_input(plan,"water",360)[1],_input(self.plan,"water",360)[1])
+        def speech(text,path,*args,**kwargs):
+            run(["ffmpeg","-v","error","-y","-f","lavfi","-i","sine=frequency=500:duration=2.4",
+                 "-ar","24000",str(path)])
+            return []
+        with patch("creator_studio.engine.speak",side_effect=speech):
+            report=produce_plan(plan,self.root/"animated",360)
+        self.assertEqual(report["status"],"preview_ready")
+        clip=report["preview"]["clips"][0]["visual_source"]
+        self.assertEqual(clip["composition_method"],"provided_image_region_motion")
+        self.assertEqual(clip["provided_visual"]["motion"]["method"],"masked_texture_and_directed_particles")
+        self.assertFalse(clip["provided_visual"]["motion"]["physical_simulation"])
+        self.assertFalse(report["editorially_verified"])
+
     def test_actual_production_uses_supplied_visual(self):
         def speech(text,path,*args,**kwargs):
             run(["ffmpeg","-v","error","-y","-f","lavfi","-i","sine=frequency=500:duration=2",
