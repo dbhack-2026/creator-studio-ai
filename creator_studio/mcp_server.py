@@ -32,7 +32,8 @@ def create_video(title: str, scenes: list[dict[str,Any]], format: str="vertical"
 @mcp.tool()
 def create_video_from_plan(plan: dict[str, Any]) -> dict:
     """Submit a version 1 declarative scene plan; stable scene IDs, subject/action/setting,
-    narration, and per-scene stock, adaptive, original_graphic or provided_image media strategy.
+    narration, and per-scene stock, adaptive, original_graphic, provided_image or cinematic_scene media strategy.
+    Local cinematic_scene accepts explicit {model: pipe_flow, flow_speed: 0.5–2, cut_fraction: 0.3–0.7}; requires Blender and never substitutes a still.
     For provided_image, stage an original keyframe and supply the returned visual_asset; no stock fallback.
     Standalone sequence graphics optionally accept motion: stage_progression, rotation,
     separation, hinge_open or hinge_close for abstract schematic animation; never a literal subject reconstruction.

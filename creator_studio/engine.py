@@ -716,6 +716,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
         elif overlay_requested:
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
+        cinematic_evidence = None
+        if scene.get("media_strategy") == "cinematic_scene":
+            from .cinematic_scene import render as render_cinematic, identity as cinematic_identity
+            visual = folder/f"cinematic-{i:02}.mp4"
+            cinematic_evidence = render_cinematic(visual, (w,h), length, scene["cinematic_scene"], run)
+            use_stock = True  # feed real video frames through existing segment path
+            animated_graphic = "full_frame_animated_3d_scene"
+            asset_identity = cinematic_identity(scene["cinematic_scene"])
         if provided_evidence is not None and scene["visual_asset"].get("motion"):
             from .image_motion import render as render_image_motion
             motion_output = folder / f"provided-motion-{i:02}.mp4"
@@ -750,6 +758,11 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=not bool(provided_evidence.get("motion")))
             if provided_evidence.get("motion"):
                 visual_sources[-1]["authored_cut_seconds"] = provided_evidence["motion"]["cut_seconds"]
+        if cinematic_evidence is not None:
+            visual_sources[-1].update(kind="original_3d", asset_provider="local_cinematic_scene",
+                asset_license="original", animated_3d=True, composition_method=animated_graphic,
+                composition_id=asset_identity, cinematic_scene=cinematic_evidence,
+                authored_cut_seconds=cinematic_evidence["cut_seconds"], subject_motion_verified=False)
         if motion_selection is not None:
             visual_sources[-1]["motion_selection"]={**motion_selection,"alternatives_attempted":alternatives}
         crop_anchor = (semantic_evidence or {}).get("crop_anchor",.5) if use_stock else .5
@@ -962,6 +975,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                              and (adaptive_route not in ("hybrid", "photo_explainer") or len(annotations) == len(graphic["labels"])))
                 visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason,
                     adaptive_attempts, photo_attempts))
+            elif scene["media_strategy"] == "cinematic_scene":
+                fulfilled = kind == "original_3d" and cinematic_evidence is not None
             elif scene["media_strategy"] == "provided_image":
                 fulfilled = kind == "provided_original_image" and provided_evidence is not None
             else:
