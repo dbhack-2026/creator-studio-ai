@@ -7,7 +7,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.fastmcp import FastMCP
 from .engine import search_stock
 from .jobs import submit,status
-from .planner import plan_story
+from .planner import plan_story, plan_script
 
 origin=os.getenv("CREATOR_ORIGIN","")
 security=None
@@ -46,6 +46,17 @@ def create_video_from_plan(plan: dict[str, Any]) -> dict:
     Falls back to 2D when disabled or outside budget. No publishing."""
     if plan.get("schema_version") != 1:
         raise ValueError("Provide scene plan schema_version 1")
+    return submit(plan)
+
+@mcp.tool()
+def create_editorial_video(title: str, script: str, format: str="vertical",
+                           voice: str="bm_george", tts: str="kokoro", stock: bool=False) -> dict:
+    """Local-only Full HD editorial preview from any supplied script.
+    Uses the same independently revised clip pipeline as scene-plan jobs.
+    Draft planning is deterministic; factual research and human review remain separate.
+    Stock discovery is opt-in. Never publishes."""
+    plan = plan_script(title, script, stock=stock, tts=tts, voice=voice,
+                       format=format, production_profile="editorial_v1")
     return submit(plan)
 
 @mcp.tool()

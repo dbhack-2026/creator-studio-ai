@@ -48,6 +48,9 @@ def _worker(job_id, folder, spec):
             if code:
                 raise RuntimeError("Render worker failed; inspect server logs")
             result=json.loads((folder/"result.json").read_text())
+        elif spec.get("production_profile") == "editorial_v1":
+            from .production_job import render_job
+            result = render_job(spec,folder)
         else:
             result = render(spec,folder)
         atomic_json(folder/"status.json",{"id":job_id,"state":"completed","result":result,
@@ -81,3 +84,4 @@ def submit(spec: dict) -> dict:
             atomic_json(folder/"status.json",{"id":job_id,"state":"failed","error":"Worker unavailable"})
             raise
     return {"id":job_id,"state":"queued"}
+

@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "title": "The hidden infrastructure beneath your city",
+  "format": "vertical",
+  "tts": "kokoro",
+  "voice": "bm_george",
+  "stock": true,
+  "production_profile": "editorial_v1",
+  "scenes": [
+    {"scene_id":"hook","heading":"Under your feet","narration":"Look at any busy city street. Beneath the traffic, another world is quietly keeping daily life running.","subject":"city street traffic","action":"moving","setting":"urban street","media_strategy":"adaptive","visual_goal":"show_action","graphic":{"layout":"sequence","labels":["busy city street","daily life running"]}},
+    {"scene_id":"water","heading":"Water arrives","narration":"Turn on a tap and water arrives. A network of pipes, pumps, and storage facilities carries drinking water to buildings.","subject":"water distribution pipes","action":"carrying water","setting":"water utility","media_strategy":"adaptive","visual_goal":"show_action","graphic":{"layout":"sequence","labels":["network of pipes","drinking water"]}},
+    {"scene_id":"flow","heading":"Follow the water","narration":"First water leaves treatment, then water moves through pipes, and finally water reaches buildings across the city.","subject":"water distribution","action":"flowing through pipes","setting":"city","media_strategy":"original_graphic","graphic":{"layout":"sequence","labels":["First water leaves treatment","then water moves through pipes","finally water reaches buildings"],"motion":"stage_progression"}},
+    {"scene_id":"wastewater","heading":"A separate journey","narration":"After you use that water, sewer lines collect wastewater from connected buildings and carry it toward a treatment plant.","subject":"sewer pipes wastewater","action":"flowing","setting":"treatment plant","media_strategy":"adaptive","visual_goal":"show_action","graphic":{"layout":"sequence","labels":["sewer lines collect wastewater","treatment plant"]}},
+    {"scene_id":"compare","heading":"Two directions","narration":"Drinking water travels toward your home, whereas wastewater travels away from it. They serve very different purposes.","subject":"water and wastewater","action":"flow in networks","setting":"urban infrastructure","media_strategy":"adaptive","visual_goal":"compare","graphic":{"layout":"comparison","labels":["toward your home","away from it"]}},
+    {"scene_id":"maintenance","heading":"The hidden work","narration":"Keeping this system working takes constant attention. Pipes age, materials deteriorate, and utility workers maintain the network.","subject":"water utility workers","action":"repairing water pipes","setting":"city street","media_strategy":"adaptive","visual_goal":"show_action","graphic":{"layout":"sequence","labels":["Pipes age","maintain the network"]}},
+    {"scene_id":"close","heading":"See the city differently","narration":"The next time you turn a tap, remember the hidden city beneath your feet. Infrastructure makes ordinary moments possible.","subject":"city buildings","action":"street activity","setting":"urban skyline","media_strategy":"adaptive","visual_goal":"show_action","graphic":{"layout":"sequence","labels":["hidden city beneath","ordinary moments possible"]}}
+  ]
+}

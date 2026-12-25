@@ -1,0 +1,118 @@
+name: Editorial job pilot
+"on":
+  push:
+    branches: ['candidate/**']
+    paths: ['examples/infrastructure-pilot.json', '.github/workflows/production-pilot.yml']
+  workflow_dispatch:
+    inputs:
+      deliver_demo:
+        description: 'Owner authorizes temporary non-sensitive pilot artifact'
+        type: boolean
+        default: false
+      free_storage_verified:
+        description: 'Free storage verified and prior demos removed'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: creator-editorial-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CREATOR_CLOUD: '0'
+      CREATOR_STUDIO_ANIMATE: '1'
+      CREATOR_SUBJECT_MOTION: '1'
+      CREATOR_STUDIO_EXTENDED_MOTION: '1'
+      CREATOR_STUDIO_ADAPTIVE_DURATION: '1'
+      CREATOR_MOTION_SELECTION: '1'
+      CREATOR_INTERVAL_SELECTION: '1'
+      CREATOR_REFRAME_SELECTION: '1'
+      CREATOR_CONTINUOUS_ORIGINAL_MOTION: '1'
+      CREATOR_PREFER_STUDIO_MOTION: '0'
+      CREATOR_COMMONS: '1'
+      CREATOR_COMMONS_LICENSE_DISCOVERY: '1'
+      CREATOR_COMMONS_REFERENCES: '1'
+      CREATOR_COMMONS_VERIFIED_SEARCH: '1'
+      CREATOR_ARCHIVE: '1'
+      CREATOR_OPENVERSE: '1'
+      CREATOR_REMOTION_FREE_LICENSE: '1'
+      PIP_NO_CACHE_DIR: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends espeak-ng libsndfile1 ffmpeg fonts-dejavu-core blender
+      - run: python -m pip install --no-cache-dir torch==2.15.0+cpu --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install --no-cache-dir -r requirements-kokoro.txt
+      - name: Provision pinned semantic checkpoint
+        env:
+          HF_HOME: ${{ runner.temp }}/semantic-model
+        run: |
+          python -m pip install --no-cache-dir transformers==4.49.0 huggingface-hub==0.29.3
+          python - <<'PY'
+          import os
+          from huggingface_hub import snapshot_download
+          root = snapshot_download('laion/CLIP-ViT-B-32-laion2B-s34B-b79K', revision='1a25a446712ba5ee05982a381eed697ef9b435cf', allow_patterns=['*.json','*.txt','*.safetensors'], max_workers=2)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write('CREATOR_SEMANTIC_MODEL=' + root + '\n')
+          PY
+      - name: Full HD render through the platform job engine
+        env:
+          HF_HOME: ${{ runner.temp }}/kokoro-models
+          CREATOR_DATA: ${{ runner.temp }}/pilot-data
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+        run: python -m creator_studio.production_job --plan examples/infrastructure-pilot.json --workspace "$RUNNER_TEMP/editorial-pilot"
+      - name: Verify full export and actual selected clip evidence
+        run: |
+          python - <<'PY'
+          import os, json, subprocess
+          from pathlib import Path
+          from creator_studio.quality import inspect_export, inspect_audio
+          p = Path(os.environ["RUNNER_TEMP"]) / "editorial-pilot"
+          video = p / "final.mp4"
+          report = json.loads((p / "result.json").read_text())
+          review = report["production_review"]
+          export = inspect_export(video, 1080, 1920)
+          print("Export:", export)
+          print("Selected clips:", review["selected_scenes"])
+          print("Technical findings:", review["technical_findings"])
+          print("Editorial findings:", review["editorial_findings"])
+          assert 30 <= export["duration"] <= 75, "Unexpected pilot duration"
+          assert len(report["selected_versions"]) == 7
+          assert review["caption_content_matches_script"] is True
+          assert inspect_audio(video)["passes"], "Audio quality gate"
+          assert all(s["narration_engine"] == "kokoro" for s in review["selected_scenes"]), "Neural narration fallback"
+          assert not review["technical_findings"], review["technical_findings"]
+          assert not report["published"] and not report["editorially_verified"]
+          subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(video),"-f","null","-"],check=True,timeout=120)
+          PY
+      - name: Check explicit free delivery authorization and bounded file size
+        if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
+        env:
+          FREE_STORAGE_VERIFIED: ${{ inputs.free_storage_verified }}
+        run: |
+          test "$FREE_STORAGE_VERIFIED" = true
+          test "$(stat -c%s "$RUNNER_TEMP/editorial-pilot/final.mp4")" -le 25000000
+      - name: Deliver opted-in preview
+        if: github.event_name == 'workflow_dispatch' && inputs.deliver_demo
+        uses: actions/upload-artifact@v4
+        with:
+          name: creator-studio-editorial-pilot
+          path: ${{ runner.temp }}/editorial-pilot/final.mp4
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+      - name: Clean temporary assets
+        if: always()
+        run: rm -rf -- "$RUNNER_TEMP/editorial-pilot" "$RUNNER_TEMP/pilot-data" "$RUNNER_TEMP/kokoro-models" "$RUNNER_TEMP/semantic-model"
