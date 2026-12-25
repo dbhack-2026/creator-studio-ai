@@ -52,7 +52,7 @@ def _diversify(plan, root, scene_id, report, used, resolution):
         new_source = row.get("visual_source", {})
         old_verified = (old_source.get("semantic_evidence") or {}).get("accepted") is True
         new_verified = (new_source.get("semantic_evidence") or {}).get("accepted") is True
-        return (row.get("matches_plan", True) and not row.get("quality_recovery_from") and _asset(row) is not None
+        return (row.get("matches_plan", True) and not row.get("quality_recovery_from") and not row.get("composition_recovery_from") and _asset(row) is not None
                 and not (_asset_ids(row) & used) and row.get("media_request_fulfilled") is True
                 and new_source.get("kind") == old_source.get("kind")
                 and (not old_verified or new_verified))
@@ -145,6 +145,9 @@ def produce_plan(plan, workspace, resolution=360, *, original_score=False):
         report = improve_clip(plan, root, scene_id, resolution)
         if plan.get("quality_profile"):
             report = refine_motion(plan,root,scene_id,report,used,resolution)
+        if plan.get("production_profile"):
+            from .composition_recovery import refine_composition
+            report=refine_composition(plan,root,scene_id,report,resolution)
         if plan["stock"]:
             report = _diversify(plan, root, scene_id, report, used, resolution)
         reports[scene_id] = report

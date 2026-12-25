@@ -59,6 +59,15 @@ def plan(scene, profile=None):
     return parse(scene["narration"])
 
 
+def component_boxes(size,count):
+    w,h=size
+    if h>w:
+        slot=.36/count
+        return [(w*.13,h*(.28+i*slot),w*.87,h*(.28+(i+1)*slot-.022)) for i in range(count)]
+    slot=.76/count
+    return [(w*(.12+i*slot),h*.34,w*(.12+(i+1)*slot-.025),h*.58) for i in range(count)]
+
+
 def render(path, direction, starts, size, font, seconds, run, fit, *, theme=None):
     items = direction["components"]
     if (len(starts)!=len(items)+1 or starts[0]!=0
@@ -78,12 +87,7 @@ def render(path, direction, starts, size, font, seconds, run, fit, *, theme=None
                         radius=max(5,u//28),outline=colors["muted"],width=max(1,u//150))
     # Equal-size symbolic cards convey membership, not relative size, flow,
     # physical location, or an independently verified factual claim.
-    if h>w:
-        slot=.36/len(items)
-        boxes=[(w*.13,h*(.28+i*slot),w*.87,h*(.28+(i+1)*slot-.022)) for i in range(len(items))]
-    else:
-        slot=.76/len(items)
-        boxes=[(w*(.12+i*slot),h*.34,w*(.12+(i+1)*slot-.025),h*.58) for i in range(len(items))]
+    boxes=component_boxes(size,len(items))
     fps=min(12,max(1,int(360/max(seconds,.1))))
     with tempfile.TemporaryDirectory(prefix="component-breakdown-",dir=Path(path).parent) as temp:
         for n in range(math.ceil(seconds*fps)):

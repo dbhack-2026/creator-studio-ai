@@ -97,6 +97,7 @@ class ComponentTests(unittest.TestCase):
                     self.assertFalse(ev["physical_geometry_verified"])
                     self.assertEqual(after["direction_review"]["scenes"][0]["status"],"planned_treatment_rendered")
                     self.assertTrue(after["production_review"]["selected_scenes"][0]["component_direction"]["applied"])
+                    self.assertEqual(after["production_review"]["selected_scenes"][0]["composition_measurement"]["status"],"all_reveals_detected")
                     self.assertTrue(after["production_review"]["caption_content_matches_script"])
                     self.assertEqual(produce_plan(directed,work)["new_renders"],0)
                     p=work/after["preview_path"]; old=work/before["preview_path"]

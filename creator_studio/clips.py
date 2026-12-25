@@ -131,11 +131,14 @@ def _checked(root, scene_id, version):
     return folder, record
 
 
-def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(), quality_recovery_from=None):
+def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(), quality_recovery_from=None, composition_recovery_from=None):
     """Always create a new immutable version; do not overwrite approved clips."""
     root = _workspace(workspace)
     if quality_recovery_from is not None and (not isinstance(quality_recovery_from,str) or not _VERSION.fullmatch(quality_recovery_from) or not exclude_assets):
         raise ValueError("Invalid quality recovery reference")
+    if composition_recovery_from is not None and (not isinstance(composition_recovery_from,str)
+            or not _VERSION.fullmatch(composition_recovery_from) or quality_recovery_from or exclude_assets):
+        raise ValueError("Invalid composition recovery reference")
     if os.getenv("CREATOR_LOCAL_MUSIC"):
         raise ValueError("Clip versions do not support per-clip background music; mix music after assembly")
     spec, fingerprint = _input(plan, scene_id, resolution)
@@ -172,6 +175,8 @@ def render_clip(plan, workspace, scene_id, resolution=360, *, exclude_assets=(),
             record["asset_exclusions"] = list(exclude_assets)
         if quality_recovery_from is not None:
             record["quality_recovery_from"] = quality_recovery_from
+        if composition_recovery_from is not None:
+            record["composition_recovery_from"] = composition_recovery_from
         # Keep only review video, captions, result and immutable version metadata.
         for path in folder.iterdir():
             if path.name not in {"final.mp4", "captions.srt", "result.json", "clean.mp4"} and path.is_file():
@@ -212,6 +217,9 @@ def _enforce_evaluation(folder, record):
         if any(evaluation.get(k) != record[k] for k in
                ("scene_id", "version", "input_sha256", "video_sha256", "captions_sha256")):
             raise ValueError("Clip evaluation is stale")
+        if ("composition" in evaluation.get("measurements",{})
+                and evaluation.get("clean_video_sha256") != record.get("clean_video_sha256")):
+            raise ValueError("Clip composition evaluation is stale")
         if evaluation.get("status") != "review_required":
             raise ValueError("Clip has blocking quality findings")
 

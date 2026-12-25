@@ -77,7 +77,9 @@ def review(plan, result, captions=None):
         evidence=next((r for r in reversed(report.get("reviews",[]))
                        if r.get("version")==version and clip
                        and all(r.get(k)==clip.get(k) for k in
-                               ("input_sha256","video_sha256","captions_sha256"))),None)
+                               ("input_sha256","video_sha256","captions_sha256"))
+                       and ("composition" not in r.get("measurements",{}) or
+                            r.get("clean_video_sha256")==clip.get("clean_video_sha256"))),None)
         if not version:
             technical.append({"scene_id":sid,"code":"no_selected_clip"})
         elif export and (clip.get("version")!=version or not evidence or evidence.get("status")!="review_required"):
@@ -89,6 +91,8 @@ def review(plan, result, captions=None):
         if component_evidence and component_evidence.get("applied") is not True:
             editorial.append({"scene_id":sid,"code":"component_breakdown_fallback"})
         narration=source.get("narration_asset_evidence") or {}
+        composition_recovery=report.get("composition_recovery") or {}
+        composition_measurement=(evidence or {}).get("measurements",{}).get("composition")
         motion_recovery=report.get("motion_recovery") or {}
         recovery_selected=motion_recovery.get("candidate_version")==version and bool(version) and motion_recovery.get("status","").startswith("improved_")
         rows.append({"scene_id":sid,"selected_version":version,
@@ -98,6 +102,8 @@ def review(plan, result, captions=None):
                      "visual_kind":source.get("kind"),"composition_method":source.get("composition_method"),
                      "theme_evidence":source.get("visual_theme"),
                      "component_direction":component_evidence,
+                     "composition_measurement":composition_measurement,
+                     "composition_recovery":composition_recovery,
                      "pacing_applied":bool(source.get("pacing_direction")),
                      "motion_recovery_status":motion_recovery.get("status"),
                      "recovered_version_selected":recovery_selected,

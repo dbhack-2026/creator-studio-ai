@@ -1805,3 +1805,48 @@ narration hashes, caption bytes and literal caption content, selected
 review evidence, zero repeat renders and a forced failure fallback
 passed. These are technical composition tests, not artistic validation
 or professional narration.
+
+### Decoded component reveal audit and selective repair
+
+Parent candidate e847c68777c1262e1ddf425485de9dd5d75df934 passed
+Storage-free CI 51764457066 and Documentary preview 51764457075.
+
+The local integrated component treatment now has a scene-level pixel
+audit independent of the renderer's success flag. It samples the
+immutable caption-free video plate before and after each declared
+component reveal, using the exact intended card region on a bounded
+160x90 or 90x160 RGB sample. The two or three reveal pairs are constrained
+to the supplied schedule and a 15-second cumulative decode budget. A
+candidate change requires mean RGB difference at least 3 and at least
+8% of pixels changing by 12 or more in any channel. Missing or invalid
+timing, decode or plate evidence is unavailable rather than proof of
+failure. Captions do not contribute to the proxy. A measured missing
+reveal is a review finding, not a blocking semantic or aesthetic verdict.
+This check does not perform OCR, verify the label, detect all premature
+reveals, or assess arbitrary video compositions.
+
+The existing editorial_v1 selection policy may make one additional
+immutable render per exact input fingerprint only after a measured
+missing reveal in an unapproved selected component clip with passing
+audio and matching review/clean-plate hashes. A replacement must
+restore every expected reveal, be technically reviewable and preserve
+caption bytes, duration within 0.10 s, encoded narration payload and
+packet timing. A reserved on-disk attempt survives failures; repeated
+production re-evaluates the cached trial and does not render again.
+Rejected trials are excluded from ordinary selection, as are successful
+trials when this policy is disabled. Explicit operator approvals remain
+authoritative. No other scene is regenerated and no new model, service,
+music, media search or publication is introduced. The selected review
+receipt binds the clean-plate hash and includes measured beats and
+recovery outcome.
+
+Actual controlled fixture test: the renderer claimed a two-component
+report diagram but its video was frozen after the first reveal. The
+first target region changed by 33.731 mean RGB; the second changed by
+0.0. The audit detected 1/2 reveals, and one actual repair rendered
+2/2, preserving narration payload/timestamps and SRT, with the other
+scene unchanged. Repeat production reused the repair with zero new
+renders; disabling the profile or approving the original retained the
+original. Separate actual landscape and portrait diagram tests pass;
+a failed worker consumes the reserved budget. These are bounded
+technical diagnostics only, not a certification of professional quality.

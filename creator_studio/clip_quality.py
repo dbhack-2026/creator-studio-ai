@@ -98,6 +98,14 @@ def assess_clip(path, captions, spec, record):
                 issue("low_localized_motion_proxy", "review", "Review whether the visual is engaging; camera movement alone is not evidence.")
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError):
             issue("motion_evidence_unavailable", "review", "Inspect actual visual movement.")
+    from .composition_review import assess as assess_composition
+    composition=assess_composition(path.parent/"clean.mp4",spec,record,seconds)
+    if composition is not None:
+        measurements["composition"]=composition
+        if composition["status"]=="missing_reveal_candidate":
+            issue("component_reveal_missing_candidate","review","Review the component animation; a narrated reveal did not visibly change its intended region.")
+        elif composition["status"]=="unavailable":
+            issue("component_reveal_evidence_unavailable","review","Inspect the caption-free visual and its timing manually.")
     source = record["visual_source"]
     if record.get("media_request_fulfilled") is not True:
         issue("requested_media_missing", "blocking", "Retry stock discovery or revise subject/action/setting.",
@@ -151,6 +159,8 @@ def evaluate_clip(plan, workspace, scene_id, version, resolution=360):
     result = assess_clip(folder / "final.mp4", folder / "captions.srt", spec, record)
     result.update(scene_id=scene_id, version=version, input_sha256=fingerprint,
                   video_sha256=record["video_sha256"], captions_sha256=record["captions_sha256"])
+    if "composition" in result["measurements"]:
+        result["clean_video_sha256"]=record.get("clean_video_sha256")
     if (folder / "evaluation.json").is_symlink():
         raise ValueError("Workspace symlinks are not supported")
     atomic_json(folder / "evaluation.json", result)
@@ -168,7 +178,7 @@ def improve_clip(plan, workspace, scene_id, resolution=360, max_attempts=2):
     root = _workspace(workspace)
     _input(plan, scene_id, resolution)
     current = [r for r in clip_status(plan, root, resolution)[scene_id] if r["matches_plan"]
-               and (not r.get("quality_recovery_from") or r["approved"])]
+               and (not (r.get("quality_recovery_from") or r.get("composition_recovery_from")) or r["approved"])]
     evidence = []
     seen = set()
     fallback = None
