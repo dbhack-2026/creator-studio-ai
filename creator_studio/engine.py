@@ -888,6 +888,13 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                     visual_sources[-1]["authored_cut_seconds"]=internal_cut["cut_seconds"]
                     previous_composition_method=visual_sources[-1]["composition_method"]
                     visual_sources[-1]["composition_method"]="verified_broll_cut" if secondary else "verified_context_detail_cut"
+        if "sound_cues" in scene:
+            from .sound_cues import mix
+            mixed=folder/f"sound-mix-{i:02}.wav"
+            visual_sources[-1]["sound_cue_evidence"]=mix(audio,mixed,scene["sound_cues"],length,
+                motion=(scene.get("visual_asset") or {}).get("motion"),
+                receipt=(provided_evidence or {}).get("motion"))
+            audio=mixed
         segment = folder/f"segment-{i:02}.mp4"
         # A selected shifted interval fits entirely inside its source. Never
         # silently loop to an unverified part of the clip after the seek.

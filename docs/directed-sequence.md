@@ -21,3 +21,14 @@ A continuous `layered_scene` can also use `articulated_rig`: a parent-first arra
 ### Smooth articulated timing
 
 New rigs normalize to `rig_timing: "smooth_c2"`: native 30 fps (no 24-to-30 duplicate cadence), bounded quintic Hermite interpolation with shared velocity and zero acceleration at authored waypoints, no angular overshoot on a monotone segment, and intentional pauses and reversals retained. `rig_timing: "legacy"` preserves the previous 24 fps segment-by-segment cubic easing for comparison. The normalized timing participates in the clip input fingerprint. To hold a payload or wrist upright while its pivot follows a parent, mark that child `orientation: "world_fixed"` with all-zero angle keys. Parts without this option retain relative orientation. This is authored 2D kinematics, not a collision-aware physical simulation.
+
+## Action-anchored sound
+
+Optionally bind `sound_cues` (1–4 per scene) alongside the visual and narration assets. Stage original sound effects as PCM16 mono/stereo WAV files (16–48 kHz, 0.1–30 seconds, at most 6 MiB) under the local `CREATOR_SOUND_ROOT`. Each cue has `asset: {file, sha256, origin}` (origin `chatgpt_generated` or `operator_original`), `start`, `end`, and `peak_db` (-36 to -12 dBFS). The original sound source must be a regular, non-symlink, hash-matching file. No remote or paid provider is invoked.
+
+An anchor is one of:
+- `{"kind":"fraction","at":0.2}` (fraction of the measured narration clock);
+- `{"kind":"state_track","index":0,"edge":"start"}` (actual measured start/end of the specified state track);
+- `{"kind":"joint_key","part":"arm","key":1}` (actual keyframe timing on the rendered native rig clock).
+
+Use distinct start/end anchors at least 2% of the scene apart. The mixer trims longer effects, never stretches or loops shorter ones, applies edge fades, ducks the effects under speech, and limits the combined signal. It outputs an exact 48 kHz mono sample count without changing the narration, captions or clip duration. Each render receipt records source hash and resolved sample intervals, gain, and ducking. Sound bindings participate in clip identity; changing a sound cue invalidates that clip's approval. Invalid or missing assets/anchors fail closed. The cloud handoff does not accept local sound files. This is deterministic sound placement, not sound generation or an editorial audio review; listen to the result before approval.

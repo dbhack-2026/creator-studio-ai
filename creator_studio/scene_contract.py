@@ -12,10 +12,11 @@ from .visual_theme import validate_theme
 from .pacing_direction import validate_pacing
 from .quality_recovery import validate_recovery
 from .production_profile import expand
+from .sound_cues import validate_cues
 
 PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style", "quality_profile", "production_profile"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
-                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset", "visual_asset", "cinematic_scene"}
+                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset", "visual_asset", "cinematic_scene", "sound_cues"}
 
 
 def _text(value, field, maximum, required=True):
@@ -105,11 +106,13 @@ def compile_plan(plan, validate_legacy):
             if goal == "explain_process" and graphic.get("layout") != "sequence":
                 raise ValueError("Process goal requires a sequence graphic")
         legacy_scenes.append(raw)
+        validated_visual=validate_visual_asset(scene["visual_asset"]) if strategy=="provided_image" else None
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
                              setting=setting, media_strategy=strategy,
                              **({"visual_goal": goal} if goal is not None else {}),
-                             **({"visual_asset": validate_visual_asset(scene["visual_asset"])} if strategy == "provided_image" else {}),
+                             **({"visual_asset": validated_visual} if strategy == "provided_image" else {}),
                              **({"cinematic_scene": validate_cinematic_scene(scene["cinematic_scene"])} if strategy == "cinematic_scene" else {}),
+                             **({"sound_cues": validate_cues(scene["sound_cues"],(validated_visual or {}).get("motion",{}))} if "sound_cues" in scene else {}),
                              **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}
                                 if "narration_asset" in scene else {})))
     legacy = validate_legacy({**{k: v for k, v in plan.items() if k not in ("schema_version", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style", "quality_profile", "production_profile")},

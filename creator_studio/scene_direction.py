@@ -42,7 +42,7 @@ def requests(direction):
         "narration":s["narration"],"image_brief":f"Original {orientation} cinematic image. Shared continuity: {d['style']}. Shot intent: {s['intent']}. {s['visual_beat']} Depict {s['subject']} {s['action']} in {s['setting']}. Keep captions readable; no text or logos.",
         "motion_brief":s["motion_intent"],
         "state_asset_guidance":"For actions that change a visible state, supply reviewed matched initial and final plates with identical framing, fixed surroundings, and explicit localized action regions and start/end timing. For linked mechanical or character parts, supply a matched clean plate, source with separated visible parts, and parent-relative joint keyframes. Otherwise use existing actor or environment motion.",
-        "review_required":True} for s in d["scenes"]],
+        "sound_brief":"Provide isolated original ambience/action sounds for this shot; bind their start/end to scene fractions or rendered state/joint events.","review_required":True} for s in d["scenes"]],
         "status":"awaiting_reviewed_assets","automatic_generation":False}
 
 def compile(direction,bindings):
@@ -52,7 +52,7 @@ def compile(direction,bindings):
         raise ValueError("Supply exactly one binding per directed scene")
     by_id={}
     for row in bindings:
-        if not isinstance(row,dict) or not {"scene_id","visual_asset"}<=set(row) or set(row)-{"scene_id","visual_asset","narration_asset"}:
+        if not isinstance(row,dict) or not {"scene_id","visual_asset"}<=set(row) or set(row)-{"scene_id","visual_asset","narration_asset","sound_cues"}:
             raise ValueError("Invalid directed asset binding")
         sid=row["scene_id"]
         if not isinstance(sid,str) or sid in by_id: raise ValueError("Unique binding IDs required")
@@ -67,6 +67,7 @@ def compile(direction,bindings):
         seen.add(asset["sha256"])
         scenes.append({"scene_id":s["scene_id"],"narration":s["narration"],"heading":s["subject"],"subject":s["subject"],
                        "action":s["action"],"setting":s["setting"],"media_strategy":"provided_image","visual_asset":asset,
+                       **({"sound_cues":row["sound_cues"]} if "sound_cues" in row else {}),
                        **({"narration_asset":row["narration_asset"]} if "narration_asset" in row else {})})
     return validate({"schema_version":1,"title":d["title"],"format":d["format"],"tts":"kokoro","stock":False,
                      "production_profile":"editorial_v1","scenes":scenes})
