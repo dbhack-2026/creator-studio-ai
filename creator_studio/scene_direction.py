@@ -42,6 +42,7 @@ def requests(direction):
         "narration":s["narration"],"image_brief":f"Original {orientation} cinematic image. Shared continuity: {d['style']}. Shot intent: {s['intent']}. {s['visual_beat']} Depict {s['subject']} {s['action']} in {s['setting']}. Keep captions readable; no text or logos.",
         "motion_brief":s["motion_intent"],
         "state_asset_guidance":"For actions that change a visible state, supply reviewed matched initial and final plates with identical framing, fixed surroundings, and explicit localized action regions and start/end timing. For linked mechanical or character parts, supply a matched clean plate, source with separated visible parts, and parent-relative joint keyframes. Otherwise use existing actor or environment motion.",
+        "foreground_brief":"Trace visible opaque foreground contours (railings, window frames, hands, glass rim segments) that should remain in front of all moving layers; bind them as per-shot foreground polygons from the matched clean plate. Do not mask transparent interiors.",
         "sound_brief":"Provide isolated original ambience/action sounds for this shot; bind their start/end to scene fractions or rendered state/joint events.","review_required":True} for s in d["scenes"]],
         "status":"awaiting_reviewed_assets","automatic_generation":False}
 

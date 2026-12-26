@@ -23,7 +23,7 @@ def validate_effect(effect):
             "speed":float(effect["speed"]),"strength":float(effect["strength"])}
 
 class EnvironmentLayer:
-    def __init__(self,base,effect,edge_blend="inward_feather_v1"):
+    def __init__(self,base,effect,edge_blend="inward_feather_v1",exclusion=None):
         self.effect=validate_effect(effect)
         w,h=base.size
         polygon=[(round(x*w),round(y*h)) for x,y in self.effect["polygon"]]
@@ -40,7 +40,11 @@ class EnvironmentLayer:
         self.low=self.crop.filter(ImageFilter.GaussianBlur(max(2,self.scale*.022)))
         detail=ImageChops.subtract(self.crop,self.low,scale=1,offset=128)
         neutral=Image.new("RGB",self.crop.size,(128,128,128))
-        self.texture=Image.composite(detail,neutral,self.mask)
+        from .foreground_occlusion import motion_guard
+        guard=motion_guard(exclusion,self.bounds,max(2,self.scale*.028))
+        source_mask=ImageChops.multiply(self.mask,guard) if guard is not None else self.mask
+        self.texture=Image.composite(detail,neutral,source_mask)
+        self.broad_guard=motion_guard(exclusion,self.bounds,max(2,self.scale*.060))
         dx,dy=self.effect["direction"];norm=math.hypot(dx*w,dy*h)
         self.dx,self.dy=dx*w/norm,dy*h/norm
         rng=random.Random(411)
@@ -83,6 +87,8 @@ class EnvironmentLayer:
                     u,b=round(j*rh/7),round((j+1)*rh/7)
                     mesh.append(((l,u,r,b),tuple(v for q in ((l,u),(l,b),(r,b),(r,u)) for v in displaced(*q))))
             low=self.low.transform(self.low.size,Image.Transform.MESH,mesh,Image.Resampling.BICUBIC)
+            if self.broad_guard is not None:
+                low=Image.composite(low,self.low,self.broad_guard)
         else:
             low=self.low
         moved=ImageChops.add(low,advected,scale=1,offset=-128)
@@ -101,4 +107,6 @@ class EnvironmentLayer:
             # Lighting on an adjacent authored surface varies with the
             # transported fine texture, remaining weaker than the water.
             region=Image.blend(self.crop,moved,strength*.65)
+        if self.broad_guard is not None:
+            region=Image.composite(region,self.crop,self.broad_guard)
         plate.paste(region,self.bounds[:2],self.mask)

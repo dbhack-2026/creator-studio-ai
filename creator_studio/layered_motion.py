@@ -28,7 +28,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing","edge_blend"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing","edge_blend","foreground"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -101,6 +101,11 @@ def validate(value):
         if flow and env["detail"]:
             raise ValueError("Choose one detail flow treatment")
         result["environment"]={name:[validate_effect(e) for e in env[name]] for name in ("wide","detail")}
+    if "foreground" in value:
+        from .foreground_occlusion import validate as validate_foreground
+        result["foreground"]=validate_foreground(value["foreground"])
+        if single and result["foreground"]["detail"]:
+            raise ValueError("Single shot cannot have detail foreground")
     if "state_tracks" in value:
         from .state_motion import validate_track
         tracks=value["state_tracks"]
@@ -190,10 +195,14 @@ def render(base_path,target,size,seconds,motion):
     rig=ArticulatedRig(source,base.size,m["articulated_rig"],m["rig_timing"],m["edge_blend"]) if m.get("articulated_rig") else None
     detail=read_image(m["detail_source"]) if m["detail_source"] else base
     detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
-    flow=FlowLayer(detail,m["flow"],m["edge_blend"]) if m["flow"] else None
+    from .foreground_occlusion import Foreground
+    contours=m.get("foreground",{"wide":[],"detail":[]})
+    foreground={name:Foreground(plate,contours[name]) for name,plate in (("wide",base),("detail",detail)) if contours[name]}
+    exclusions={name:part.exclusion() for name,part in foreground.items()}
+    flow=FlowLayer(detail,m["flow"],m["edge_blend"],exclusions.get("detail")) if m["flow"] else None
     from .environment_motion import EnvironmentLayer
     env=m.get("environment",{"wide":[],"detail":[]})
-    effects={name:[EnvironmentLayer(plate,e,m["edge_blend"]) for e in env[name]]
+    effects={name:[EnvironmentLayer(plate,e,m["edge_blend"],exclusions.get(name)) for e in env[name]]
              for name,plate in (("wide",base),("detail",detail))}
     from .state_motion import StateLayer
     # Read and verify every target before starting the encoder. Track order
@@ -203,7 +212,7 @@ def render(base_path,target,size,seconds,motion):
     for track in m.get("state_tracks",[]):
         ref=track["source"]
         if ref["sha256"] not in sources: sources[ref["sha256"]]=read_image(ref)
-        states.append(StateLayer(base,sources[ref["sha256"]],track,m["edge_blend"]))
+        states.append(StateLayer(base,sources[ref["sha256"]],track,m["edge_blend"],exclusions.get("wide")))
     outw,outh=size
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
@@ -233,7 +242,14 @@ def render(base_path,target,size,seconds,motion):
                     for effect in effects["detail"]: effect.apply(plate,t)
                     if m["detail_source"] is None:
                         plate=composite(plate,layers,1)
-                shot=m["wide"] if i<cut else m["detail"]
+                name="wide" if i<cut else "detail"
+                # Restore foreground after moving layers but before camera.
+                # Audit three actual composed frames per shot, not just the mask.
+                if name in foreground:
+                    start,end=(0,cut) if i<cut else (cut,frames)
+                    sample=i if i in (start,(start+end-1)//2,end-1) else None
+                    foreground[name].apply(plate,sample_frame=sample)
+                shot=m[name]
                 f=i/max(1,cut-1) if i<cut else (i-cut)/max(1,frames-cut-1)
                 # Authored camera shifts use smooth endpoints; retain legacy
                 # small push when no endpoint was supplied.
@@ -249,7 +265,7 @@ def render(base_path,target,size,seconds,motion):
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
-            "edge_blend":m["edge_blend"],"actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
+            "edge_blend":m["edge_blend"],"foreground_occlusion":{k:v.receipt() for k,v in foreground.items()},"foreground_texture_guard":bool(("wide" in foreground and (env["wide"] or any(t.get("texture") for t in m.get("state_tracks",[])))) or ("detail" in foreground and (env["detail"] or flow))),"actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
             "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"],"orientation":p.get("orientation","relative")} for p in rig.parts] if rig else [],
             "rig_timing":m.get("rig_timing"),"native_cadence_matches_export":native_fps==30,
             "state_track_count":len(states),

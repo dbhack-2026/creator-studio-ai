@@ -40,7 +40,7 @@ def validate_track(track):
 
 
 class StateLayer:
-    def __init__(self, base, target, track, edge_blend="inward_feather_v1"):
+    def __init__(self, base, target, track, edge_blend="inward_feather_v1",exclusion=None):
         from .environment_motion import EnvironmentLayer
         self.track=validate_track(track)
         # Matched images may differ in resolution, not in aspect ratio.
@@ -58,7 +58,7 @@ class StateLayer:
         self.mean_pixel_difference=sum(ImageStat.Stat(change,self.mask).mean)/3
         if self.mean_pixel_difference<1:
             raise ValueError("State target has no meaningful local pixel difference")
-        self.effect=EnvironmentLayer(self.target,{**self.track["texture"],"polygon":self.track["polygon"]},edge_blend) if "texture" in self.track else None
+        self.effect=EnvironmentLayer(self.target,{**self.track["texture"],"polygon":self.track["polygon"]},edge_blend,exclusion) if "texture" in self.track else None
 
     def progress(self,fraction):
         return max(0,min(1,(fraction-self.track["start"])/(self.track["end"]-self.track["start"])))

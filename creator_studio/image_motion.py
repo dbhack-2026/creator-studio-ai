@@ -68,7 +68,7 @@ def _crop(im,ratio,focus,zoom,target):
 
 class FlowLayer:
     """Prepared texture effect for a single reviewed polygon."""
-    def __init__(self,base,m,edge_blend="inward_feather_v1"):
+    def __init__(self,base,m,edge_blend="inward_feather_v1",exclusion=None):
         w,h=base.size
         polygon=[(round(x*w),round(y*h)) for x,y in m["polygon"]]
         hard=Image.new("L",base.size)
@@ -78,6 +78,11 @@ class FlowLayer:
         x0,y0,x1,y1=bounds
         rw,rh=x1-x0,y1-y0
         crop=base.crop(bounds)
+        from .foreground_occlusion import motion_guard
+        guard=motion_guard(exclusion,bounds,max(2,min(rw,rh)*.06))
+        if guard is not None:
+            from PIL import ImageChops
+            local_mask=ImageChops.multiply(local_mask,guard)
         dx,dy=m["direction"]
         dx,dy=dx*w,dy*h
         norm=math.hypot(dx,dy)
