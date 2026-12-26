@@ -40,7 +40,7 @@ def validate_track(track):
 
 
 class StateLayer:
-    def __init__(self, base, target, track):
+    def __init__(self, base, target, track, edge_blend="inward_feather_v1"):
         from .environment_motion import EnvironmentLayer
         self.track=validate_track(track)
         # Matched images may differ in resolution, not in aspect ratio.
@@ -50,16 +50,15 @@ class StateLayer:
         w,h=base.size
         hard=Image.new("L",base.size)
         ImageDraw.Draw(hard).polygon([(round(x*w),round(y*h)) for x,y in self.track["polygon"]],fill=255)
-        self.bounds=hard.getbbox()
-        if not self.bounds: raise ValueError("Empty state region")
-        self.mask=ImageChops.multiply(hard,hard.filter(ImageFilter.GaussianBlur(max(1,min(w,h)*.0025)))).crop(self.bounds)
+        from .edge_composite import matte
+        self.mask,self.bounds=matte(hard,kind="state",legacy_radius=max(1,min(w,h)*.0025),mode=edge_blend)
         self.region=self.target.crop(self.bounds)
         if min(self.region.size)<8: raise ValueError("State region too small")
         change=ImageChops.difference(base.crop(self.bounds),self.region)
         self.mean_pixel_difference=sum(ImageStat.Stat(change,self.mask).mean)/3
         if self.mean_pixel_difference<1:
             raise ValueError("State target has no meaningful local pixel difference")
-        self.effect=EnvironmentLayer(self.target,{**self.track["texture"],"polygon":self.track["polygon"]}) if "texture" in self.track else None
+        self.effect=EnvironmentLayer(self.target,{**self.track["texture"],"polygon":self.track["polygon"]},edge_blend) if "texture" in self.track else None
 
     def progress(self,fraction):
         return max(0,min(1,(fraction-self.track["start"])/(self.track["end"]-self.track["start"])))

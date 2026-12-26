@@ -107,7 +107,7 @@ def joint_poses(parts,size,fraction,timing="smooth_c2"):
 
 
 class ArticulatedRig:
-    def __init__(self,source,size,parts,timing="smooth_c2"):
+    def __init__(self,source,size,parts,timing="smooth_c2",edge_blend="inward_feather_v1"):
         self.parts=validate_rig(parts);self.size=size;self.timing=timing
         if abs((source.width/source.height)/(size[0]/size[1])-1)>.005:
             raise ValueError("Articulated source aspect ratio must match clean plate")
@@ -119,7 +119,8 @@ class ArticulatedRig:
             bounds=mask.getbbox()
             if not bounds or min(bounds[2]-bounds[0],bounds[3]-bounds[1])<4:
                 raise ValueError("Articulated part mask too small")
-            mask=ImageChops.multiply(mask,mask.filter(ImageFilter.GaussianBlur(.65))).crop(bounds)
+            from .edge_composite import matte
+            mask,bounds=matte(mask,kind="silhouette",legacy_radius=.65,mode=edge_blend)
             layer=source.crop(bounds).convert("RGBA");layer.putalpha(mask)
             pivot=(p["pivot"][0]*w-bounds[0],p["pivot"][1]*h-bounds[1])
             self.sprites[p["id"]]=(layer,pivot)

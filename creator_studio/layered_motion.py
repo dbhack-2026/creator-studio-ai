@@ -10,6 +10,8 @@ import subprocess
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageChops
 
+from .edge_composite import VERSION, matte
+
 FPS=24
 
 def _number(value, lo, hi):
@@ -26,7 +28,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing","edge_blend"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -84,7 +86,9 @@ def validate(value):
         if not isinstance(flow,dict) or flow.get("effect")!="directional_flow":
             raise ValueError("Layered scene flow must be directional_flow")
         flow=validate_motion(flow)
-    result={"effect":"layered_scene","source":source,"detail_source":detail_source,"actors":normalized,**cameras,
+    edge_blend=value.get("edge_blend",VERSION)
+    if edge_blend not in (VERSION,"legacy"): raise ValueError("Unknown edge blend mode")
+    result={"edge_blend":edge_blend,"effect":"layered_scene","source":source,"detail_source":detail_source,"actors":normalized,**cameras,
             "cut_fraction":_number(value["cut_fraction"],.25,.75),"flow":flow}
     if "environment" in value:
         from .environment_motion import validate_effect
@@ -127,17 +131,20 @@ def pose(path, fraction):
             return ([x+(y-x)*p for x,y in zip(a["center"],b["center"])],a["scale"]+(b["scale"]-a["scale"])*p)
     return path[-1]["center"],path[-1]["scale"]
 
-def sprites(source, actors, base_size):
+def sprites(source, actors, base_size, edge_blend=VERSION):
     w,h=source.size
     bw,bh=base_size
     result=[]
     for a in actors:
         mask=Image.new("L",source.size)
         ImageDraw.Draw(mask).polygon([(round(x*w),round(y*h)) for x,y in a["polygon"]],fill=255)
-        bounds=mask.getbbox()
-        if not bounds: raise ValueError("Empty actor mask")
-        mask=mask.crop(bounds)
-        mask=ImageChops.multiply(mask,mask.filter(ImageFilter.GaussianBlur(.55)))
+        if edge_blend=="legacy":
+            bounds=mask.getbbox()
+            if not bounds: raise ValueError("Empty actor mask")
+            mask=mask.crop(bounds)
+            mask=ImageChops.multiply(mask,mask.filter(ImageFilter.GaussianBlur(.55)))
+        else:
+            mask,bounds=matte(mask,kind="silhouette")
         layer=source.crop(bounds).convert("RGBA")
         layer.putalpha(mask)
         # Normalize scale against the clean plate, not the source dimensions.
@@ -178,15 +185,15 @@ def render(base_path,target,size,seconds,motion):
     with Image.open(base_path) as im: base=im.convert("RGB")
     base.thumbnail((1920,1920),Image.Resampling.LANCZOS)
     source=read_image(m["source"])
-    layers=sprites(source,m["actors"],base.size)
+    layers=sprites(source,m["actors"],base.size,m["edge_blend"])
     from .articulated_motion import ArticulatedRig
-    rig=ArticulatedRig(source,base.size,m["articulated_rig"],m["rig_timing"]) if m.get("articulated_rig") else None
+    rig=ArticulatedRig(source,base.size,m["articulated_rig"],m["rig_timing"],m["edge_blend"]) if m.get("articulated_rig") else None
     detail=read_image(m["detail_source"]) if m["detail_source"] else base
     detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
-    flow=FlowLayer(detail,m["flow"]) if m["flow"] else None
+    flow=FlowLayer(detail,m["flow"],m["edge_blend"]) if m["flow"] else None
     from .environment_motion import EnvironmentLayer
     env=m.get("environment",{"wide":[],"detail":[]})
-    effects={name:[EnvironmentLayer(plate,e) for e in env[name]]
+    effects={name:[EnvironmentLayer(plate,e,m["edge_blend"]) for e in env[name]]
              for name,plate in (("wide",base),("detail",detail))}
     from .state_motion import StateLayer
     # Read and verify every target before starting the encoder. Track order
@@ -196,7 +203,7 @@ def render(base_path,target,size,seconds,motion):
     for track in m.get("state_tracks",[]):
         ref=track["source"]
         if ref["sha256"] not in sources: sources[ref["sha256"]]=read_image(ref)
-        states.append(StateLayer(base,sources[ref["sha256"]],track))
+        states.append(StateLayer(base,sources[ref["sha256"]],track,m["edge_blend"]))
     outw,outh=size
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
@@ -242,7 +249,7 @@ def render(base_path,target,size,seconds,motion):
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
-            "actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
+            "edge_blend":m["edge_blend"],"actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
             "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"],"orientation":p.get("orientation","relative")} for p in rig.parts] if rig else [],
             "rig_timing":m.get("rig_timing"),"native_cadence_matches_export":native_fps==30,
             "state_track_count":len(states),

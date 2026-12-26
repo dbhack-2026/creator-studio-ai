@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter
+from .edge_composite import VERSION
 
 FPS = 24
 
@@ -30,7 +31,8 @@ def validate_motion(value):
     if isinstance(value,dict) and value.get("effect")=="layered_scene":
         from .layered_motion import validate
         return validate(value)
-    if not isinstance(value,dict) or set(value)!={"effect","polygon","direction","focus","zoom","cut_fraction"}:
+    required={"effect","polygon","direction","focus","zoom","cut_fraction"}
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"edge_blend"}:
         raise ValueError("Invalid image motion fields")
     if value["effect"]!="directional_flow":
         raise ValueError("Unsupported image motion effect")
@@ -48,7 +50,9 @@ def validate_motion(value):
     direction=_point(value["direction"],-1,1)
     if math.hypot(*direction)<.1:
         raise ValueError("Flow direction must be nonzero")
-    return {"effect":"directional_flow","polygon":polygon,"direction":direction,
+    edge_blend=value.get("edge_blend",VERSION)
+    if edge_blend not in (VERSION,"legacy"): raise ValueError("Unknown edge blend mode")
+    return {"effect":"directional_flow","edge_blend":edge_blend,"polygon":polygon,"direction":direction,
             "focus":_point(value["focus"]), "zoom":_number(value["zoom"],1.2,2.4),
             "cut_fraction":_number(value["cut_fraction"],.25,.65)}
 
@@ -64,22 +68,16 @@ def _crop(im,ratio,focus,zoom,target):
 
 class FlowLayer:
     """Prepared texture effect for a single reviewed polygon."""
-    def __init__(self,base,m):
+    def __init__(self,base,m,edge_blend="inward_feather_v1"):
         w,h=base.size
         polygon=[(round(x*w),round(y*h)) for x,y in m["polygon"]]
-        mask=Image.new("L",base.size)
-        ImageDraw.Draw(mask).polygon(polygon,fill=255)
-        mask=mask.filter(ImageFilter.GaussianBlur(max(1,min(w,h)*.003)))
-        # Keep the effect strictly confined to authored polygon, including feather.
         hard=Image.new("L",base.size)
         ImageDraw.Draw(hard).polygon(polygon,fill=255)
-        from PIL import ImageChops
-        mask=ImageChops.multiply(mask,hard)
-        bounds=hard.getbbox()
+        from .edge_composite import matte
+        local_mask,bounds=matte(hard,kind="environment",legacy_radius=max(1,min(w,h)*.003),mode=edge_blend)
         x0,y0,x1,y1=bounds
         rw,rh=x1-x0,y1-y0
         crop=base.crop(bounds)
-        local_mask=mask.crop(bounds)
         dx,dy=m["direction"]
         dx,dy=dx*w,dy*h
         norm=math.hypot(dx,dy)
@@ -142,7 +140,7 @@ def render(source, target, size, seconds, motion):
     # Bound CPU render dimensions; the existing job encoder delivers requested
     # output resolution. Keep source texture and mask in identical coordinates.
     base.thumbnail((1280,1280),Image.Resampling.LANCZOS)
-    flow=FlowLayer(base,m)
+    flow=FlowLayer(base,m,m["edge_blend"])
     outw,outh=size
     native_scale=min(1,1280/max(size))
     target_size=(max(2,round(outw*native_scale/2)*2),max(2,round(outh*native_scale/2)*2))
@@ -179,5 +177,5 @@ def render(source, target, size, seconds, motion):
             raise
     return {"effect":m["effect"],"region":m["polygon"],"direction":m["direction"],
             "cut_seconds":round(cut/FPS,3),"native_size":list(target_size),"native_fps":FPS,
-            "rendered_frames":frames,"method":"masked_texture_and_directed_particles",
+            "rendered_frames":frames,"method":"masked_texture_and_directed_particles","edge_blend":m["edge_blend"],
             "physical_simulation":False,"subject_motion_verified":False,"requires_human_review":True}

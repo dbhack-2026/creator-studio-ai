@@ -23,13 +23,13 @@ def validate_effect(effect):
             "speed":float(effect["speed"]),"strength":float(effect["strength"])}
 
 class EnvironmentLayer:
-    def __init__(self,base,effect):
+    def __init__(self,base,effect,edge_blend="inward_feather_v1"):
         self.effect=validate_effect(effect)
         w,h=base.size
         polygon=[(round(x*w),round(y*h)) for x,y in self.effect["polygon"]]
         mask=Image.new("L",base.size);ImageDraw.Draw(mask).polygon(polygon,fill=255)
-        self.bounds=mask.getbbox()
-        self.mask=ImageChops.multiply(mask,mask.filter(ImageFilter.GaussianBlur(max(1,min(w,h)*.006)))).crop(self.bounds)
+        from .edge_composite import matte
+        self.mask,self.bounds=matte(mask,kind="environment",legacy_radius=max(1,min(w,h)*.006),mode=edge_blend)
         self.crop=base.crop(self.bounds)
         rw,rh=self.crop.size
         self.scale=min(rw,rh)
