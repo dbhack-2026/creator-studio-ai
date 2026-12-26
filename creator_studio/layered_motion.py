@@ -26,7 +26,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -103,11 +103,15 @@ def validate(value):
         if not single or not isinstance(tracks,list) or not 1<=len(tracks)<=4:
             raise ValueError("State tracks require a single shot and 1–4 transitions")
         result["state_tracks"]=[validate_track(track) for track in tracks]
+    if "articulated_rig" in value:
+        from .articulated_motion import validate_rig
+        if not single: raise ValueError("Articulated rigs require a continuous single shot")
+        result["articulated_rig"]=validate_rig(value["articulated_rig"])
     if single:
         if detail_source is not None or flow or result.get("environment",{}).get("detail"):
             raise ValueError("Single shot cannot have a second plate or detail effects")
         result["single_shot"]=True
-    if not actors and not any(result.get("environment",{}).values()) and flow is None and not result.get("state_tracks"):
+    if not actors and not any(result.get("environment",{}).values()) and flow is None and not result.get("state_tracks") and not result.get("articulated_rig"):
         raise ValueError("A layered shot requires actual actor or environmental motion")
     return result
 
@@ -170,6 +174,8 @@ def render(base_path,target,size,seconds,motion):
     base.thumbnail((1920,1920),Image.Resampling.LANCZOS)
     source=read_image(m["source"])
     layers=sprites(source,m["actors"],base.size)
+    from .articulated_motion import ArticulatedRig
+    rig=ArticulatedRig(source,base.size,m["articulated_rig"]) if m.get("articulated_rig") else None
     detail=read_image(m["detail_source"]) if m["detail_source"] else base
     detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
     flow=FlowLayer(detail,m["flow"]) if m["flow"] else None
@@ -204,6 +210,7 @@ def render(base_path,target,size,seconds,motion):
                     for effect in effects["wide"]: effect.apply(plate,t)
                     fraction=min(1,i/max(1,cut-1))
                     for state in states: state.apply(plate,fraction,t)
+                    if rig: rig.apply(plate,fraction)
                     plate=composite(plate,layers,fraction)
                 else:
                     plate=detail.copy()
@@ -227,7 +234,9 @@ def render(base_path,target,size,seconds,motion):
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
-            "actor_count":len(layers),"state_track_count":len(states),
+            "actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
+            "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"]} for p in rig.parts] if rig else [],
+            "state_track_count":len(states),
             "state_tracks":[{"source_sha256":t["source"]["sha256"],"start_seconds":round(t["start"]*(frames-1)/FPS,3),
                              "end_seconds":round(t["end"]*(frames-1)/FPS,3),"reveal":t["reveal"],
                              "texture":t.get("texture",{}).get("kind")} for t in m.get("state_tracks",[])],"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow) or any(e["kind"]=="advected_water" for es in env.values() for e in es) or any(t.get("texture",{}).get("kind")=="advected_water" for t in m.get("state_tracks",[])),

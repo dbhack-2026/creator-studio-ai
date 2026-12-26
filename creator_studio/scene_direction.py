@@ -41,7 +41,7 @@ def requests(direction):
     return {"direction":d,"asset_requests":[{"scene_id":s["scene_id"],"duration_estimate_seconds":s["seconds"],
         "narration":s["narration"],"image_brief":f"Original {orientation} cinematic image. Shared continuity: {d['style']}. Shot intent: {s['intent']}. {s['visual_beat']} Depict {s['subject']} {s['action']} in {s['setting']}. Keep captions readable; no text or logos.",
         "motion_brief":s["motion_intent"],
-        "state_asset_guidance":"For actions that change a visible state, supply reviewed matched initial and final plates with identical framing, fixed surroundings, and explicit localized action regions and start/end timing. Otherwise use existing actor or environment motion.",
+        "state_asset_guidance":"For actions that change a visible state, supply reviewed matched initial and final plates with identical framing, fixed surroundings, and explicit localized action regions and start/end timing. For linked mechanical or character parts, supply a matched clean plate, source with separated visible parts, and parent-relative joint keyframes. Otherwise use existing actor or environment motion.",
         "review_required":True} for s in d["scenes"]],
         "status":"awaiting_reviewed_assets","automatic_generation":False}
 
