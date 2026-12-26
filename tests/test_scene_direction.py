@@ -68,6 +68,10 @@ class SceneDirectionTests(unittest.TestCase):
         self.assertEqual(result["status"],"preview_ready")
         clips=result["preview"]["clips"]
         self.assertEqual(len(clips),2)
+        self.assertEqual(result["preview"]["assembly"],"frame_locked_v1")
+        clock=result["preview"]["frame_locked_assembly"]["clock"]
+        self.assertEqual(clock["frames"]*1600,clock["audio_samples"])
+        self.assertTrue(clock["video_packet_clock_verified"])
         for clip in clips:
             s=clip["visual_source"]; m=s["provided_visual"]["motion"]
             self.assertTrue(m["single_shot"])

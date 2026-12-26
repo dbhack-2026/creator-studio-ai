@@ -70,4 +70,4 @@ def compile(direction,bindings):
                        **({"sound_cues":row["sound_cues"]} if "sound_cues" in row else {}),
                        **({"narration_asset":row["narration_asset"]} if "narration_asset" in row else {})})
     return validate({"schema_version":1,"title":d["title"],"format":d["format"],"tts":"kokoro","stock":False,
-                     "production_profile":"editorial_v1","scenes":scenes})
+                     "production_profile":"editorial_v1","assembly_style":"frame_locked_v1","scenes":scenes})

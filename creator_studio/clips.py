@@ -311,8 +311,10 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
     if set(versions) != {s["scene_id"] for s in normalized["scenes"]}:
         raise ValueError("Select exactly one approved version per scene")
     style = normalized.get("assembly_style")
+    if style == assembly_direction.FRAME_LOCKED and original_score:
+        raise ValueError("Frame-locked assembly does not yet support a separate original score")
     if style and not draft:
-        raise ValueError("Chapter transition assembly is preview-only; remove assembly_style and production_profile for approved hard cuts")
+        raise ValueError("Edited assembly is preview-only; remove assembly_style and production_profile for approved hard cuts")
     selected, entries, cursor = [], [], 0.
     w, h = ((resolution, resolution*16//9) if normalized["format"] == "vertical"
             else (resolution*16//9, resolution))
@@ -330,9 +332,13 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         if record["input_sha256"] != fingerprint or not record["media_request_fulfilled"]:
             raise ValueError(f"Scene {scene_id} approval is stale or media is unfulfilled")
         quality = inspect_export(folder / "final.mp4", w, h)
-        seconds = quality["duration"]
+        frames = None
+        if style == assembly_direction.FRAME_LOCKED:
+            from .frame_assembly import measure
+            frames = measure(folder / "final.mp4")
+        seconds = frames / 30 if frames is not None else quality["duration"]
         _shift_captions((folder / "captions.srt").read_text(encoding="utf-8"), cursor, seconds, entries)
-        selected.append((folder, {**record, "approved": approved, "start_seconds": round(cursor, 6), "duration_seconds": seconds}))
+        selected.append((folder, {**record, "approved": approved, "start_seconds": round(cursor, 6), "duration_seconds": seconds, **({"assembly_frames":frames} if frames is not None else {})}))
         cursor += seconds
     if cursor >= 599:
         raise ValueError("Combined video exceeds duration limit")
@@ -345,16 +351,22 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
     try:
         video_name = "preview.mp4" if draft else "final.mp4"
         names = []
-        for i, (folder, _) in enumerate(selected):
+        locked = None
+        if style == assembly_direction.FRAME_LOCKED:
+            from .frame_assembly import assemble
+            locked = assemble([folder/"final.mp4" for folder,_ in selected],out/video_name,w,h,
+                              [record["assembly_frames"] for _,record in selected])
+        for i, (folder, _) in enumerate(selected if locked is None else []):
             name = f"clip-{i:02}.mp4"
             os.link(folder / "final.mp4", out / name)
             names.append(name)
-        (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
-        run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
+        if locked is None:
+            (out / "concat.txt").write_text("".join(f"file '{name}'\n" for name in names))
+            run(["ffmpeg", "-v", "error", "-f", "concat", "-safe", "1", "-i", "concat.txt",
              "-c", "copy", "-movflags", "+faststart", video_name], cwd=out, timeout=180)
         (out / "captions.srt").write_text("\n".join(entries), encoding="utf-8")
         transitions = None
-        if style:
+        if style == assembly_direction.CHAPTER_DIP:
             rows = assembly_direction.plan_boundaries(normalized["scenes"], [r for _,r in selected])
             status, applied = assembly_direction.render_preview(out,selected,rows,video_name,w,h,run,theme=normalized.get("visual_theme"))
             transitions = {"style":style,"status":status,"boundaries":rows,"applied":applied,
@@ -368,7 +380,7 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         run(["ffmpeg", "-v", "error", "-xerror", "-i", video_name, "-f", "null", "-"], cwd=out, timeout=180)
         if abs(quality["duration"] - cursor) > max(.15, .05*len(selected)):
             raise RuntimeError("Assembled duration does not match selected clips")
-        for name in names + ["concat.txt"]:
+        for name in names + (["concat.txt"] if locked is None else []):
             (out / name).unlink()
         from .caption_audit import audit_captions
         from .editorial import review_shots
@@ -376,7 +388,7 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
         from .frame_motion import review_export_motion
         result = {"export_id": export_id, "quality": quality, "clips": [r for _, r in selected],
                   "video": video_name, "review_status": "draft_not_approved" if draft else "operator_approved",
-                  "video_sha256": _sha(out / video_name), "assembly": ("caption_safe_chapter_dips" if transitions and transitions["applied"] else
+                  "video_sha256": _sha(out / video_name), "assembly": ("frame_locked_v1" if locked else "caption_safe_chapter_dips" if transitions and transitions["applied"] else
                       "video_stream_copy_audio_mix" if soundtrack else "stream_copy"),
                   "caption_audit": audit_captions(out / "captions.srt", quality["duration"]),
                   "editorial_review": review_shots([r["visual_source"] for _, r in selected]),
@@ -386,6 +398,8 @@ def _assemble(plan, workspace, versions, resolution, *, draft, original_score=Fa
             result["pacing_review"]={"style":normalized["pacing_style"],"scenes":[{"scene_id":r["scene_id"],"applied":bool(r["visual_source"].get("pacing_direction")), "direction":r["visual_source"].get("pacing_direction")} for _,r in selected],"editorially_verified":False}
         if normalized.get("visual_theme"):
             result["visual_theme_review"]={"id":normalized["visual_theme"],"scenes":[r["visual_source"].get("visual_theme") for _,r in selected],"editorially_verified":False}
+        if locked:
+            result["frame_locked_assembly"] = locked
         if transitions:
             result["transition_review"] = transitions
         if soundtrack:

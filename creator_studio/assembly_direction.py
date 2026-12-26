@@ -7,6 +7,7 @@ from .limits import cloud_mode
 from .quality import caption_filter
 
 CHAPTER_DIP = "chapter_dip_v1"
+FRAME_LOCKED = "frame_locked_v1"
 # Explicit changes of subject only; ordinary "next"/"then" are not chapter breaks.
 CHAPTER_CUE = re.compile(r"^(?:turning to\b|now let['’]s (?:turn to|look at)\b|"
                          r"on a different topic\b|moving on to\b)", re.I)
@@ -17,7 +18,7 @@ MAX_DIPS = 5
 def validate_style(value):
     if value is None:
         return None
-    if not isinstance(value,str) or value != CHAPTER_DIP:
+    if not isinstance(value,str) or value not in (CHAPTER_DIP, FRAME_LOCKED):
         raise ValueError("Unsupported assembly style")
     if cloud_mode():
         raise ValueError("Chapter transitions are local-only")
