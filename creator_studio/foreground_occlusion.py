@@ -30,7 +30,7 @@ def validate_regions(regions):
         raise ValueError("Expected at most eight foreground contours per shot")
     result=[];ids=set();total=0.
     for r in regions:
-        if not isinstance(r,dict) or set(r)!={"id","polygon"}:
+        if not isinstance(r,dict) or not {"id","polygon"}<=set(r) or set(r)-{"id","polygon","refine"}:
             raise ValueError("Foreground contour requires id and polygon")
         rid=r["id"]
         if not isinstance(rid,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,40}",rid) or rid in ids:
@@ -58,7 +58,11 @@ def validate_regions(regions):
         if not .000025<=area<=.18:
             raise ValueError("Foreground contour area outside bounds")
         total+=area
-        result.append({"id":rid,"polygon":p})
+        entry={"id":rid,"polygon":p}
+        if "refine" in r:
+            from .boundary_refinement import validate as validate_refinement
+            entry["refine"]=validate_refinement(r["refine"])
+        result.append(entry)
     if total>.25:
         raise ValueError("Foreground contour area budget exceeded")
     return result
@@ -79,19 +83,26 @@ class Foreground:
         self.size=plate.size
         w,h=self.size
         union=Image.new("L",self.size)
+        self.refinement=[]
         # Supersample only the local rectangle. BOX reduction gives physical
         # subpixel coverage without ringing outside the contour.
         import math
         for r in self.regions:
             pts=[(x*w,y*h) for x,y in r["polygon"]]
-            l=max(0,math.floor(min(x for x,y in pts))-1)
-            t=max(0,math.floor(min(y for x,y in pts))-1)
-            rr=min(w,math.ceil(max(x for x,y in pts))+1)
-            b=min(h,math.ceil(max(y for x,y in pts))+1)
+            from .boundary_refinement import search_pixels,refine
+            radius=search_pixels(r["refine"],self.size) if "refine" in r else 0
+            margin=radius*5+2 if radius else 1
+            l=max(0,math.floor(min(x for x,y in pts))-margin)
+            t=max(0,math.floor(min(y for x,y in pts))-margin)
+            rr=min(w,math.ceil(max(x for x,y in pts))+margin)
+            b=min(h,math.ceil(max(y for x,y in pts))+margin)
             s=3
             mask=Image.new("L",((rr-l)*s,(b-t)*s))
             ImageDraw.Draw(mask).polygon([(round((x-l)*s),round((y-t)*s)) for x,y in pts],fill=255)
             mask=mask.resize((rr-l,b-t),Image.Resampling.BOX)
+            if radius:
+                mask,report=refine(plate.crop((l,t,rr,b)),mask,radius)
+                self.refinement.append({"id":r["id"],**report})
             union.paste(ImageChops.lighter(union.crop((l,t,rr,b)),mask),(l,t))
         self.bounds=union.getbbox()
         if not self.bounds:
@@ -129,7 +140,7 @@ class Foreground:
     def receipt(self):
         return {"method":METHOD,"contour_ids":[r["id"] for r in self.regions],"opaque_core_pixels":self.core_pixels,
                 "samples":self.samples,"overlap_observed":any(r["changed_core_pixels_before"]>0 for r in self.samples),
-                "automatic_segmentation":False,"requires_editorial_review":True}
+                "boundary_refinement":self.refinement,"automatic_segmentation":False,"requires_editorial_review":True}
 
 
 def motion_guard(exclusion,bounds,radius):
