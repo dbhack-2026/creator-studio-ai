@@ -26,7 +26,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -36,9 +36,11 @@ def validate(value):
         if not isinstance(detail_source,dict) or "motion" in detail_source:
             raise ValueError("Detail source must be a non-animated original asset")
         detail_source=validate_asset(detail_source)
+    single=value.get("single_shot",False)
+    if type(single) is not bool: raise ValueError("single_shot must be boolean")
     actors=value["actors"]
-    if not isinstance(actors,list) or not 1<=len(actors)<=6:
-        raise ValueError("Expected 1–6 independent actors")
+    if not isinstance(actors,list) or not 0<=len(actors)<=6:
+        raise ValueError("Expected at most six independent actors")
     normalized=[]
     for actor in actors:
         if not isinstance(actor,dict) or not {"polygon","path"}<=set(actor) or set(actor)-{"polygon","path","grounding"}:
@@ -95,6 +97,12 @@ def validate(value):
         if flow and env["detail"]:
             raise ValueError("Choose one detail flow treatment")
         result["environment"]={name:[validate_effect(e) for e in env[name]] for name in ("wide","detail")}
+    if single:
+        if detail_source is not None or flow or result.get("environment",{}).get("detail"):
+            raise ValueError("Single shot cannot have a second plate or detail effects")
+        result["single_shot"]=True
+    if not actors and not any(result.get("environment",{}).values()) and flow is None:
+        raise ValueError("A layered shot requires actual actor or environmental motion")
     return result
 
 def pose(path, fraction):
@@ -167,7 +175,7 @@ def render(base_path,target,size,seconds,motion):
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
     frames=math.ceil(seconds*FPS)
-    cut=round(frames*m["cut_fraction"])
+    cut=frames if m.get("single_shot") else round(frames*m["cut_fraction"])
     target=Path(target)
     cmd=["ffmpeg","-y","-v","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{native[0]}x{native[1]}",
          "-r",str(FPS),"-i","pipe:0","-vf","fps=30,format=yuv420p","-an","-c:v","libx264",
@@ -207,5 +215,5 @@ def render(base_path,target,size,seconds,motion):
             "grounded_actor_count":sum(a.get("grounding") is not None for a in m["actors"]),
             "detail_source_sha256":m["detail_source"]["sha256"] if m["detail_source"] else None,
             "wide_source_dimensions":list(base.size),"detail_source_dimensions":list(detail.size),
-            "cut_seconds":round(cut/FPS,3),"native_size":list(native),"native_fps":FPS,"rendered_frames":frames,
+            "cut_seconds":None if m.get("single_shot") else round(cut/FPS,3),"single_shot":bool(m.get("single_shot")),"native_size":list(native),"native_fps":FPS,"rendered_frames":frames,
             "physical_simulation":False,"subject_motion_verified":False,"requires_human_review":True}

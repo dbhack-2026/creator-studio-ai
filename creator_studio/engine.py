@@ -757,7 +757,7 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             visual_sources[-1].update(kind="provided_original_image", asset_provider="operator_handoff", asset_license="original",
                 composition_method=animated_graphic or "provided_image_camera", composition_id="provided:"+provided_evidence["sha256"],
                 provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=not bool(provided_evidence.get("motion")))
-            if provided_evidence.get("motion"):
+            if (provided_evidence.get("motion") or {}).get("cut_seconds") is not None:
                 visual_sources[-1]["authored_cut_seconds"] = provided_evidence["motion"]["cut_seconds"]
         if cinematic_evidence is not None:
             visual_sources[-1].update(kind="original_3d", asset_provider="local_cinematic_scene",

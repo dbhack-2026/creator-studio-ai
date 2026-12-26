@@ -69,6 +69,20 @@ def prepare_visual_briefs(plan: dict[str, Any]) -> list[dict]:
     return briefs(plan)
 
 @mcp.tool()
+def prepare_directed_sequence(direction: dict[str, Any]) -> dict:
+    """Compile narration-bound image and motion briefs with one shared continuity style.
+    ChatGPT or an operator supplies the creative direction; no remote calls."""
+    from .scene_direction import requests
+    return requests(direction)
+
+@mcp.tool()
+def create_directed_sequence(direction: dict[str, Any], bindings: list[dict[str, Any]]) -> dict:
+    """Bind reviewed original images, layered animation direction and optional
+    per-scene narration to the exact scene IDs, then submit a local preview."""
+    from .scene_direction import compile
+    return submit(compile(direction,bindings))
+
+@mcp.tool()
 def stage_original_image(image_base64: str, origin: str="chatgpt_generated",
                          camera: str="push") -> dict:
     """Local-only bounded image handoff. Supply base64 bytes of an original image
