@@ -108,3 +108,33 @@ source, hand-authored masks and trajectories, and matched detail. The human
 review must check perspective, occlusion, contact shadows, visual continuity
 and actual action. The professional gate is unchanged; the layered route
 does not earn verified-moving-footage credit simply from its metadata.
+
+## Environmental motion extension
+
+The existing `layered_scene` descriptor can optionally include
+`environment: {"wide": [...], "detail": [...]}`. Each shot admits up to
+three independently authored convex regions. Each effect contains
+`kind` (`advected_water` or `reflected_light`), `polygon`, `direction`,
+`speed` (0.15–2), and `strength` (0.05–1). Regions operate in the source
+coordinates of their own shot. Use `flow: null` when the detail shot uses
+the new environmental effects.
+
+The water treatment transports the high-frequency detail of the original
+image using overlapping phase-shifted textures and animates the underlying
+broad wave shape. Small, faded highlight trajectories travel independently
+through the masked area. The reflected-light treatment transports existing
+surface texture more gently. Neither is a physical fluid, optical or
+reflection simulator. All effects are constrained to the supplied mask.
+
+Actor tracks can optionally include `grounding: {"shadow": 0.8,
+"reflection": 0.5}` (0–1), giving a small perspective-scaled contact
+shadow and warm ground highlight following the actor. Configure these only
+for grounded actors: the layer cannot infer true ground planes, lighting
+directions or occlusions. The actor masks and paths remain hand-authored.
+
+Each camera shot can also specify `end_focus` and/or `end_zoom` to
+interpolate a smooth crop path while the actor and environmental tracks
+continue. Existing descriptors without these fields retain their behavior.
+Each render records environmental effect types and grounded actor counts.
+No change to the editorial acceptance threshold or moving-media provenance
+eligibility is made by this implementation.

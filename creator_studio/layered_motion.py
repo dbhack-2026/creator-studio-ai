@@ -25,7 +25,8 @@ def _point(value, lo=0, hi=1):
 def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
-    if not isinstance(value,dict) or set(value)!={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"} or value["effect"]!="layered_scene":
+    required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -40,7 +41,7 @@ def validate(value):
         raise ValueError("Expected 1–6 independent actors")
     normalized=[]
     for actor in actors:
-        if not isinstance(actor,dict) or set(actor)!={"polygon","path"}:
+        if not isinstance(actor,dict) or not {"polygon","path"}<=set(actor) or set(actor)-{"polygon","path","grounding"}:
             raise ValueError("Invalid actor fields")
         poly=actor["polygon"]
         if not isinstance(poly,list) or not 3<=len(poly)<=20:
@@ -61,20 +62,40 @@ def validate(value):
             raise ValueError("Actor keyframes must span 0–1 in increasing order")
         if all(k["center"]==out[0]["center"] and k["scale"]==out[0]["scale"] for k in out):
             raise ValueError("Actor must have independent motion")
-        normalized.append({"polygon":poly,"path":out})
+        entry={"polygon":poly,"path":out}
+        if "grounding" in actor:
+            g=actor["grounding"]
+            if not isinstance(g,dict) or set(g)!={"shadow","reflection"}:
+                raise ValueError("Invalid actor grounding")
+            entry["grounding"]={k:_number(v,0,1) for k,v in g.items()}
+        normalized.append(entry)
     cameras={}
     for name in ("wide","detail"):
         shot=value[name]
-        if not isinstance(shot,dict) or set(shot)!={"focus","zoom"}:
+        if not isinstance(shot,dict) or not {"focus","zoom"}<=set(shot) or set(shot)-{"focus","zoom","end_focus","end_zoom"}:
             raise ValueError("Expected shot focus and zoom")
         cameras[name]={"focus":_point(shot["focus"]),"zoom":_number(shot["zoom"],1,2.8)}
+        if "end_focus" in shot: cameras[name]["end_focus"]=_point(shot["end_focus"])
+        if "end_zoom" in shot: cameras[name]["end_zoom"]=_number(shot["end_zoom"],1,2.8)
     flow=value["flow"]
     if flow is not None:
         if not isinstance(flow,dict) or flow.get("effect")!="directional_flow":
             raise ValueError("Layered scene flow must be directional_flow")
         flow=validate_motion(flow)
-    return {"effect":"layered_scene","source":source,"detail_source":detail_source,"actors":normalized,**cameras,
+    result={"effect":"layered_scene","source":source,"detail_source":detail_source,"actors":normalized,**cameras,
             "cut_fraction":_number(value["cut_fraction"],.25,.75),"flow":flow}
+    if "environment" in value:
+        from .environment_motion import validate_effect
+        env=value["environment"]
+        if not isinstance(env,dict) or set(env)!={"wide","detail"}:
+            raise ValueError("Environment requires wide and detail regions")
+        for regions in env.values():
+            if not isinstance(regions,list) or len(regions)>3:
+                raise ValueError("Maximum three environmental regions per shot")
+        if flow and env["detail"]:
+            raise ValueError("Choose one detail flow treatment")
+        result["environment"]={name:[validate_effect(e) for e in env[name]] for name in ("wide","detail")}
+    return result
 
 def pose(path, fraction):
     for a,b in zip(path,path[1:]):
@@ -98,19 +119,30 @@ def sprites(source, actors, base_size):
         layer.putalpha(mask)
         # Normalize scale against the clean plate, not the source dimensions.
         layer=layer.resize((max(1,round(layer.width*bw/w)),max(1,round(layer.height*bh/h))),Image.Resampling.LANCZOS)
-        result.append((layer,a["path"]))
+        result.append((layer,a["path"],a.get("grounding")))
     return result
 
 def composite(base, layers, fraction):
     out=base.convert("RGBA")
     w,h=base.size
     # Actor ordering is explicit, back to front; each independently transformed.
-    for layer,path in layers:
+    for layer,path,grounding in layers:
         center,scale=pose(path,fraction)
         rw,rh=max(1,round(layer.width*scale)),max(1,round(layer.height*scale))
         actor=layer.resize((rw,rh),Image.Resampling.BICUBIC)
         x,y=round(center[0]*w-rw/2),round(center[1]*h-rh/2)
         if x+rw>0 and y+rh>0 and x<w and y<h:
+            if grounding:
+                # Tiny soft contact shadow and reflected warm headlight on
+                # the ground below a moving actor, scaled with perspective.
+                pad=max(2,round(rh*.3));gw=rw+2*pad;gh=max(4,round(rh*.55))
+                ground=Image.new("RGBA",(gw,gh));d=ImageDraw.Draw(ground)
+                d.ellipse((pad,1,gw-pad,max(2,round(gh*.32))),fill=(8,10,12,round(150*grounding["shadow"])))
+                if grounding["reflection"]:
+                    d.ellipse((pad,round(gh*.17),pad+max(2,round(rw*.32)),gh-1),
+                              fill=(255,183,91,round(85*grounding["reflection"])))
+                ground=ground.filter(ImageFilter.GaussianBlur(max(1,rh*.075)))
+                out.alpha_composite(ground,(x-pad,y+rh-round(gh*.17)))
             out.alpha_composite(actor,(x,y))
     return out.convert("RGB")
 
@@ -127,6 +159,10 @@ def render(base_path,target,size,seconds,motion):
     detail=read_image(m["detail_source"]) if m["detail_source"] else base
     detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
     flow=FlowLayer(detail,m["flow"]) if m["flow"] else None
+    from .environment_motion import EnvironmentLayer
+    env=m.get("environment",{"wide":[],"detail":[]})
+    effects={name:[EnvironmentLayer(plate,e) for e in env[name]]
+             for name,plate in (("wide",base),("detail",detail))}
     outw,outh=size
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
@@ -141,15 +177,24 @@ def render(base_path,target,size,seconds,motion):
             for i in range(frames):
                 t=i/FPS
                 if i<cut:
-                    plate=composite(base,layers,min(1,i/max(1,cut-1)))
+                    plate=base.copy()
+                    for effect in effects["wide"]: effect.apply(plate,t)
+                    plate=composite(plate,layers,min(1,i/max(1,cut-1)))
                 else:
                     plate=detail.copy()
                     if flow: flow.apply(plate,t)
+                    for effect in effects["detail"]: effect.apply(plate,t)
                     if m["detail_source"] is None:
                         plate=composite(plate,layers,1)
                 shot=m["wide"] if i<cut else m["detail"]
                 f=i/max(1,cut-1) if i<cut else (i-cut)/max(1,frames-cut-1)
-                frame=_crop(plate,outw/outh,shot["focus"],shot["zoom"]*(1+.035*f),native)
+                # Authored camera shifts use smooth endpoints; retain legacy
+                # small push when no endpoint was supplied.
+                ease=f*f*(3-2*f)
+                focus=[a+(b-a)*ease for a,b in zip(shot["focus"],shot.get("end_focus",shot["focus"]))]
+                zoom=(shot["zoom"]+(shot["end_zoom"]-shot["zoom"])*ease if "end_zoom" in shot
+                      else shot["zoom"]*(1+.035*f))
+                frame=_crop(plate,outw/outh,focus,zoom,native)
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             err=proc.stderr.read()
@@ -157,7 +202,9 @@ def render(base_path,target,size,seconds,motion):
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
-            "actor_count":len(layers),"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow),
+            "actor_count":len(layers),"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow) or any(e["kind"]=="advected_water" for es in env.values() for e in es),
+            "environment_effects":{k:[e["kind"] for e in v] for k,v in env.items()},
+            "grounded_actor_count":sum(a.get("grounding") is not None for a in m["actors"]),
             "detail_source_sha256":m["detail_source"]["sha256"] if m["detail_source"] else None,
             "wide_source_dimensions":list(base.size),"detail_source_dimensions":list(detail.size),
             "cut_seconds":round(cut/FPS,3),"native_size":list(native),"native_fps":FPS,"rendered_frames":frames,
