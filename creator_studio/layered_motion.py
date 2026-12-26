@@ -26,7 +26,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -107,6 +107,11 @@ def validate(value):
         from .articulated_motion import validate_rig
         if not single: raise ValueError("Articulated rigs require a continuous single shot")
         result["articulated_rig"]=validate_rig(value["articulated_rig"])
+        timing=value.get("rig_timing","smooth_c2")
+        if timing not in ("smooth_c2","legacy"): raise ValueError("Unknown rig timing")
+        result["rig_timing"]=timing
+    elif "rig_timing" in value:
+        raise ValueError("Rig timing requires an articulated rig")
     if single:
         if detail_source is not None or flow or result.get("environment",{}).get("detail"):
             raise ValueError("Single shot cannot have a second plate or detail effects")
@@ -175,7 +180,7 @@ def render(base_path,target,size,seconds,motion):
     source=read_image(m["source"])
     layers=sprites(source,m["actors"],base.size)
     from .articulated_motion import ArticulatedRig
-    rig=ArticulatedRig(source,base.size,m["articulated_rig"]) if m.get("articulated_rig") else None
+    rig=ArticulatedRig(source,base.size,m["articulated_rig"],m["rig_timing"]) if m.get("articulated_rig") else None
     detail=read_image(m["detail_source"]) if m["detail_source"] else base
     detail.thumbnail((1920,1920),Image.Resampling.LANCZOS)
     flow=FlowLayer(detail,m["flow"]) if m["flow"] else None
@@ -195,16 +200,19 @@ def render(base_path,target,size,seconds,motion):
     outw,outh=size
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
-    frames=math.ceil(seconds*FPS)
+    # Render new rigs at the actual export cadence rather than repeating
+    # frames during 24-to-30 conversion. Preserve the legacy mode for comparison.
+    native_fps=30 if rig and m["rig_timing"]=="smooth_c2" else FPS
+    frames=math.ceil(seconds*native_fps)
     cut=frames if m.get("single_shot") else round(frames*m["cut_fraction"])
     target=Path(target)
     cmd=["ffmpeg","-y","-v","error","-f","rawvideo","-pix_fmt","rgb24","-s",f"{native[0]}x{native[1]}",
-         "-r",str(FPS),"-i","pipe:0","-vf","fps=30,format=yuv420p","-an","-c:v","libx264",
+         "-r",str(native_fps),"-i","pipe:0","-vf","fps=30,format=yuv420p","-an","-c:v","libx264",
          "-threads","2","-preset","veryfast","-crf","18",str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE,stderr=subprocess.PIPE) as proc:
         try:
             for i in range(frames):
-                t=i/FPS
+                t=i/native_fps
                 if i<cut:
                     plate=base.copy()
                     for effect in effects["wide"]: effect.apply(plate,t)
@@ -235,14 +243,15 @@ def render(base_path,target,size,seconds,motion):
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
             "actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
-            "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"]} for p in rig.parts] if rig else [],
+            "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"],"orientation":p.get("orientation","relative")} for p in rig.parts] if rig else [],
+            "rig_timing":m.get("rig_timing"),"native_cadence_matches_export":native_fps==30,
             "state_track_count":len(states),
-            "state_tracks":[{"source_sha256":t["source"]["sha256"],"start_seconds":round(t["start"]*(frames-1)/FPS,3),
-                             "end_seconds":round(t["end"]*(frames-1)/FPS,3),"reveal":t["reveal"],
+            "state_tracks":[{"source_sha256":t["source"]["sha256"],"start_seconds":round(t["start"]*(frames-1)/native_fps,3),
+                             "end_seconds":round(t["end"]*(frames-1)/native_fps,3),"reveal":t["reveal"],
                              "texture":t.get("texture",{}).get("kind")} for t in m.get("state_tracks",[])],"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow) or any(e["kind"]=="advected_water" for es in env.values() for e in es) or any(t.get("texture",{}).get("kind")=="advected_water" for t in m.get("state_tracks",[])),
             "environment_effects":{k:[e["kind"] for e in v] for k,v in env.items()},
             "grounded_actor_count":sum(a.get("grounding") is not None for a in m["actors"]),
             "detail_source_sha256":m["detail_source"]["sha256"] if m["detail_source"] else None,
             "wide_source_dimensions":list(base.size),"detail_source_dimensions":list(detail.size),
-            "cut_seconds":None if m.get("single_shot") else round(cut/FPS,3),"single_shot":bool(m.get("single_shot")),"native_size":list(native),"native_fps":FPS,"rendered_frames":frames,
+            "cut_seconds":None if m.get("single_shot") else round(cut/native_fps,3),"single_shot":bool(m.get("single_shot")),"native_size":list(native),"native_fps":native_fps,"rendered_frames":frames,
             "physical_simulation":False,"subject_motion_verified":False,"requires_human_review":True}

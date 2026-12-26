@@ -16,7 +16,7 @@ def validate_rig(value):
         raise ValueError("Expected 1–8 articulated parts")
     known=set();out=[];moving=False
     for part in value:
-        if not isinstance(part,dict) or set(part)!={"id","parent","polygon","pivot","angles"}:
+        if not isinstance(part,dict) or not {"id","parent","polygon","pivot","angles"}<=set(part) or set(part)-{"id","parent","polygon","pivot","angles","orientation"}:
             raise ValueError("Invalid articulated part fields")
         pid=part["id"];parent=part["parent"]
         if not isinstance(pid,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}",pid) or pid in known:
@@ -42,19 +42,45 @@ def validate_rig(value):
             angles.append({"at":_number(key["at"],0,1),"degrees":_number(key["degrees"],-150,150)})
         if angles[0]["at"]!=0 or angles[0]["degrees"]!=0 or angles[-1]["at"]!=1 or any(b["at"]<=a["at"] for a,b in zip(angles,angles[1:])):
             raise ValueError("Angular keys must start at rest and span 0–1")
+        orientation=part.get("orientation","relative")
+        if orientation not in ("relative","world_fixed"):
+            raise ValueError("Unknown articulated orientation")
+        if orientation=="world_fixed" and (parent is None or any(k["degrees"]!=0 for k in angles)):
+            raise ValueError("World-fixed orientation requires a child with zero relative angle keys")
         if any(k["degrees"]!=0 for k in angles): moving=True
-        out.append({"id":pid,"parent":parent,"polygon":p,"pivot":pivot,"angles":angles})
+        entry={"id":pid,"parent":parent,"polygon":p,"pivot":pivot,"angles":angles}
+        if orientation=="world_fixed": entry["orientation"]=orientation
+        out.append(entry)
         known.add(pid)
     if not moving: raise ValueError("At least one joint must rotate")
     return out
 
 
-def angle_at(keys,fraction):
-    for a,b in zip(keys,keys[1:]):
+def _tangents(keys):
+    # Monotone velocities, zero at holds/reversals and shot endpoints.
+    # Bounding each tangent by both neighboring secants makes the
+    # quintic Bezier control points ordered, preventing angle overshoot.
+    slopes=[(b["degrees"]-a["degrees"])/(b["at"]-a["at"]) for a,b in zip(keys,keys[1:])]
+    return [0.]+[math.copysign(min(abs(a),abs(b)),a) if a*b>0 else 0. for a,b in zip(slopes,slopes[1:])]+[0.]
+
+
+def angle_at(keys,fraction,timing="smooth_c2"):
+    if timing not in ("smooth_c2","legacy"):
+        raise ValueError("Unknown rig timing")
+    tangents=_tangents(keys) if timing=="smooth_c2" else None
+    for i,(a,b) in enumerate(zip(keys,keys[1:])):
         if fraction<=b["at"]:
-            p=max(0,min(1,(fraction-a["at"])/(b["at"]-a["at"])))
-            p=p*p*(3-2*p)
-            return a["degrees"]+(b["degrees"]-a["degrees"])*p
+            h=b["at"]-a["at"]
+            t=max(0,min(1,(fraction-a["at"])/h))
+            if timing=="legacy":
+                p=t*t*(3-2*t)
+                return a["degrees"]+(b["degrees"]-a["degrees"])*p
+            # Quintic Hermite: shared first derivative and zero second
+            # derivative at every key. Interior monotone keys retain velocity.
+            u=t*t*t*(10+t*(-15+6*t))
+            v0=t+t*t*t*(-6+t*(8-3*t))
+            v1=t*t*t*(-4+t*(7-3*t))
+            return a["degrees"]+(b["degrees"]-a["degrees"])*u+h*(tangents[i]*v0+tangents[i+1]*v1)
     return keys[-1]["degrees"]
 
 
@@ -63,26 +89,26 @@ def rotate(v,degrees):
     return (c*v[0]-s*v[1],s*v[0]+c*v[1])
 
 
-def joint_poses(parts,size,fraction):
+def joint_poses(parts,size,fraction,timing="smooth_c2"):
     """Return pivot and world angle for each link, preserving parent offsets."""
     w,h=size;poses={};rest={}
     for part in parts:
         pid=part["id"];parent=part["parent"]
         x,y=part["pivot"];rest[pid]=(x*w,y*h)
-        local=angle_at(part["angles"],fraction)
+        local=angle_at(part["angles"],fraction,timing)
         if parent is None:
             poses[pid]=(rest[pid],local)
         else:
             pos,angle=poses[parent]
             offset=tuple(a-b for a,b in zip(rest[pid],rest[parent]))
             dx,dy=rotate(offset,angle)
-            poses[pid]=((pos[0]+dx,pos[1]+dy),angle+local)
+            poses[pid]=((pos[0]+dx,pos[1]+dy),0. if part.get("orientation")=="world_fixed" else angle+local)
     return poses
 
 
 class ArticulatedRig:
-    def __init__(self,source,size,parts):
-        self.parts=validate_rig(parts);self.size=size
+    def __init__(self,source,size,parts,timing="smooth_c2"):
+        self.parts=validate_rig(parts);self.size=size;self.timing=timing
         if abs((source.width/source.height)/(size[0]/size[1])-1)>.005:
             raise ValueError("Articulated source aspect ratio must match clean plate")
         source=source.resize(size,Image.Resampling.LANCZOS)
@@ -100,7 +126,7 @@ class ArticulatedRig:
 
     def apply(self,plate,fraction):
         if plate.size!=self.size: raise ValueError("Rig canvas changed")
-        poses=joint_poses(self.parts,self.size,fraction)
+        poses=joint_poses(self.parts,self.size,fraction,self.timing)
         out=plate.convert("RGBA");w,h=self.size
         for p in self.parts:
             layer,rest=self.sprites[p["id"]]
