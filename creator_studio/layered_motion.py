@@ -26,7 +26,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -97,11 +97,17 @@ def validate(value):
         if flow and env["detail"]:
             raise ValueError("Choose one detail flow treatment")
         result["environment"]={name:[validate_effect(e) for e in env[name]] for name in ("wide","detail")}
+    if "state_tracks" in value:
+        from .state_motion import validate_track
+        tracks=value["state_tracks"]
+        if not single or not isinstance(tracks,list) or not 1<=len(tracks)<=4:
+            raise ValueError("State tracks require a single shot and 1–4 transitions")
+        result["state_tracks"]=[validate_track(track) for track in tracks]
     if single:
         if detail_source is not None or flow or result.get("environment",{}).get("detail"):
             raise ValueError("Single shot cannot have a second plate or detail effects")
         result["single_shot"]=True
-    if not actors and not any(result.get("environment",{}).values()) and flow is None:
+    if not actors and not any(result.get("environment",{}).values()) and flow is None and not result.get("state_tracks"):
         raise ValueError("A layered shot requires actual actor or environmental motion")
     return result
 
@@ -171,6 +177,15 @@ def render(base_path,target,size,seconds,motion):
     env=m.get("environment",{"wide":[],"detail":[]})
     effects={name:[EnvironmentLayer(plate,e) for e in env[name]]
              for name,plate in (("wide",base),("detail",detail))}
+    from .state_motion import StateLayer
+    # Read and verify every target before starting the encoder. Track order
+    # is authored, back to front, and actors remain in front of state layers.
+    sources={}
+    states=[]
+    for track in m.get("state_tracks",[]):
+        ref=track["source"]
+        if ref["sha256"] not in sources: sources[ref["sha256"]]=read_image(ref)
+        states.append(StateLayer(base,sources[ref["sha256"]],track))
     outw,outh=size
     scale=min(1,1920/max(size))
     native=(max(2,round(outw*scale/2)*2),max(2,round(outh*scale/2)*2))
@@ -187,7 +202,9 @@ def render(base_path,target,size,seconds,motion):
                 if i<cut:
                     plate=base.copy()
                     for effect in effects["wide"]: effect.apply(plate,t)
-                    plate=composite(plate,layers,min(1,i/max(1,cut-1)))
+                    fraction=min(1,i/max(1,cut-1))
+                    for state in states: state.apply(plate,fraction,t)
+                    plate=composite(plate,layers,fraction)
                 else:
                     plate=detail.copy()
                     if flow: flow.apply(plate,t)
@@ -210,7 +227,10 @@ def render(base_path,target,size,seconds,motion):
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
     return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
-            "actor_count":len(layers),"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow) or any(e["kind"]=="advected_water" for es in env.values() for e in es),
+            "actor_count":len(layers),"state_track_count":len(states),
+            "state_tracks":[{"source_sha256":t["source"]["sha256"],"start_seconds":round(t["start"]*(frames-1)/FPS,3),
+                             "end_seconds":round(t["end"]*(frames-1)/FPS,3),"reveal":t["reveal"],
+                             "texture":t.get("texture",{}).get("kind")} for t in m.get("state_tracks",[])],"actor_source_sha256":m["source"]["sha256"],"localized_flow":bool(flow) or any(e["kind"]=="advected_water" for es in env.values() for e in es) or any(t.get("texture",{}).get("kind")=="advected_water" for t in m.get("state_tracks",[])),
             "environment_effects":{k:[e["kind"] for e in v] for k,v in env.items()},
             "grounded_actor_count":sum(a.get("grounding") is not None for a in m["actors"]),
             "detail_source_sha256":m["detail_source"]["sha256"] if m["detail_source"] else None,
