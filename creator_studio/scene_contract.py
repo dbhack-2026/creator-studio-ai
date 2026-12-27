@@ -6,6 +6,7 @@ from .visual_strategy import GOALS
 from .direction_profile import validate_profile
 from .narration_asset import validate_asset
 from .visual_asset import validate_asset as validate_visual_asset
+from .video_asset import validate_asset as validate_video_asset
 from .cinematic_scene import validate_direction as validate_cinematic_scene
 from .assembly_direction import validate_style
 from .visual_theme import validate_theme
@@ -16,7 +17,7 @@ from .sound_cues import validate_cues
 
 PROJECT_FIELDS = {"schema_version", "title", "format", "voice", "tts", "stock", "scenes", "direction_profile", "assembly_style", "visual_theme", "pacing_style", "quality_profile", "production_profile"}
 SCENE_FIELDS = {"scene_id", "narration", "heading", "subject", "action", "setting",
-                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset", "visual_asset", "cinematic_scene", "sound_cues"}
+                "media_strategy", "graphic", "query", "visual", "visual_goal", "narration_asset", "visual_asset", "cinematic_scene", "sound_cues", "video_asset"}
 
 
 def _text(value, field, maximum, required=True):
@@ -68,7 +69,7 @@ def compile_plan(plan, validate_legacy):
         action = _text(scene.get("action"), "action", 35)
         setting = _text(scene.get("setting"), "setting", 23)
         strategy = scene.get("media_strategy")
-        if strategy not in ("stock", "original_graphic", "adaptive", "provided_image", "cinematic_scene"):
+        if strategy not in ("stock", "original_graphic", "adaptive", "provided_image", "cinematic_scene", "provided_video"):
             raise ValueError("Unsupported media_strategy")
         query = f"{subject} {action} {setting}" if strategy in ("stock", "adaptive") else ""
         if strategy != "adaptive" and "visual_goal" in scene:
@@ -80,7 +81,12 @@ def compile_plan(plan, validate_legacy):
                "query": query, "visual": "auto"}
         if strategy != "cinematic_scene" and "cinematic_scene" in scene:
             raise ValueError("Cinematic direction requires cinematic_scene strategy")
-        if strategy == "cinematic_scene":
+        if strategy != "provided_video" and "video_asset" in scene:
+            raise ValueError("Video asset requires provided_video strategy")
+        if strategy == "provided_video":
+            if "graphic" in scene or "visual_asset" in scene or "video_asset" not in scene:
+                raise ValueError("Provided video requires exact video asset and no other visual")
+        elif strategy == "cinematic_scene":
             if "graphic" in scene or "visual_asset" in scene or "cinematic_scene" not in scene:
                 raise ValueError("Cinematic scene requires explicit direction and no other visual")
         elif strategy == "provided_image":
@@ -114,6 +120,7 @@ def compile_plan(plan, validate_legacy):
                              setting=setting, media_strategy=strategy,
                              **({"visual_goal": goal} if goal is not None else {}),
                              **({"visual_asset": validated_visual} if strategy == "provided_image" else {}),
+                             **({"video_asset": validate_video_asset(scene["video_asset"])} if strategy == "provided_video" else {}),
                              **({"cinematic_scene": validate_cinematic_scene(scene["cinematic_scene"])} if strategy == "cinematic_scene" else {}),
                              **({"sound_cues": validate_cues(scene["sound_cues"],(validated_visual or {}).get("motion",{}))} if "sound_cues" in scene else {}),
                              **({"narration_asset": validate_asset(scene["narration_asset"], raw["narration"])}

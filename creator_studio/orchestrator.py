@@ -60,7 +60,7 @@ def start(topic,format="vertical",resolution=1080):
         _write(folder/"state.json",state)
     return {"project_id":project_id,"stage":state["stage"],"director_request":{
         "topic":topic,"format":format,"target_duration_seconds":[30,60],
-        "task":"Research and verify facts externally, then submit a version-1 directed sequence with distinct scene IDs, narration, subject, action, setting, intent, visual beat, motion intent, seconds and shared style. Use original assets or reviewed authorized material. No paid APIs or publishing.",
+        "task":"Research and verify facts externally, then submit a version-1 directed sequence with distinct scene IDs, narration, subject, action, setting, intent, visual beat, motion intent, seconds and shared style. Set motion_required=true for natural action or environmental motion; bind an actual authorized video shot, not an animated image. Use original assets or reviewed authorized material. No paid APIs or publishing.",
         "model_invoked":False}}
 
 def direct(project_id,direction):

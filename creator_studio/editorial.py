@@ -50,6 +50,8 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None, continuit
     motion_seconds = sum(d for s,d in zip(shots,durations) if (s.get("kind")=="stock_footage" and
                          (s.get("semantic_evidence") or {}).get("accepted") is True)
                          or (s.get("kind")=="original_3d" and s.get("animated_3d") is True))
+    supplied_motion_seconds = sum(d for s,d in zip(shots,durations) if s.get("kind") == "provided_motion_video"
+                                   and (s.get("provided_video") or {}).get("looped") is False)
     longest = max(durations)
     blockers = []
     if narration_engine in ("recorded", "mixed"):
@@ -58,7 +60,9 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None, continuit
         blockers.append("non_neural_preview_voice")
     if slide_seconds / total > .10:
         blockers.append("standalone_slide_dominance")
-    if motion_seconds / total < .60:
+    if supplied_motion_seconds:
+        blockers.append("provided_video_naturalness_and_rights_unreviewed")
+    if (motion_seconds + supplied_motion_seconds) / total < .60:
         blockers.append("insufficient_verified_footage_or_animated_3d")
     # A declared media type alone cannot establish a candidate. Keep the proxy
     # separately for baseline comparisons; require sampled residual evidence.
@@ -78,6 +82,7 @@ def assess_presentation(shots, *, narration_engine, frame_motion=None, continuit
     return {"status":"needs_editorial_work" if blockers else "candidate_pending_human_review",
             "blockers":blockers,"requires_human_review":True,"method":"measured_segment_durations_declared_media_and_optional_decoded_frame_residual",
             "frame_motion_candidate_fraction":fraction,"purposeful_motion_verified":False,
+            "provided_motion_screen_fraction":round(supplied_motion_seconds/total,4),
             "duration_seconds":round(total,3),"slide_screen_fraction":round(slide_seconds/total,4),
             "motion_screen_fraction":round(motion_seconds/total,4),"declared_motion_screen_fraction":round(motion_seconds/total,4),"longest_shot_seconds":round(longest,3)}
 

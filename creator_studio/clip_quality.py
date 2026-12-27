@@ -129,6 +129,8 @@ def assess_clip(path, captions, spec, record):
             issue("stock_semantics_unverified", "review", "Verify the visual really depicts the requested subject and action.")
         if source.get("kind") == "licensed_photo":
             issue("still_photo", "review", "Check whether moving footage is needed.")
+    elif source.get("kind") == "provided_motion_video":
+        issue("native_video_editorial_review", "review", "Inspect actual action, physical interaction, identity continuity and lighting; pixel motion and source provenance do not establish naturalness.")
     elif source.get("cinematic_scene"):
         issue("cinematic_scene_editorial_review", "review", "Review the original 3D scene action, framing, factual relevance and motion quality.")
     elif source.get("kind") == "provided_original_image":

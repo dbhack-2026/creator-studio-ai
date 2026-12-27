@@ -717,6 +717,14 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
             warnings.append(f"Scene {i}: annotation omitted; no relevant underlying media")
         animated_graphic = None
         cinematic_evidence = None
+        video_evidence = None
+        if scene.get("media_strategy") == "provided_video":
+            from .video_asset import load as load_video
+            visual = folder/f"provided-video-{i:02}.mp4"
+            video_evidence = load_video(scene["video_asset"], visual, (w,h), length, run)
+            use_stock = True
+            animated_graphic = "provided_motion_video"
+            asset_identity = "video:" + video_evidence["sha256"]
         if scene.get("media_strategy") == "cinematic_scene":
             from .cinematic_scene import render as render_cinematic, identity as cinematic_identity
             visual = folder/f"cinematic-{i:02}.mp4"
@@ -759,6 +767,10 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                 provided_visual=provided_evidence, subject_motion_verified=False, still_context_only=not bool(provided_evidence.get("motion")))
             if (provided_evidence.get("motion") or {}).get("cut_seconds") is not None:
                 visual_sources[-1]["authored_cut_seconds"] = provided_evidence["motion"]["cut_seconds"]
+        if video_evidence is not None:
+            visual_sources[-1].update(kind="provided_motion_video", asset_provider="operator_video_handoff",
+                asset_license="operator_attested_authorized", composition_method=animated_graphic,
+                composition_id=asset_identity, provided_video=video_evidence, subject_motion_verified=False)
         if cinematic_evidence is not None:
             visual_sources[-1].update(kind="original_3d", asset_provider="local_cinematic_scene",
                 asset_license="original", animated_3d=True, composition_method=animated_graphic,
@@ -983,6 +995,8 @@ def render(spec: dict, folder: Path, resolution: int = 1080, *, exclude_assets=(
                              and (adaptive_route not in ("hybrid", "photo_explainer") or len(annotations) == len(graphic["labels"])))
                 visual_sources[-1].update(evidence(scene["visual_goal"], adaptive_route, adaptive_reason,
                     adaptive_attempts, photo_attempts))
+            elif scene["media_strategy"] == "provided_video":
+                fulfilled = kind == "provided_motion_video" and video_evidence is not None
             elif scene["media_strategy"] == "cinematic_scene":
                 fulfilled = kind == "original_3d" and cinematic_evidence is not None
             elif scene["media_strategy"] == "provided_image":
