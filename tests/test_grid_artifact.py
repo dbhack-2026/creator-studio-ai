@@ -17,8 +17,9 @@ def fixture(kind, size=(384,256)):
             base=70+(x*70//w)+(y*35//h)
             jitter=randomizer.randrange(-8,9)
             v=base+jitter
-            if kind=="grid" or (kind=="patch" and x<w//3 and y<h//3) or (kind=="moderate" and x<w*.4):
-                p=55 if (x//2+y//2)%2 else -55
+            if kind in ("grid","shifted") or (kind=="patch" and x<w//3 and y<h//3) or (kind=="moderate" and x<w*.4):
+                phase=(x//48+y//48)%2 if kind=="shifted" else 0
+                p=55 if (x//2+y//2+phase)%2 else -55
                 pixels.append((v+p,v-p//2,v+p//2))
             else:
                 pixels.append((v,v+5,v+10))
@@ -31,6 +32,10 @@ class GridArtifactTest(unittest.TestCase):
         self.assertTrue(inspect_frame(fixture("grid"))["candidate"])
         self.assertFalse(inspect_frame(fixture("clean"))["suspect"])
         self.assertFalse(inspect_frame(fixture("patch"))["suspect"])
+        shifted=inspect_frame(fixture("shifted"))
+        self.assertTrue(shifted["suspect"],shifted)
+        self.assertTrue(shifted["local_suspect"],shifted)
+        self.assertLess(shifted["coherent_tile_fraction"],.75,shifted)
         moderate=inspect_frame(fixture("moderate"))
         self.assertFalse(moderate["candidate"])
         self.assertTrue(moderate["suspect"])
@@ -38,7 +43,7 @@ class GridArtifactTest(unittest.TestCase):
     def test_actual_h264_export(self):
         with tempfile.TemporaryDirectory() as tmp:
             root=Path(tmp)
-            for kind,expected in [("grid","grid_candidate"),("moderate","grid_candidate"),("clean","not_flagged"),("patch","not_flagged")]:
+            for kind,expected in [("grid","grid_candidate"),("shifted","grid_candidate"),("moderate","grid_candidate"),("clean","not_flagged"),("patch","not_flagged")]:
                 png=root/(kind+".png"); video=root/(kind+".mp4")
                 fixture(kind,(640,360)).save(png)
                 subprocess.run(["ffmpeg","-v","error","-loop","1","-i",str(png),"-t","1",
@@ -47,7 +52,8 @@ class GridArtifactTest(unittest.TestCase):
                 report=assess_video(video,0,1,(640,360))
                 self.assertEqual(report["status"],expected,report)
                 self.assertFalse(report["quality_verified"])
-                if kind=="moderate":
+                if kind in ("moderate","shifted"):
                     self.assertEqual(report["flagged_samples"],0)
                     self.assertEqual(report["suspect_samples"],3)
             self.assertEqual(assess_video(root/"missing.mp4",0,1,(640,360))["status"],"evidence_unavailable")
+

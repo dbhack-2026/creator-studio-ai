@@ -111,4 +111,33 @@ asset staging, and old receipts must be re-imported to acquire this evidence.
 The signal may flag real repetitive textures or miss some corruption; it is
 not an editorial score or proof of quality. Synthetic H.264 clean, localized pattern, strong grid and moderate grid
 fixtures exercise the mechanism. A single moderate observation is held for
-review; two or more are a grid candidate. Only v2 receipts can be bound. No new GPU service or paid API.
+review; two or more are a grid candidate. At that stage, only v2 receipts could be bound. No new GPU service or paid API.
+
+A second T4 CogVideoX trial with FP32 tiled decoding and default scheduler
+still showed severe grid corruption in 9 frames at 720x480/8fps. V2 missed
+all sampled frames; therefore clean proxy evidence is not visual approval.
+V3 adds phase-independent local periodicity: the same period explaining
+substantial residual energy in at least 60% of sampled tiles is suspect,
+even if the tile phases cancel globally. Old v1/v2 receipts cannot bind.
+The H.264 regression includes alternating tile phases and retains clean,
+localized, moderate and coherent corruption checks. This is a synthetic
+regression, not a measured detection result on the second real video;
+the real output must be re-tested if its bytes are available. Real periodic
+textures can be held for review, and other corruption can still pass.
+No candidate may be promoted based on this proxy alone.
+
+The next GPU experiment must be bounded and independently visual-reviewed.
+T4 has no native BF16; do not relax the upstream LTX worker's BF16 requirement.
+Preflight alternate checkpoint revision, precision, license/gating, disk
+and source-keyframe identity before downloading weights. An FP16-capable
+alternative is a separate research benchmark, not a production endorsement.
+
+Kaggle preflight verified the exact benchmark keyframe SHA-256 and public
+checkpoint metadata: Lightricks/LTX-Video revision
+8984fa25007f376c1a299016d0957a37a2f797bb (2B distilled checkpoint about
+5.91 GiB; native BF16 unavailable on T4), and SVD-XT revision
+9e43909513c6714f1bc78bcb44d96e733cd242aa (FP16 component files about
+4.2 GiB). The bounded SVD-XT research run was launched at 1024x576,
+25 frames, 20 inference steps with CPU offload. Its output is not yet
+verified, below production intake resolution, and commercial suitability
+is not established. Do not promote or publish its footage.

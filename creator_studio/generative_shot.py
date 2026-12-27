@@ -198,8 +198,9 @@ def binding_for(direction, bundle, receipt):
             or result.get("scene_id")!=job["scene_id"]
             or result.get("status")!="awaiting_visual_review"):
         raise ValueError("Generation result does not match the current scene direction")
+    from .grid_artifact import METHOD
     grid=result.get("grid_artifact")
-    if not isinstance(grid,dict) or grid.get("method")!="native_phase_coherence_proxy_v2" or grid.get("status")!="not_flagged":
+    if not isinstance(grid,dict) or grid.get("method")!=METHOD or grid.get("status")!="not_flagged":
         raise ValueError("Re-import generated footage with current periodic grid inspection")
     ref=video_asset.validate_asset(result.get("video_asset"))
     if (ref["sha256"]!=result.get("source_sha256")
@@ -263,4 +264,5 @@ def main():
 
 if __name__=="__main__":
     main()
+
 

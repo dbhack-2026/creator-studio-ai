@@ -1,7 +1,7 @@
 """Conservative, native-pixel periodic grid diagnostic for generated video.
 
 The signal is deliberately not a general aesthetic classifier: repeated,
-phase-locked high-frequency patterns across unrelated image regions are a
+high-frequency patterns across unrelated image regions, even with varying phase, are a
 candidate for decoder corruption. Genuine repetitive imagery can also flag.
 """
 import math
@@ -11,6 +11,7 @@ from PIL import Image, ImageFilter, ImageChops
 
 _PERIODS = (2, 3, 4, 6, 8, 12, 16)
 _TILE = 48
+METHOD = "native_tile_periodicity_proxy_v3"
 
 
 def _rms(values):
@@ -45,6 +46,7 @@ def _profile(tile, period):
 def inspect_frame(image):
     """Return a calibrated-for-fixtures corruption candidate, not approval."""
     best = None
+    best_rank = None
     for name, channel in zip(("luma", "cb", "cr"), image.convert("YCbCr").split()):
         tiles = _sample_tiles(channel)
         if len(tiles) < 12:
@@ -56,20 +58,34 @@ def inspect_frame(image):
             amplitude = _rms(mean_profile)
             norm = math.sqrt(sum(v*v for v in mean_profile))
             strong = 0
+            locally_strong = 0
             for profile, residual in zip(profiles,residual_rms):
                 pnorm=math.sqrt(sum(v*v for v in profile))
                 similarity=(sum(a*b for a,b in zip(profile,mean_profile))/(pnorm*norm)
                             if pnorm and norm else 0.)
-                if _rms(profile)>=6 and similarity>=.8 and _rms(profile)/max(residual,1)>=.45:
-                    strong += 1
+                local_amplitude = _rms(profile)
+                explained = local_amplitude/max(residual,1)
+                if local_amplitude>=6 and explained>=.45:
+                    locally_strong += 1
+                    if similarity>=.8:
+                        strong += 1
             support=strong/len(profiles)
+            local_support = locally_strong/len(profiles)
             candidate = amplitude >= 7 and support >= .75
-            suspect = amplitude >= 6 and support >= .35
+            # A decoder can produce the same tile period with different phases.
+            # Widespread local periodicity is ambiguous, so hold for review
+            # even when the global average cancels out.
+            local_suspect = local_support >= .60
+            suspect = (amplitude >= 6 and support >= .35) or local_suspect
             r={"channel":name,"period_px":period,"phase_amplitude_8bit":round(amplitude,3),
-               "coherent_tile_fraction":round(support,3),"tiles":len(tiles),
+               "coherent_tile_fraction":round(support,3),
+               "local_periodic_tile_fraction":round(local_support,3),
+               "local_suspect":local_suspect,"tiles":len(tiles),
                "candidate":candidate,"suspect":suspect}
             # A weak but pervasive signal must not obscure a stronger candidate.
-            if best is None or (candidate,suspect,amplitude*support) > (best["candidate"],best["suspect"],best["phase_amplitude_8bit"]*best["coherent_tile_fraction"]):
+            rank = (candidate,suspect,max(support,local_support),amplitude*support)
+            if best_rank is None or rank > best_rank:
+                best_rank = rank
                 best=r
     return best
 
@@ -99,5 +115,6 @@ def assess_video(path, start, seconds, source_dimensions):
     # A single flagged sample warrants review before the footage is staged;
     # do not silently ignore a potentially corrupt interval.
     status="grid_candidate" if count or suspects>=2 else "evidence_unavailable" if len(reports)!=3 else "review_uncertain" if suspects else "not_flagged"
-    return {"method":"native_phase_coherence_proxy_v2","status":status,"samples":reports,
+    return {"method":METHOD,"status":status,"samples":reports,
             "flagged_samples":count,"suspect_samples":suspects,"requires_human_review":True,"quality_verified":False}
+
