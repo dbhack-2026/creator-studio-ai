@@ -105,6 +105,60 @@ def stage_original_image(image_base64: str, origin: str="chatgpt_generated",
     return stage_base64(image_base64, origin, camera)
 
 @mcp.tool()
+def start_production(topic: str, format: str="vertical", resolution: int=1080) -> dict:
+    """Create a resumable private local production and request creative direction."""
+    from .orchestrator import start
+    return start(topic,format,resolution)
+
+@mcp.tool()
+def submit_production_direction(project_id: str, direction: dict[str, Any]) -> dict:
+    """Submit ChatGPT's structured storyboard and obtain asset briefs."""
+    from .orchestrator import direct
+    return direct(project_id,direction)
+
+@mcp.tool()
+def bind_production_assets(project_id: str, bindings: list[dict[str, Any]]) -> dict:
+    """Bind reviewed originals to the project; no remote generation."""
+    from .orchestrator import bind
+    return bind(project_id,bindings)
+
+@mcp.tool()
+def render_production_clip(project_id: str, scene_id: str) -> dict:
+    """Render or recover one immutable clip, never rerender locked clips."""
+    from .orchestrator import render_next
+    return render_next(project_id,scene_id)
+
+@mcp.tool()
+def request_production_review(project_id: str, scene_id: str | None=None) -> dict:
+    """Return bounded full-duration audiovisual review proxy and bound evidence digests."""
+    from .orchestrator import review_request
+    return review_request(project_id,scene_id)
+
+@mcp.tool()
+def submit_production_review(project_id: str, report: dict[str, Any], scene_id: str | None=None) -> dict:
+    """Record external director review; only all-pass checks can lock a clip."""
+    from .orchestrator import review
+    return review(project_id,report,scene_id)
+
+@mcp.tool()
+def revise_production_clip(project_id: str, scene_id: str, binding: dict[str, Any]) -> dict:
+    """Replace the rejected scene's asset binding without touching other clips."""
+    from .orchestrator import revise
+    return revise(project_id,scene_id,binding)
+
+@mcp.tool()
+def assemble_production(project_id: str) -> dict:
+    """Assemble locked clips into a private film awaiting full-film review."""
+    from .orchestrator import assemble
+    return assemble(project_id)
+
+@mcp.tool()
+def get_production_status(project_id: str) -> dict:
+    """Read persisted production state and next required stage."""
+    from .orchestrator import status
+    return status(project_id)
+
+@mcp.tool()
 def get_job_status(job_id:str)->dict:
     """Return persisted render status, credits for source footage, and local preview path if complete."""
     return status(job_id)
