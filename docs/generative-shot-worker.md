@@ -1,0 +1,88 @@
+# Generative shot worker (candidate, not a validated GPU render)
+
+The user-approved 8s MiniMax H3 experiment is the visual quality benchmark:
+two native 1344x768, 24 fps source shots, composed at 1920x1080/30 fps; 48
+existing credits consumed. Neither the clip nor private inputs are stored in
+Git. The character, raincoat, wet stone, ocean and lighting are significantly
+more convincing than the previous CPU procedural render. Full-body walking
+and exact camera/action directions were not achieved; sound quality was not
+independently verified.
+
+## Goal
+
+Keep the existing director, narration, selective shot approval, and assembly.
+Replace the artificial motion implementation with actual video whenever a
+directed shot requires natural action. No paid endpoint, cloud provisioning,
+API keys, public artifact or upload to YouTube is added.
+
+A local operator packages one motion-required scene and one reviewed
+keyframe into a bounded, content-hashed 720p bundle:
+
+    python -m creator_studio.generative_shot package direction.json scene-id keyframe.png shot-job
+
+Each job requests a native 1280x720 (or 720x1280) clip, 24fps, 2–8s, a fixed
+seed and a model-compatible frame count (8n+1), with a continuous-action
+prompt and style. Separate longer narration into shots rather than looping.
+The manifest identifies the entire direction and exact keyframe.
+Do not use the same shot to satisfy unrelated scenes.
+
+### GPU candidate
+
+The worker constructs the documented upstream LTX-Video 0.9.8 2B distilled
+image-to-video CLI for an operator-provided, trusted installed checkout and
+its Python environment. It uses only already-cached weights, no network
+API or provider invocation, no retry, and a 30 minute process timeout.
+It checks CUDA, native BF16 and >=12 GiB GPU memory as a conservative
+**local policy**, not an upstream memory guarantee. Actual 720p fit and
+visual quality are unknown. Use a suitable GPU you already have permission
+to use; do not automatically allocate paid compute.
+
+    python -m creator_studio.generative_shot run shot-job /path/to/LTX-Video --python /path/to/venv/bin/python
+
+The runner refuses this CPU-only workspace (missing CUDA PyTorch). Official
+LTX installation and caching are operator-controlled and not performed by
+the platform. The upstream project recommends ComfyUI for best quality;
+the CLI may perform worse. Review the open-weights license and relevant
+use restrictions before testing or commercial use:
+https://huggingface.co/Lightricks/LTX-Video/blob/main/LTX-Video-Open-Weights-License-0.X.txt
+Upstream CLI and supported model configuration:
+https://github.com/Lightricks/LTX-Video
+https://github.com/Lightricks/LTX-Video/blob/main/ltx_video/inference.py
+
+GPU candidate alternatives: Wan2.2 TI2V-5B 720p, whose documented single
+GPU recipe requires at least 24 GB VRAM:
+https://github.com/Wan-Video/Wan2.2
+Free Colab GPUs have variable capacity and limits; do not treat the service
+as an unattended production worker or circumvent its notebook policies.
+https://research.google.com/colaboratory/faq.html
+No sustainable free compatible GPU has been verified.
+
+### Accept a returned or externally made MP4
+
+For operator-attested authorized AI footage from another source:
+
+    export CREATOR_VIDEO_ROOT=/private/creator/videos
+    python -m creator_studio.generative_shot import-external shot-job source.mp4 receipt.json
+    python -m creator_studio.generative_shot binding direction.json shot-job receipt.json
+
+The receipt includes source hash, scene and job identity, native resolution,
+grain diagnostic and a motion proxy; duration, native crop floor and
+insufficient motion are fail-closed. Only the binding is passed into the
+existing scene-direction compile/orchestrator. A changed direction or source
+cannot be reused through this exact binding helper. Source/provenance are
+operator attestations, not provider certificates. An operator can intentionally
+replace a local manifest; hashes are for integrity, not authentication.
+A valid receipt is **not** editorial approval or evidence of natural motion.
+No source audio is reused by the existing provided-video rendering route.
+
+## Actual benchmark intake
+
+The real approved MiniMax scene 1 was packaged with its keyframe and passed
+through this external intake: 1344x768 @ 24fps, selected 4s; 3.5s localized
+motion candidate, no grain flag, no resolution blocker, awaiting visual
+review. This did not spend additional credits. It was not LTX output.
+The actual GPU renderer remains unexecuted; a CPU unit test cannot validate it.
+First GPU milestone: run one same-shot test, inspect directly beside the
+MiniMax benchmark, then test a second shot for identity/lighting continuity.
+Only then build the first original 30–60s YouTube pilot; no publishing without
+explicit approval.
