@@ -164,7 +164,7 @@ def _inspect(job, source, provider, output, worker=None):
             raise ValueError("Result does not meet native cinematic resolution floor")
         grid=assess_grid(private,0,job["seconds"],info["source_dimensions"])
         if grid["status"]!="not_flagged":
-            raise ValueError("Result has periodic grid corruption candidate or missing grid evidence; do not stage")
+            raise ValueError("Result has periodic grid corruption candidate or uncertain/missing grid evidence; do not stage")
         motion=sample_shot(private,0,job["seconds"],output_size=(job["width"],job["height"]))
         if motion.get("status")!="sampled" or motion.get("candidate_seconds",0)<job["seconds"]*.15:
             raise ValueError("Insufficient motion candidate; obtain a different shot")
@@ -199,7 +199,7 @@ def binding_for(direction, bundle, receipt):
             or result.get("status")!="awaiting_visual_review"):
         raise ValueError("Generation result does not match the current scene direction")
     grid=result.get("grid_artifact")
-    if not isinstance(grid,dict) or grid.get("status")!="not_flagged":
+    if not isinstance(grid,dict) or grid.get("method")!="native_phase_coherence_proxy_v2" or grid.get("status")!="not_flagged":
         raise ValueError("Re-import generated footage with current periodic grid inspection")
     ref=video_asset.validate_asset(result.get("video_asset"))
     if (ref["sha256"]!=result.get("source_sha256")
@@ -263,3 +263,4 @@ def main():
 
 if __name__=="__main__":
     main()
+

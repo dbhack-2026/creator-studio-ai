@@ -95,13 +95,20 @@ artifacts made it visually unusable. Technical decodability and large
 mean frame differences were not evidence of valid motion. The clip was
 not approved. A separate 384x256 reference-latent reconstruction produced
 clean FP32 and FP16 outputs (36.79 and 36.78 dB PSNR); thus FP16 decoding
-alone is not an established cause. The actual corrupted output remains
-outside Git and the detector has not yet been calibrated against its bytes.
+alone is not an established cause. The actual corrupted output remains outside Git. Its decoded bytes were
+inspected in the private Kaggle notebook: v1 missed all three samples
+(phase amplitude 6.605–7.402, coherent tile fraction 0.35–0.40). The v2
+signal retains the strong cutoff and adds repeated moderate evidence:
+all three real corrupted samples were flagged as suspect and the file
+was classified as a grid candidate. The original clean keyframe was not
+flagged (amplitude 0.011, support 0). This is single-example calibration,
+not a validated universal detector.
 
 Generated-video intake now probes three native RGB frames for phase-locked
 high-frequency luminance/chroma patterns across distributed tiles. A
-pervasive periodic grid candidate or missing evidence fails closed before
+pervasive periodic grid candidate, uncertain signal or missing evidence fails closed before
 asset staging, and old receipts must be re-imported to acquire this evidence.
 The signal may flag real repetitive textures or miss some corruption; it is
-not an editorial score or proof of quality. Synthetic H.264 positive and
-negative fixtures exercise the mechanism. No new GPU service or paid API.
+not an editorial score or proof of quality. Synthetic H.264 clean, localized pattern, strong grid and moderate grid
+fixtures exercise the mechanism. A single moderate observation is held for
+review; two or more are a grid candidate. Only v2 receipts can be bound. No new GPU service or paid API.

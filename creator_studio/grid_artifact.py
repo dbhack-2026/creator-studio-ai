@@ -64,11 +64,12 @@ def inspect_frame(image):
                     strong += 1
             support=strong/len(profiles)
             candidate = amplitude >= 7 and support >= .75
+            suspect = amplitude >= 6 and support >= .35
             r={"channel":name,"period_px":period,"phase_amplitude_8bit":round(amplitude,3),
                "coherent_tile_fraction":round(support,3),"tiles":len(tiles),
-               "candidate":candidate}
+               "candidate":candidate,"suspect":suspect}
             # A weak but pervasive signal must not obscure a stronger candidate.
-            if best is None or (candidate,amplitude*support) > (best["candidate"],best["phase_amplitude_8bit"]*best["coherent_tile_fraction"]):
+            if best is None or (candidate,suspect,amplitude*support) > (best["candidate"],best["suspect"],best["phase_amplitude_8bit"]*best["coherent_tile_fraction"]):
                 best=r
     return best
 
@@ -94,8 +95,9 @@ def assess_video(path, start, seconds, source_dimensions):
         if result is not None:
             reports.append(result)
     count=sum(r["candidate"] for r in reports)
+    suspects=sum(r["suspect"] for r in reports)
     # A single flagged sample warrants review before the footage is staged;
     # do not silently ignore a potentially corrupt interval.
-    status="grid_candidate" if count else "not_flagged" if len(reports)==3 else "evidence_unavailable"
-    return {"method":"native_phase_coherence_proxy_v1","status":status,"samples":reports,
-            "flagged_samples":count,"requires_human_review":True,"quality_verified":False}
+    status="grid_candidate" if count or suspects>=2 else "evidence_unavailable" if len(reports)!=3 else "review_uncertain" if suspects else "not_flagged"
+    return {"method":"native_phase_coherence_proxy_v2","status":status,"samples":reports,
+            "flagged_samples":count,"suspect_samples":suspects,"requires_human_review":True,"quality_verified":False}

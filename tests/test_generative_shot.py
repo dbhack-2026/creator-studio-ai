@@ -94,6 +94,10 @@ class GenerativeShotTest(unittest.TestCase):
                                        "status":"awaiting_visual_review"}))
         with self.assertRaisesRegex(ValueError,"Re-import generated footage"):
             g.binding_for(direction(),bundle,receipt)
+        old=json.loads(receipt.read_text());old["grid_artifact"]={"method":"native_phase_coherence_proxy_v1","status":"not_flagged"}
+        receipt.write_text(json.dumps(old))
+        with self.assertRaisesRegex(ValueError,"Re-import generated footage"):
+            g.binding_for(direction(),bundle,receipt)
 
     def test_binding_disallows_stale_direction(self):
         bundle=self.root/"job";job=g.package(direction(),"one",self.img,bundle)
@@ -103,3 +107,4 @@ class GenerativeShotTest(unittest.TestCase):
         d=direction();d["style"]="new shot style"
         with self.assertRaisesRegex(ValueError,"current scene"):
             g.binding_for(d,bundle,receipt)
+
