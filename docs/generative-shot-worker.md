@@ -141,3 +141,28 @@ checkpoint metadata: Lightricks/LTX-Video revision
 25 frames, 20 inference steps with CPU offload. Its output is not yet
 verified, below production intake resolution, and commercial suitability
 is not established. Do not promote or publish its footage.
+
+
+## Adjacent-shot continuity review
+
+Before assembling adjacent generated scenes, build a private visual review:
+
+    python -m creator_studio.shot_transition direction.json first-job first-result.json second-job second-result.json transition-review
+
+The two jobs must correspond to consecutive scene IDs in the current
+direction, in narrative order. Each receipt must pass the current binding
+check, reference distinct SHA-256-pinned generated footage, and cover the
+directed interval. The worker independently decodes the first, middle and
+last usable frames of both clips and compares them with the exact reviewed
+keyframes. The contact sheet places outgoing end and incoming start together
+above the other evidence. The JSON report binds both jobs, both source
+hashes and the contact sheet hash, and describes boundary/anchor pixel
+differences without claiming a semantic match. A large difference can be
+intentional for a camera cut; low difference can still hide identity drift.
+
+The output remains awaiting visual review. Inspect identity, wardrobe, props,
+spatial/causal progression, lighting and temporal artifacts; the still sheet
+does not replace watching both moving clips. Invalid or tampered receipts,
+reversed order, missing decoded evidence and reused footage fail closed;
+no partial review remains. This is an opt-in editorial tool, not an automated
+approval or production promotion rule. It incurs no GPU usage or paid API calls.
