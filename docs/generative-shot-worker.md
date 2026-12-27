@@ -86,3 +86,22 @@ First GPU milestone: run one same-shot test, inspect directly beside the
 MiniMax benchmark, then test a second shot for identity/lighting continuity.
 Only then build the first original 30–60s YouTube pilot; no publishing without
 explicit approval.
+
+## Periodic decoder corruption guard
+
+A 2026-12-27 Kaggle CogVideoX-5B-I2V FP16 experiment on a Tesla T4 produced
+33 decodable frames at 720x480/8fps, but severe pervasive coloured grid
+artifacts made it visually unusable. Technical decodability and large
+mean frame differences were not evidence of valid motion. The clip was
+not approved. A separate 384x256 reference-latent reconstruction produced
+clean FP32 and FP16 outputs (36.79 and 36.78 dB PSNR); thus FP16 decoding
+alone is not an established cause. The actual corrupted output remains
+outside Git and the detector has not yet been calibrated against its bytes.
+
+Generated-video intake now probes three native RGB frames for phase-locked
+high-frequency luminance/chroma patterns across distributed tiles. A
+pervasive periodic grid candidate or missing evidence fails closed before
+asset staging, and old receipts must be re-imported to acquire this evidence.
+The signal may flag real repetitive textures or miss some corruption; it is
+not an editorial score or proof of quality. Synthetic H.264 positive and
+negative fixtures exercise the mechanism. No new GPU service or paid API.

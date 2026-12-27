@@ -72,6 +72,29 @@ class GenerativeShotTest(unittest.TestCase):
             g.import_external(bundle,video,self.root/"receipt.json")
         self.assertFalse((self.root/"receipt.json").exists())
 
+    def test_native_periodic_grid_rejected_before_motion_or_staging(self):
+        bundle=self.root/"job";g.package(direction(),"one",self.img,bundle)
+        image=Image.new("RGB",(1280,720))
+        image.putdata([(190,80,170) if (x//2+y//2)%2 else (65,145,80)
+                       for y in range(720) for x in range(1280)])
+        png=self.root/"grid.png";image.save(png)
+        video=self.root/"grid.mp4"
+        subprocess.run(["ffmpeg","-v","error","-loop","1","-i",str(png),
+                        "-t","2","-r","24","-c:v","libx264","-pix_fmt","yuv420p",
+                        "-threads","1",str(video)],check=True,timeout=30)
+        with self.assertRaisesRegex(ValueError,"periodic grid corruption"):
+            g.import_external(bundle,video,self.root/"receipt.json")
+        self.assertFalse((self.root/"receipt.json").exists())
+        self.assertFalse(any((self.root/"assets").glob("*.mp4")))
+
+    def test_binding_requires_current_grid_evidence(self):
+        bundle=self.root/"job";job=g.package(direction(),"one",self.img,bundle)
+        receipt=self.root/"receipt.json"
+        receipt.write_text(json.dumps({"job_sha256":job["job_sha256"],"scene_id":"one",
+                                       "status":"awaiting_visual_review"}))
+        with self.assertRaisesRegex(ValueError,"Re-import generated footage"):
+            g.binding_for(direction(),bundle,receipt)
+
     def test_binding_disallows_stale_direction(self):
         bundle=self.root/"job";job=g.package(direction(),"one",self.img,bundle)
         receipt=self.root/"receipt.json"

@@ -147,6 +147,7 @@ def _inspect(job, source, provider, output, worker=None):
     """Independent technical evidence and content-addressed local handoff, never approval."""
     from .cinematic_preflight import assess
     from .frame_motion import sample_shot
+    from .grid_artifact import assess_video as assess_grid
     data=video_asset._read(Path(source))
     if output.exists() or output.is_symlink():
         raise ValueError("Result destination must be new")
@@ -161,13 +162,16 @@ def _inspect(job, source, provider, output, worker=None):
         quality=assess(private,0,job["seconds"],source_info=info,output_size=(job["width"],job["height"]))
         if quality["blocking_findings"]:
             raise ValueError("Result does not meet native cinematic resolution floor")
+        grid=assess_grid(private,0,job["seconds"],info["source_dimensions"])
+        if grid["status"]!="not_flagged":
+            raise ValueError("Result has periodic grid corruption candidate or missing grid evidence; do not stage")
         motion=sample_shot(private,0,job["seconds"],output_size=(job["width"],job["height"]))
         if motion.get("status")!="sampled" or motion.get("candidate_seconds",0)<job["seconds"]*.15:
             raise ValueError("Insufficient motion candidate; obtain a different shot")
         ref=video_asset.stage(private,origin="ai_generated")
     result={"version":1,"job_sha256":job["job_sha256"],"scene_id":job["scene_id"],
             "provider":provider,"source_sha256":_digest(data),"video_asset":ref,
-            "source_info":info,"quality":quality,
+            "source_info":info,"quality":quality,"grid_artifact":grid,
             "motion":{k:v for k,v in motion.items() if k!="pairs"},
             "status":"awaiting_visual_review","approved":False,"provider_identity_verified":False,
             "binding":{"scene_id":job["scene_id"],"video_asset":ref}}
@@ -194,6 +198,9 @@ def binding_for(direction, bundle, receipt):
             or result.get("scene_id")!=job["scene_id"]
             or result.get("status")!="awaiting_visual_review"):
         raise ValueError("Generation result does not match the current scene direction")
+    grid=result.get("grid_artifact")
+    if not isinstance(grid,dict) or grid.get("status")!="not_flagged":
+        raise ValueError("Re-import generated footage with current periodic grid inspection")
     ref=video_asset.validate_asset(result.get("video_asset"))
     if (ref["sha256"]!=result.get("source_sha256")
             or _digest(video_asset._read(video_asset._root()/ref["file"]))!=ref["sha256"]):
