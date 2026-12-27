@@ -83,7 +83,7 @@ def bind(project_id,bindings):
 
 def _summary(s):
     return {k:s[k] for k in ("project_id","topic","format","resolution","stage","scenes","published")} | {
-        "export":s.get("export"),"director_review":s.get("film_review"),"user_approval_required":True,
+        "export":s.get("export"),"diagnostic":s.get("diagnostic"),"director_review":s.get("film_review"),"user_approval_required":True,
         "automatic_model_inference":False}
 
 def status(project_id):
@@ -208,7 +208,7 @@ def revise(project_id,scene_id,binding):
             if other!=scene_id and clips._input(plan,other,resolution)[1]!=clips._input(s["plan"],other,resolution)[1]:
                 raise ValueError("Revision changes another clip")
         s.update(plan=plan,bindings=bindings,stage="clip_production")
-        s.pop("export",None);s.pop("film_review",None)
+        s.pop("export",None);s.pop("film_review",None);s.pop("diagnostic",None)
         s["scenes"][scene_id]={"status":"ready_to_render","attempts":row["attempts"],"previous_review":row.get("review"),"rendered_inputs":row.get("rendered_inputs",[])}
         _write(path,s)
         return _summary(s)
@@ -235,3 +235,29 @@ def assemble(project_id):
         s["stage"]="film_needs_revision" if failures else "awaiting_film_review"
         _write(path,s)
         return _summary(s)
+
+def assemble_diagnostic(project_id):
+    """Export a private diagnostic while creative reviews are held; never lock clips."""
+    with _project(project_id) as (folder,path,s):
+        if s["stage"]!="clip_production" or any(
+                r["status"] not in ("awaiting_review","needs_revision","locked") or
+                r.get("technical_status")!="review_required" for r in s["scenes"].values()):
+            raise ValueError("Diagnostic requires technically admissible rendered clips")
+        root=folder/"work"
+        versions={sid:r["version"] for sid,r in s["scenes"].items()}
+        for sid,version in versions.items():
+            _,record=clips._checked(root,sid,version)
+            if record["video_sha256"]!=s["scenes"][sid]["video_sha256"]:
+                raise ValueError("Diagnostic clip changed")
+        previous=s.get("diagnostic")
+        if previous and previous["versions"]==versions:
+            export=clips._safe_child(root/"previews",previous["export_id"],clips._VERSION)/"preview.mp4"
+            if clips._sha(export)!=previous["video_sha256"]:raise ValueError("Diagnostic export changed")
+            return previous
+        storage_check(_root())
+        result=clips.assemble_preview(s["plan"],root,versions,s["resolution"])
+        diagnostic={k:result[k] for k in ("export_id","video_sha256","quality","assembly","caption_audit","audio_audit","duplicate_review","motion_review")}
+        diagnostic.update(versions=versions,review_status="diagnostic_not_approved",published=False,
+                          editorially_verified=False,relative_video="work/previews/"+result["export_id"]+"/preview.mp4")
+        s["diagnostic"]=diagnostic;_write(path,s)
+        return diagnostic

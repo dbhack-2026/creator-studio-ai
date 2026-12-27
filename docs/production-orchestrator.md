@@ -58,3 +58,27 @@ client is required. The direction duration is an estimate; actual narration
 determines timing. The regression test renders real H.264/AAC clips with
 synthetic test speech and simulated review decisions; it verifies control flow,
 not professional quality or editorial correctness.
+
+## External narration and local review files
+
+Use `stage_narration_audio(wav_base64, narration, origin, chunks)` over private
+stdio MCP, or `creator_studio.narration_asset.stage` locally. Convert a reviewed
+speech take to mono PCM16 WAV at 16–48 kHz and .65–30 seconds per scene. It is
+validated, hash-addressed, deduplicated and admitted under a 128 MiB local asset
+cap. Optional sample chunks must exactly cover the stated text and decoded audio.
+The origin (chatgpt_generated, operator_supplied, operator_recorded) is attested,
+not ASR-verified. Old narration references remain compatible.
+
+For a local vision/audio client, run
+`python -m creator_studio.director_client PROJECT_ID NEW_DIRECTORY --scene-id ID`
+(omit scene ID for full film). This writes the actual synchronized review MP4
+and its scoped JSON packet, verifies the proxy SHA-256, and refuses overwrite.
+The client must review the media separately; no hidden AI call is made.
+
+When review is unknown or rejected but the existing technical checks pass,
+`assemble_production_diagnostic` may create a **private diagnostic** for
+evaluation of the complete sequence. It reuses the existing checked preview
+assembler, records exact clip versions, and never locks clips, changes the
+production stage or authorizes publishing. Repeated calls with the same
+versions return the verified existing diagnostic; targeted revisions stale it.
+Normal film assembly still requires every clip to be explicitly locked.

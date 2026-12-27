@@ -105,6 +105,13 @@ def stage_original_image(image_base64: str, origin: str="chatgpt_generated",
     return stage_base64(image_base64, origin, camera)
 
 @mcp.tool()
+def stage_narration_audio(wav_base64: str, narration: str, origin: str="operator_supplied",
+                          chunks: list[dict[str, Any]] | None=None) -> dict:
+    """Stage reviewed mono PCM16 WAV speech, optional exact sample timing, no provider invocation."""
+    from .narration_asset import stage_base64
+    return stage_base64(wav_base64,narration,origin=origin,chunks=chunks)
+
+@mcp.tool()
 def start_production(topic: str, format: str="vertical", resolution: int=1080) -> dict:
     """Create a resumable private local production and request creative direction."""
     from .orchestrator import start
@@ -151,6 +158,12 @@ def assemble_production(project_id: str) -> dict:
     """Assemble locked clips into a private film awaiting full-film review."""
     from .orchestrator import assemble
     return assemble(project_id)
+
+@mcp.tool()
+def assemble_production_diagnostic(project_id: str) -> dict:
+    """Private technically admissible diagnostic only; does not approve clips or film."""
+    from .orchestrator import assemble_diagnostic
+    return assemble_diagnostic(project_id)
 
 @mcp.tool()
 def get_production_status(project_id: str) -> dict:
