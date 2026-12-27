@@ -166,3 +166,23 @@ does not replace watching both moving clips. Invalid or tampered receipts,
 reversed order, missing decoded evidence and reused footage fail closed;
 no partial review remains. This is an opt-in editorial tool, not an automated
 approval or production promotion rule. It incurs no GPU usage or paid API calls.
+
+## T4 connected-shot research and tonal drift
+
+A bounded SVD-XT run on 2026-12-27 uses the verified original benchmark
+keyframe, FP16 component weights, CPU offload, 512x288, 14 frames at 7 fps,
+8 inference steps, seeds 77 and 78. The second shot conditions on the final
+generated frame of the first, and each is saved independently. This is a
+private low-resolution research comparison, not an eligible production asset.
+The downloaded first MP4 decoded as 14 frames over 2 seconds; native grid
+v3 did not flag any of its three samples. Visually, however, the contrast
+increases progressively and the last frame shows a pronounced brightness jump.
+The new decoded luma quantile diagnostic measured median range 40, contrast
+span range 36 and maximum adjacent median change 40 (8-bit values). The
+receipt now records these findings for editorial review. This proxy is not
+an approval gate: real changes in exposure, camera position or lighting may
+legitimately trigger it. The prior lighthouse sample's first two shots also
+passed the existing technical intake and transition sheet review as a
+post-hoc baseline; extracted starting frames were not original model
+conditioning anchors. The boundary RGB MAD was 69.968; it does not establish
+semantic discontinuity or identity by itself.

@@ -148,6 +148,7 @@ def _inspect(job, source, provider, output, worker=None):
     from .cinematic_preflight import assess
     from .frame_motion import sample_shot
     from .grid_artifact import assess_video as assess_grid
+    from .exposure_drift import assess_video as assess_exposure
     data=video_asset._read(Path(source))
     if output.exists() or output.is_symlink():
         raise ValueError("Result destination must be new")
@@ -168,10 +169,11 @@ def _inspect(job, source, provider, output, worker=None):
         motion=sample_shot(private,0,job["seconds"],output_size=(job["width"],job["height"]))
         if motion.get("status")!="sampled" or motion.get("candidate_seconds",0)<job["seconds"]*.15:
             raise ValueError("Insufficient motion candidate; obtain a different shot")
+        exposure=assess_exposure(private,0,job["seconds"],info["source_fps"])
         ref=video_asset.stage(private,origin="ai_generated")
     result={"version":1,"job_sha256":job["job_sha256"],"scene_id":job["scene_id"],
             "provider":provider,"source_sha256":_digest(data),"video_asset":ref,
-            "source_info":info,"quality":quality,"grid_artifact":grid,
+            "source_info":info,"quality":quality,"grid_artifact":grid,"exposure_drift":exposure,
             "motion":{k:v for k,v in motion.items() if k!="pairs"},
             "status":"awaiting_visual_review","approved":False,"provider_identity_verified":False,
             "binding":{"scene_id":job["scene_id"],"video_asset":ref}}
