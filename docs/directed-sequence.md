@@ -60,3 +60,32 @@ Protected foreground is also excluded from the environmental texture source and 
 An opaque foreground contour may optionally specify `"refine":{"method":"seeded_color_v1","radius":0.006}`. The radius is a fraction of the shorter plate edge (0.002–0.018, capped at 12 source pixels). The reviewed/coarse polygon supplies definite eroded foreground and expanded background seeds. Local normalized color statistics classify only the narrow uncertain band and regularize the contour; definite seeds remain unchanged. The candidate must improve measured image-edge support, retain a bounded area and perimeter, and stay inside the change budget. Low-contrast, very thin, oversized, jagged or excessive-change cases retain the supplied contour unchanged. The receipt records requested/effective search radius, proposed/accepted changes, edge contrast, and fallback reason.
 
 This is assisted segmentation for an **already identified opaque foreground region**, not fully automated object detection, semantic segmentation, depth inference, or transparent-material matting. Confidence metrics are technical proxies only; strong specular/internal edges may still mislead the classifier. Keep reviewed boundaries for transparent/highly reflective objects and inspect new candidate previews before approval. Explicitly enabling or changing refinement changes clip identity. No model/download/service or additional runtime dependency is introduced.
+
+### Image-bound semantic region handoff (v1)
+
+For a still primary asset, `prepare_semantic_scene(asset, scene_id, intent)` returns
+a bounded JPEG preview, source SHA-256, and a coordinate/role brief for the vision
+director. Coordinates are normalized against the entire upright original, not
+the cropped output. The director inspects that image and returns a version-1
+report with the same scene ID and digest, an attested origin
+(`chatgpt_vision` or `operator_reviewed`), and labeled regions.
+
+- `moving_material`: convex polygon and explicit environment effect (kind,
+  direction, speed, strength).
+- `opaque_foreground`: simple polygon, optionally with seeded boundary refinement.
+- `transparent_material`, `static_background`, `uncertain`: annotation boxes
+  only; never directly become a motion layer or occluder.
+
+Pass the report as `semantic_map` next to the still `visual_asset` in the
+directed-sequence binding, or call `bind_semantic_scene` directly. The compiler
+checks scene and primary image identity, reads the hash-verified image, creates
+a continuous layered shot, and rejects any later mismatch between the map and
+rendered layers. Reports participate in clip identity and render receipts.
+Existing hand-authored actor, rig and state-track contracts remain supported;
+semantic binding does not overwrite those contracts.
+
+This is a bounded director-assisted handoff, not built-in neural segmentation,
+a depth estimator or a physics simulation. Annotation boxes are descriptive,
+not masks; the director must supply actual moving and opaque contours and review
+the resulting video. No provider API, local model weight download or paid
+inference is invoked. A future detector may supply the same reviewed schema.

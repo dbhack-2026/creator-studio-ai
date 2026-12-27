@@ -107,6 +107,9 @@ def compile_plan(plan, validate_legacy):
                 raise ValueError("Process goal requires a sequence graphic")
         legacy_scenes.append(raw)
         validated_visual=validate_visual_asset(scene["visual_asset"]) if strategy=="provided_image" else None
+        report=(validated_visual or {}).get("motion",{}).get("semantic_map")
+        if report and report["scene_id"]!=identity:
+            raise ValueError("Semantic map must match its scene ID")
         metadata.append(dict(scene_id=identity, subject=subject, action=action,
                              setting=setting, media_strategy=strategy,
                              **({"visual_goal": goal} if goal is not None else {}),

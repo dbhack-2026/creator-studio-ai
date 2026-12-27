@@ -43,6 +43,7 @@ def requests(direction):
         "motion_brief":s["motion_intent"],
         "state_asset_guidance":"For actions that change a visible state, supply reviewed matched initial and final plates with identical framing, fixed surroundings, and explicit localized action regions and start/end timing. For linked mechanical or character parts, supply a matched clean plate, source with separated visible parts, and parent-relative joint keyframes. Otherwise use existing actor or environment motion.",
         "foreground_brief":"Trace visible opaque foreground contours (railings, window frames, hands, glass rim segments) that should remain in front of all moving layers; bind them as per-shot foreground polygons from the matched clean plate. Do not mask transparent interiors. For a coarse opaque contour optionally bind refine: {method: seeded_color_v1, radius: 0.006}; inspect the candidate and leave thin or ambiguous materials unchanged.",
+        "semantic_brief":"For localized material motion, call prepare_semantic_scene with the staged image, inspect it visually, and return a source-bound semantic_map in the binding. Transparent and uncertain regions are annotations only.",
         "sound_brief":"Provide isolated original ambience/action sounds for this shot; bind their start/end to scene fractions or rendered state/joint events.","review_required":True} for s in d["scenes"]],
         "status":"awaiting_reviewed_assets","automatic_generation":False}
 
@@ -53,7 +54,7 @@ def compile(direction,bindings):
         raise ValueError("Supply exactly one binding per directed scene")
     by_id={}
     for row in bindings:
-        if not isinstance(row,dict) or not {"scene_id","visual_asset"}<=set(row) or set(row)-{"scene_id","visual_asset","narration_asset","sound_cues"}:
+        if not isinstance(row,dict) or not {"scene_id","visual_asset"}<=set(row) or set(row)-{"scene_id","visual_asset","narration_asset","sound_cues","semantic_map"}:
             raise ValueError("Invalid directed asset binding")
         sid=row["scene_id"]
         if not isinstance(sid,str) or sid in by_id: raise ValueError("Unique binding IDs required")
@@ -62,6 +63,9 @@ def compile(direction,bindings):
     scenes=[];seen=set()
     for s in d["scenes"]:
         row=by_id[s["scene_id"]];asset=validate_asset(row["visual_asset"])
+        if "semantic_map" in row:
+            from .semantic_regions import bind
+            asset=bind(asset,s["scene_id"],row["semantic_map"])
         if not asset.get("motion") or asset["motion"]["effect"]!="layered_scene":
             raise ValueError("Directed scene requires a layered motion contract")
         if asset["sha256"] in seen: raise ValueError("Each directed scene requires a distinct primary shot")

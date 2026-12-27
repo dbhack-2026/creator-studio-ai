@@ -28,7 +28,7 @@ def validate(value):
     from .visual_asset import validate_asset
     from .image_motion import validate_motion
     required={"effect","source","detail_source","actors","wide","detail","cut_fraction","flow"}
-    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing","edge_blend","foreground"} or value["effect"]!="layered_scene":
+    if not isinstance(value,dict) or not required<=set(value) or set(value)-required-{"environment","single_shot","state_tracks","articulated_rig","rig_timing","edge_blend","foreground","semantic_map"} or value["effect"]!="layered_scene":
         raise ValueError("Invalid layered scene direction")
     if not isinstance(value["source"],dict) or "motion" in value["source"]:
         raise ValueError("Layer source must be a non-animated original asset")
@@ -125,6 +125,13 @@ def validate(value):
         if detail_source is not None or flow or result.get("environment",{}).get("detail"):
             raise ValueError("Single shot cannot have a second plate or detail effects")
         result["single_shot"]=True
+    if "semantic_map" in value:
+        from .semantic_regions import validate as validate_semantic, layers as semantic_layers
+        report=validate_semantic(value["semantic_map"],source["sha256"])
+        env,fg=semantic_layers(report)
+        if not single or result.get("environment")!=env or result.get("foreground",{"wide":[],"detail":[]})!=fg:
+            raise ValueError("Semantic map and rendered layers must agree")
+        result["semantic_map"]=report
     if not actors and not any(result.get("environment",{}).values()) and flow is None and not result.get("state_tracks") and not result.get("articulated_rig"):
         raise ValueError("A layered shot requires actual actor or environmental motion")
     return result
@@ -264,7 +271,8 @@ def render(base_path,target,size,seconds,motion):
             if proc.wait(timeout=60): raise RuntimeError("Layered scene encoder failed: "+err.decode(errors="replace")[-500:])
         except BaseException:
             proc.kill();proc.wait();target.unlink(missing_ok=True);raise
-    return {"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
+    from .semantic_regions import receipt as semantic_receipt
+    return {**({"semantic_region_analysis":semantic_receipt(m["semantic_map"])} if "semantic_map" in m else {}),"effect":"layered_scene","method":"independent_masked_actor_tracks_and_matched_plate",
             "edge_blend":m["edge_blend"],"foreground_occlusion":{k:v.receipt() for k,v in foreground.items()},"foreground_texture_guard":bool(("wide" in foreground and (env["wide"] or any(t.get("texture") for t in m.get("state_tracks",[])))) or ("detail" in foreground and (env["detail"] or flow))),"actor_count":len(layers),"articulated_part_count":len(rig.parts) if rig else 0,
             "articulated_joints":[{"id":p["id"],"parent":p["parent"],"angles":p["angles"],"orientation":p.get("orientation","relative")} for p in rig.parts] if rig else [],
             "rig_timing":m.get("rig_timing"),"native_cadence_matches_export":native_fps==30,

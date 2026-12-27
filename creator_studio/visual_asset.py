@@ -39,6 +39,9 @@ def validate_asset(asset):
     if "motion" in asset:
         from .image_motion import validate_motion
         result["motion"] = validate_motion(asset["motion"])
+        report=result["motion"].get("semantic_map")
+        if report and report["source_sha256"]!=digest:
+            raise ValueError("Semantic map must match the primary visual asset")
     return result
 
 

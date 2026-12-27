@@ -76,6 +76,18 @@ def prepare_directed_sequence(direction: dict[str, Any]) -> dict:
     return requests(direction)
 
 @mcp.tool()
+def prepare_semantic_scene(asset: dict[str, Any], scene_id: str, intent: str) -> dict:
+    """Return a source-bound image preview and semantic region assignment brief. A vision director must inspect it."""
+    from .semantic_regions import prepare
+    return prepare(asset,scene_id,intent)
+
+@mcp.tool()
+def bind_semantic_scene(asset: dict[str, Any], scene_id: str, analysis: dict[str, Any]) -> dict:
+    """Convert director-attested material and occluder observations to a local layered scene; no model inference."""
+    from .semantic_regions import bind
+    return bind(asset,scene_id,analysis)
+
+@mcp.tool()
 def create_directed_sequence(direction: dict[str, Any], bindings: list[dict[str, Any]]) -> dict:
     """Bind reviewed original images, layered animation direction and optional
     per-scene narration to the exact scene IDs, then submit a local preview."""
