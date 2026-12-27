@@ -131,6 +131,18 @@ def assess_clip(path, captions, spec, record):
             issue("still_photo", "review", "Check whether moving footage is needed.")
     elif source.get("kind") == "provided_motion_video":
         issue("native_video_editorial_review", "review", "Inspect actual action, physical interaction, identity continuity and lighting; pixel motion and source provenance do not establish naturalness.")
+        preflight = (source.get("provided_video") or {}).get("cinematic_preflight")
+        if preflight:
+            measurements["cinematic_preflight"] = preflight
+            if preflight.get("blocking_findings"):
+                issue("native_source_below_cinematic_floor", "blocking" if resolution >= 720 else "review",
+                      "Preview only: replace with a native 720p or greater source; upscaling is not new detail.")
+            if preflight.get("grain_signal") == "high_frequency_candidate":
+                issue("native_source_grain_candidate", "review",
+                      "Inspect the source for grain, flicker or texture before approval; regenerate if distracting.")
+            elif preflight.get("grain_signal") == "evidence_unavailable":
+                issue("native_source_grain_unmeasured", "review",
+                      "Insufficient smooth-region evidence: visually inspect noise and sharpness.")
     elif source.get("cinematic_scene"):
         issue("cinematic_scene_editorial_review", "review", "Review the original 3D scene action, framing, factual relevance and motion quality.")
     elif source.get("kind") == "provided_original_image":

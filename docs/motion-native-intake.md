@@ -47,3 +47,22 @@ stable identity, natural joint movement and object contact, coherent lighting
 and shadows, continuous environment, motivated camera, aligned sound. Then test
 two shots of the same character. Render and review actual MP4s, not unit-test
 metrics; keep main unchanged until meaningful visual evidence is available.
+
+## Cinematic input preflight
+
+Run `python -m creator_studio.cinematic_preflight /path/to/shot.mp4` before
+production. It checks the original pixel dimensions and the median-filter
+residual of low-detail regions in three sampled native-pixel frames. It is a
+bounded grain *candidate* diagnostic, not an image quality or sharpness model.
+It can be fooled by texture, compression, intentional grain or already-upscaled
+sources. Insufficient samples are explicitly marked unavailable. A native
+crop below 720p blocks a 720p-or-higher supplied-motion render, while 360p
+technical previews remain available and are flagged for review. This floor is
+not a promise of Full HD detail. Actual motion, artifacts, material realism,
+lighting and continuity still need human review.
+
+The operator's rejected 640x360 five-second CPU Blender pipe sample was run
+through the CLI: `blocked`, `native_resolution_below_720p`,
+`high_frequency_candidate` (three 8-bit median residuals: 3, 6, 6).
+Synthetic clean 720p and noisy 360p controls verify diagnostic behavior; no
+private media is committed and no result is certified as professional.

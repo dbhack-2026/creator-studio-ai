@@ -125,6 +125,10 @@ def load(asset, output, size, seconds, run):
             raise ValueError("Video crop resolution too low for requested output")
         if start + seconds > info["source_seconds"] + 1e-6:
             raise ValueError("Video does not cover narration: supply longer footage; no looping")
+        from .cinematic_preflight import assess
+        preflight = assess(source, start, seconds, source_info=info, output_size=size)
+        if min(size) >= 720 and preflight["blocking_findings"]:
+            raise ValueError("Cinematic source requires native crop of at least 720p; no upscale substitute")
         encoded = Path(tmp) / "normalized.mp4"
         run(["ffmpeg","-y","-v","error","-xerror","-protocol_whitelist","file,pipe","-f","mov",
              "-threads","2","-ss",f"{start:.6f}","-i",str(source),"-map","0:v:0","-an","-sn","-dn",
@@ -143,6 +147,7 @@ def load(asset, output, size, seconds, run):
     return {**info, "sha256":ref["sha256"],"origin":ref["origin"],"start_seconds":start,
             "selected_seconds":seconds,"source_audio_used":False,"looped":False,
             "rights":"operator_attested_authorized","motion_proxy":{k:v for k,v in motion.items() if k!="pairs"},
+            "cinematic_preflight":preflight,
             "subject_motion_verified":False,"requires_human_review":True}
 
 
