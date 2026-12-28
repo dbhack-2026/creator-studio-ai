@@ -44,6 +44,16 @@ def import_result(direction, bundle, source, receipt):
         return worker._inspect(job, private, PROVIDER, Path(receipt))
 
 
+
+def import_worker_result(direction, bundle, run_directory, expected_code_sha, receipt):
+    """Route a GitHub-pinned Kaggle return through existing independent intake."""
+    from .kaggle_ltx25 import verify_return
+    data = verify_return(bundle, run_directory, expected_code_sha)
+    with tempfile.TemporaryDirectory(prefix="ltx25-return-") as tmp:
+        source = Path(tmp)/"source.mp4"
+        source.write_bytes(data)
+        return import_result(direction, bundle, source, receipt)
+
 def _result_for(direction, bundle, receipt):
     job = _job_for(direction, bundle)
     r = worker._json(Path(receipt))
@@ -128,6 +138,10 @@ def main():
     i = sub.add_parser("import-result")
     for name in ("direction","bundle","source","receipt"):
         i.add_argument(name, type=Path)
+    w = sub.add_parser("import-worker")
+    for name in ("direction","bundle","run_directory","receipt"):
+        w.add_argument(name,type=Path)
+    w.add_argument("--expected-code-sha",required=True)
     c = sub.add_parser("chain")
     c.add_argument("direction", type=Path)
     c.add_argument("output", type=Path)
@@ -136,6 +150,8 @@ def main():
     d = worker._json(a.direction)
     if a.action == "import-result":
         result = import_result(d, a.bundle, a.source, a.receipt)
+    elif a.action == "import-worker":
+        result = import_worker_result(d,a.bundle,a.run_directory,a.expected_code_sha,a.receipt)
     else:
         if len(a.paths)%2:
             p.error("Provide bundle receipt pairs")

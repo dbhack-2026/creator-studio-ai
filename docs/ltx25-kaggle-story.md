@@ -107,3 +107,85 @@ compile/render was not executed locally (partial workspace, missing requests
 and other runtime modules). Prior candidate Storage-free CI 52213984171 and
 Documentary preview 52213984139 succeeded. New candidate CI is pending at
 commit time. No GPU or paid generation was used, no MP4 added to Git.
+
+## GitHub-to-Kaggle worker (single codebase)
+
+The notebook must not maintain its own model graph or generation logic. The
+repository now supplies `creator_studio.kaggle_ltx25`, which runs the exact
+existing 33-node `ltx25_story.graph` without changing model, conditioning,
+seed, sampling, VAE, precision flags, native geometry or frame count.
+It is an explicit operator-local worker, **not** a hosted GPU provisioner.
+
+In the existing private Kaggle notebook, before allocating/restarting a GPU,
+select the exact approved full candidate commit and ensure the public repo
+can be fetched using Kaggle's previously approved internet setting. Use a
+new checkout on the notebook's ephemeral workspace (no credentials needed):
+
+    git clone --no-checkout https://github.com/dbhack-2026/creator-studio-ai.git /tmp/creator-studio-ai
+    git -C /tmp/creator-studio-ai checkout --detach FULL_APPROVED_COMMIT
+
+Run subsequent commands from that checkout with the existing ComfyUI Python
+environment (Pillow, ffmpeg/ffprobe, Git are required). The exact ComfyUI
+revision and the five approved cached weight files must already be installed
+in the expected standard model folders under the trusted ComfyUI checkout.
+Missing or dirty revisions, missing files, unknown quota, wrong GPU and an
+occupied worker port fail closed. The worker does not install/download models,
+create an accelerator session or use an external API. The pinned model revision
+is an explicit operator attestation; names/file presence are checked, not the
+upstream weight SHA-256. Retain existing license/rights checks.
+
+Prepare a `ltx25_story` shot bundle on the CPU side and transfer it privately
+using an already authorized source/destination. Do not commit the keyframe,
+job or footage to the public repository. The notebook operator records the
+actual Kaggle allocation start (Unix epoch seconds) and current free GPU
+seconds remaining from the UI. Do not substitute a guessed value; refresh
+quota on each invocation. Explicitly confirm the session fits the remaining
+30-minute experiment cap including setup/idle time and the 120-second
+preservation buffer before execution:
+
+    python -m creator_studio.kaggle_ltx25 preflight /private/shot /tmp/ComfyUI \
+      --code-sha FULL_APPROVED_COMMIT --model-revision 69ecadd4932572caf956135d41cbcdbd697aa442 \
+      --session-started ACTUAL_ALLOCATION_EPOCH --remaining-seconds OBSERVED_FREE_SECONDS
+
+When free quota and preflight permit, replace `preflight` with `execute` and
+add `--destination /kaggle/working/creator-shot-NEW`. The worker pins CUDA to
+GPU 0, starts only its own loopback ComfyUI process, submits the approved graph
+once, enforces the remaining time cap, stops its own runtime on completion or
+failure, checks exactly 49 native frames and preserves `clip.mp4`,
+`render-receipt.json` and private logs. That does **not** terminate Kaggle's
+allocated notebook session: download/verify the result privately, then stop
+that session promptly and check actual quota debit. No automatic retry, paid
+fallback, public artifact or publication. One shot per invocation initially;
+review the previous shot before generating the next one. Avoid re-downloading
+weights or keeping an idle accelerator live for convenience.
+
+Transfer the original clip and its receipt via the existing authorized private
+handoff (no media in Git). On the CPU side:
+
+    python -m creator_studio.ltx25_intake import-worker direction.json shot-1 returned-run receipt-1.json --expected-code-sha FULL_APPROVED_COMMIT
+
+The import verifies code, graph, job and actual MP4 digest before independent
+native intake and existing chain validation. An integrity receipt is not an
+authenticated runtime/provider certificate or editorial approval. GitHub
+Actions may handle CPU verification and later assembly within allowed limits;
+private automatic cross-provider file transfer and actual notebook adoption
+are not implemented by this CLI. No extra storage or security credentials
+are provisioned. Validate live execution and compare actual moving footage
+with the previously approved benchmark before increasing production duration
+or making a quality claim. Horizontal-to-vertical cropping remains separately
+reviewed and subject to the native crop floor.
+
+CPU regression uses a real loopback HTTP test server and an independently
+encoded native 49-frame synthetic MP4. It verifies exact prompt graph payload,
+unchanged flags, device selection, clean pinned Git checks, budget refusal,
+existing destination refusal, receipt-bound return and tamper rejection.
+The simulated runtime is not LTX-2.5 and its output is not an artistic demo.
+
+Validation checkpoint: previous candidate `bfc92861391f1aa6ddcd56e1a75201c2bfc573c7`
+passed Storage-free CI 52218321576 and Documentary preview 52218321487.
+The new focused worker regression passed all three tests (2.366s final
+run), including real loopback graph payload and unchanged MP4 bytes from the
+simulated runtime. `ltx25_story.py` was byte-for-byte identical to that
+candidate's approved profile source. No live GPU was started; existing Kaggle
+notebook inspection timed out. Full live adoption and editorial equality
+with the approved benchmark remain unverified.
