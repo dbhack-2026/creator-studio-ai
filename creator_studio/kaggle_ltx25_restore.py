@@ -110,7 +110,23 @@ def _sha256(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
-def _download_weights(root):
+def _mounted_cache(path):
+    """Only consume a previously authorized, operator-mounted Kaggle input."""
+    root = Path(path)
+    mount = Path("/kaggle/input")
+    if (not root.is_absolute() or root == mount or mount not in root.parents
+            or root.resolve() != root or not root.is_dir()):
+        raise ValueError("Expected existing non-symlink Kaggle input cache")
+    for name in WEIGHT_SIZES:
+        candidate = root / name
+        if candidate.resolve() != candidate:
+            raise ValueError("Unexpected cache symlink")
+    if _check_weights(root):
+        raise ValueError("Incomplete mounted cache; no fallback download")
+    return root
+
+
+def _download_weights(root, *, cache_only=False):
     """Only called inside the bounded child in Kaggle. Never print token or errors."""
     from huggingface_hub import HfApi, hf_hub_download
     from kaggle_secrets import UserSecretsClient
@@ -129,11 +145,14 @@ def _download_weights(root):
         if (obj is None or obj.size != size or not isinstance(digest, str)
                 or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
             raise ValueError("Pinned weight metadata differs from benchmark")
-    root.mkdir(mode=0o700, exist_ok=True)
+    if not cache_only:
+        root.mkdir(mode=0o700, exist_ok=True)
     # Verify existing bytes before reuse; permit HF to resume partial downloads.
     # A wrong full-size file is never overwritten or silently reused.
     missing = _check_weights(root)
-    if shutil.disk_usage(root).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
+    if cache_only and missing:
+        raise ValueError("Incomplete mounted cache; no fallback download")
+    if not cache_only and shutil.disk_usage(root).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
         raise ValueError("Insufficient scratch space for weights plus reserve")
     for name, size in WEIGHT_SIZES.items():
         path = root / name
@@ -154,7 +173,7 @@ def _check_versions(python, versions, deadline):
 
 
 def restore(bundle, *, code_sha, session_started, quota_observed_at,
-            remaining_seconds, setup_seconds):
+            remaining_seconds, setup_seconds, weight_cache=None):
     """One explicit cold restore. Does not render; worker preflight follows."""
     started = time.monotonic()
     p = _budget(session_started=session_started, quota_observed_at=quota_observed_at,
@@ -167,13 +186,15 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
     _check_versions(sys.executable, BASE_VERSIONS, deadline)
     worker._check_t4()
     comfy, venv = RUNTIME / "ComfyUI", RUNTIME / "venv_no_ensurepip"
-    for path in (RUNTIME, WEIGHT_ROOT, comfy, venv):
+    weights = _mounted_cache(weight_cache) if weight_cache is not None else WEIGHT_ROOT
+    for path in (RUNTIME, weights, comfy, venv):
         if path.is_symlink() or (path.exists() and not path.is_dir()):
             raise ValueError("Unexpected runtime path")
     # Refuse insufficient scratch before installing or fetching anything.
-    WEIGHT_ROOT.mkdir(mode=0o700, exist_ok=True)
-    missing = _check_weights(WEIGHT_ROOT)
-    if shutil.disk_usage(WEIGHT_ROOT).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
+    if weight_cache is None:
+        weights.mkdir(mode=0o700, exist_ok=True)
+    missing = _check_weights(weights)
+    if shutil.disk_usage(RUNTIME.parent).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
         raise ValueError("Insufficient scratch space for weights plus reserve")
     RUNTIME.mkdir(mode=0o700, exist_ok=True)
     # Only official pinned checkout; no moving branch or custom nodes.
@@ -204,12 +225,14 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
          label="install pinned runtime dependencies")
     _check_versions(python, pinned, deadline)
     # Child has access to Kaggle secrets; no credential is passed in argv/env.
-    _run([sys.executable, "-m", "creator_studio.kaggle_ltx25_restore",
-          "_download"], deadline, label="restore and verify approved weights", cwd=worker.REPO)
-    if _check_weights(WEIGHT_ROOT):
+    child = [sys.executable, "-m", "creator_studio.kaggle_ltx25_restore", "_download"]
+    if weight_cache is not None:
+        child += [str(weights)]
+    _run(child, deadline, label="restore and verify approved weights", cwd=worker.REPO)
+    if _check_weights(weights):
         raise ValueError("Incomplete weight recovery")
     for name in WEIGHT_SIZES:
-        src, dst = WEIGHT_ROOT / name, comfy / "models" / name
+        src, dst = weights / name, comfy / "models" / name
         dst.parent.mkdir(parents=True, exist_ok=True)
         if not dst.exists() and not dst.is_symlink():
             dst.symlink_to(src)
@@ -221,17 +244,20 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
         raise TimeoutError("Cold setup exceeded allowance")
     return {**evidence, "model_revision":ltx.PROFILE["model_revision"],
             "comfy_revision":ltx.PROFILE["comfy_revision"],
-            "verified_weight_count":len(WEIGHT_SIZES), "setup_elapsed_seconds":round(time.monotonic()-started,3),
+            "verified_weight_count":len(WEIGHT_SIZES), "weight_source":"mounted_cache" if weight_cache is not None else "cold_or_local", "setup_elapsed_seconds":round(time.monotonic()-started,3),
             "budget":p, "rendered":False, "runtime_path":str(comfy),
             "python_path":str(python), "quota_debit_verified":False}
 
 
 def main():
     # Internal child entrypoint is inaccessible outside the observed Kaggle base.
-    if sys.argv[1:] == ["_download"]:
+    if sys.argv[1:2] == ["_download"] and len(sys.argv) in (2, 3):
         if not Path("/kaggle/working").is_dir() or sys.version_info[:2] != (3,13):
             raise SystemExit("Kaggle-only weight recovery")
-        _download_weights(WEIGHT_ROOT)
+        if len(sys.argv) == 3:
+            _download_weights(_mounted_cache(sys.argv[2]), cache_only=True)
+        else:
+            _download_weights(WEIGHT_ROOT)
         return
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("bundle", type=Path)
@@ -241,10 +267,11 @@ def main():
     p.add_argument("--quota-observed-at", type=float, required=True)
     p.add_argument("--remaining-seconds", type=int, required=True)
     p.add_argument("--setup-seconds", type=int, required=True)
+    p.add_argument("--weight-cache", type=Path, help="Existing authorized Kaggle input; no upload or download fallback")
     a = p.parse_args()
     print(json.dumps(restore(a.bundle, code_sha=a.code_sha, session_started=a.session_started,
           quota_observed_at=a.quota_observed_at, remaining_seconds=a.remaining_seconds,
-          setup_seconds=a.setup_seconds), indent=2))
+          setup_seconds=a.setup_seconds, weight_cache=a.weight_cache), indent=2))
 
 
 if __name__ == "__main__":
