@@ -350,3 +350,53 @@ Local validation: five new CPU tests passed; all notebook code cells compile.
 The actual private continuation ZIP was staged successfully using the known
 shot-2 job and anchor digests; only its three required files were copied.
 No GPU allocation, model download, or video generation was attempted.
+
+## Bounded pinned cold recovery
+
+Both checks for `93b5759f4caacd08ff74e81227788ea1e0ef02ad` passed
+(Storage-free CI 52267113776 and Documentary preview 52267113750).
+The private continuation dataset exists and was attached to the original
+notebook while its session was stopped.
+
+`creator_studio.kaggle_ltx25_restore` restores only the exact official
+ComfyUI commit and model revision already used by the approved benchmark.
+It checks the observed Kaggle Python 3.13 / PyTorch 2.11.0+cu130 base,
+pins the observed newly installed package versions and the recorded key
+inherited versions, checks adequate scratch disk before network work,
+and uses the original venv-without-ensurepip setup. It verifies all five
+model lengths (39,689,918,812 bytes total) against the recorded benchmark
+and SHA-256 against the pinned Hugging Face LFS metadata. Valid cached
+files are reused; full-size mismatching files fail closed. The HF_TOKEN
+is requested only inside the bounded Kaggle child and never emitted.
+No custom nodes, paid API, remote ComfyUI, GPU provisioning or publication.
+Some unrecorded transitive/system package versions remain unconstrained;
+this is not a complete historical environment lock.
+
+An explicit cold restore requires at least a 480-second setup allowance,
+plus 387 seconds for render and 120 seconds to preserve/stop: an
+illustrative minimum of 987 seconds (16m 27s) from fresh quota and the
+30-minute session cap. The 480-second allowance is a conservative
+planning assumption, not a measured recovery duration; downloads alone
+took 195.8 seconds in the original benchmark. Every setup child is
+bounded by a shared monotonic deadline and killed as a process group
+on timeout/interruption. Failure stops the workflow rather than retrying.
+The operator still must stop the Kaggle allocation and check live debit.
+The worker independently rechecks the elapsed quota and pinned input
+before rendering. Do not start a render without time for safe monitoring.
+
+In the pinned notebook template, use the existing CPU checkout and
+inspection cells for the private shot-2 bundle. Only after verifying
+actual quota and session start, set both ALLOW_RENDER and ALLOW_RESTORE
+to True if cold; leave ALLOW_RESTORE False for a verified warm runtime.
+The one-shot cell checks for existing output before setup, verifies quota,
+runs bounded recovery only on explicit opt-in, then invokes the existing
+worker once with the remaining time. Both flags default to False.
+Leave the original approved notebook and video unchanged.
+
+Local validation: all 14 Kaggle-focused tests passed, including six new
+recovery tests covering pinned manifest, insufficient quota, child timeout,
+mocked official metadata/download integrity, cache reuse and corruption.
+The notebook cells compile. Remote downloads, package installation,
+runtime recovery and actual second-shot video inference have not been
+executed in this checkpoint. No new model/graph/precision settings,
+GPU allocation or video artifact.

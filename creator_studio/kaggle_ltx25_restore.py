@@ -1,0 +1,251 @@
+"""Explicit, deadline-bound recovery of the observed LTX-2.5 Kaggle runtime.
+
+No allocation, paid API, render, upload, or automatic retry. The caller must
+stop the notebook session. Secrets stay inside a bounded child process.
+"""
+import argparse
+import hashlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+from . import kaggle_ltx25 as worker, kaggle_ltx25_prepare as prep, ltx25_story as ltx
+
+COMFY_URL = "https://github.com/Comfy-Org/ComfyUI.git"
+MODEL_REPO = "Lightricks/LTX-2.5"
+RUNTIME = Path("/tmp/creator-ltx25-runtime")
+WEIGHT_ROOT = Path("/tmp/creator-ltx25-comfy-models")
+WEIGHT_SIZES = {
+    "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors": 21504034224,
+    "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors": 15372969374,
+    "vae/ltx-2.5-video-vae-conv-bf16.safetensors": 1452269922,
+    "vae/ltx-2.5-audio-vae-bf16.safetensors": 364866540,
+    "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors": 995778752,
+}
+BASE_VERSIONS = {
+    "torch": "2.11.0+cu130", "torchvision": "0.26.0+cu130",
+    "numpy": "2.1.3", "einops": "0.8.2", "transformers": "5.20.2",
+    "tokenizers": "0.23.3", "safetensors": "0.8.0", "Pillow": "13.0.0",
+    "scipy": "1.16.3",
+}
+INSTALLED_VERSIONS = {
+    "av": "19.1.0", "comfy-aimdo": "0.6.2", "comfy-angle": "0.1.1",
+    "comfy-kitchen": "0.2.45", "comfyui-embedded-docs": "0.5.21",
+    "comfyui-frontend-package": "1.62.3", "comfyui-workflow-templates": "0.11.145",
+    "comfyui-workflow-templates-core": "0.3.433",
+    "comfyui-workflow-templates-json": "0.1.168",
+    "comfyui-workflow-templates-media-api": "0.3.84",
+    "comfyui-workflow-templates-media-assets-01": "0.1.48",
+    "comfyui-workflow-templates-media-assets-02": "0.1.36",
+    "comfyui-workflow-templates-media-assets-03": "0.1.20",
+    "comfyui-workflow-templates-media-assets-04": "0.1.2",
+    "comfyui-workflow-templates-media-image": "0.3.160",
+    "comfyui-workflow-templates-media-other": "0.3.229",
+    "comfyui-workflow-templates-media-video": "0.3.101",
+    "simpleeval": "1.0.8", "spandrel": "0.4.2", "torchsde": "0.2.6",
+    "trampoline": "0.1.2",
+}
+# Include the extra integrity-read time and dependency setup. Planning estimate,
+# not measured live recovery. The parent enforces this as a hard setup deadline.
+MIN_RESTORE_SECONDS = 480
+DISK_RESERVE = 8 * 2**30
+KILL_RESERVE = 5
+
+
+def _budget(*, session_started, quota_observed_at, remaining_seconds,
+            setup_seconds, now=None):
+    if type(setup_seconds) is not int or setup_seconds < MIN_RESTORE_SECONDS:
+        raise ValueError("Explicit cold setup allowance must be at least 480 seconds")
+    p = prep.plan(session_started=session_started, quota_observed_at=quota_observed_at,
+                  remaining_seconds=remaining_seconds, cold=True,
+                  setup_seconds=setup_seconds, now=now)
+    if not p["fits"]:
+        raise ValueError("Cold restore would consume reserved render or exit time")
+    return p
+
+
+def _run(args, deadline, *, label, cwd=None):
+    """Kill the whole child process group on timeout or interruption."""
+    seconds = deadline - time.monotonic() - KILL_RESERVE
+    if seconds <= 0:
+        raise TimeoutError("Setup allowance exhausted before " + label)
+    # Fixed commands only; no output from credentials/download tooling is emitted.
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", PIP_DISABLE_PIP_VERSION_CHECK="1")
+    env.pop("PYTHONPATH", None)
+    print("RESTORE_STAGE:", label, flush=True, file=sys.stderr)
+    proc = subprocess.Popen([str(a) for a in args], cwd=cwd, env=env,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                            start_new_session=True)
+    try:
+        if proc.wait(timeout=seconds):
+            raise RuntimeError(label + " failed; no retry")
+    except BaseException:
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        proc.wait(timeout=KILL_RESERVE)
+        raise
+
+
+def _check_weights(root, sizes=None):
+    sizes = WEIGHT_SIZES if sizes is None else sizes
+    missing = []
+    for name, size in sizes.items():
+        path = root / name
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError("Unexpected cached weight type")
+        if not path.is_file() or path.stat().st_size != size:
+            missing.append(name)
+    return missing
+
+
+def _sha256(path):
+    with path.open("rb") as f:
+        return hashlib.file_digest(f, "sha256").hexdigest()
+
+
+def _download_weights(root):
+    """Only called inside the bounded child in Kaggle. Never print token or errors."""
+    from huggingface_hub import HfApi, hf_hub_download
+    from kaggle_secrets import UserSecretsClient
+    token = UserSecretsClient().get_secret("HF_TOKEN")
+    if not token:
+        raise ValueError("Missing authorized Kaggle secret")
+    revision = ltx.PROFILE["model_revision"]
+    info = HfApi().model_info(MODEL_REPO, revision=revision, files_metadata=True,
+                             token=token, timeout=30)
+    if info.sha != revision:
+        raise ValueError("Unexpected model revision")
+    objects = {s.rfilename: s for s in info.siblings}
+    for name, size in WEIGHT_SIZES.items():
+        obj = objects.get(name)
+        digest = getattr(getattr(obj, "lfs", None), "sha256", None)
+        if (obj is None or obj.size != size or not isinstance(digest, str)
+                or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+            raise ValueError("Pinned weight metadata differs from benchmark")
+    root.mkdir(mode=0o700, exist_ok=True)
+    # Verify existing bytes before reuse; permit HF to resume partial downloads.
+    # A wrong full-size file is never overwritten or silently reused.
+    missing = _check_weights(root)
+    if shutil.disk_usage(root).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
+        raise ValueError("Insufficient scratch space for weights plus reserve")
+    for name, size in WEIGHT_SIZES.items():
+        path = root / name
+        if name in missing:
+            path = Path(hf_hub_download(repo_id=MODEL_REPO, filename=name,
+                        revision=revision, token=token, local_dir=root, etag_timeout=30))
+        if (path.resolve() != (root / name).resolve() or path.is_symlink()
+                or path.stat().st_size != size or _sha256(path) != objects[name].lfs.sha256):
+            raise ValueError("Weight bytes differ from pinned upstream metadata")
+
+
+def _check_versions(python, versions, deadline):
+    # Compare distributions, not just import names. No torch import/CUDA allocation.
+    code = ("import importlib.metadata as m,json,sys;"
+            "v=json.loads(sys.argv[1]);"
+            "sys.exit(0 if all(m.version(k)==x for k,x in v.items()) else 1)")
+    _run([python, "-c", code, json.dumps(versions)], deadline, label="benchmark dependency versions")
+
+
+def restore(bundle, *, code_sha, session_started, quota_observed_at,
+            remaining_seconds, setup_seconds):
+    """One explicit cold restore. Does not render; worker preflight follows."""
+    started = time.monotonic()
+    p = _budget(session_started=session_started, quota_observed_at=quota_observed_at,
+                remaining_seconds=remaining_seconds, setup_seconds=setup_seconds)
+    evidence = worker.inspect_bundle(bundle, code_sha)
+    deadline = started + setup_seconds
+    # Fail before network work if this is not the observed Kaggle base.
+    if not Path("/kaggle/working").is_dir() or sys.version_info[:2] != (3,13):
+        raise ValueError("Restore requires the observed Kaggle Python 3.13 environment")
+    _check_versions(sys.executable, BASE_VERSIONS, deadline)
+    worker._check_t4()
+    comfy, venv = RUNTIME / "ComfyUI", RUNTIME / "venv_no_ensurepip"
+    for path in (RUNTIME, WEIGHT_ROOT, comfy, venv):
+        if path.is_symlink() or (path.exists() and not path.is_dir()):
+            raise ValueError("Unexpected runtime path")
+    # Refuse insufficient scratch before installing or fetching anything.
+    WEIGHT_ROOT.mkdir(mode=0o700, exist_ok=True)
+    missing = _check_weights(WEIGHT_ROOT)
+    if shutil.disk_usage(WEIGHT_ROOT).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
+        raise ValueError("Insufficient scratch space for weights plus reserve")
+    RUNTIME.mkdir(mode=0o700, exist_ok=True)
+    # Only official pinned checkout; no moving branch or custom nodes.
+    if not comfy.exists():
+        _run(["git", "init", "-q", comfy], deadline, label="init ComfyUI")
+        _run(["git", "-C", comfy, "fetch", "--depth=1", COMFY_URL,
+              ltx.PROFILE["comfy_revision"]], deadline, label="fetch pinned ComfyUI")
+        _run(["git", "-C", comfy, "checkout", "--detach", "FETCH_HEAD"],
+             deadline, label="checkout pinned ComfyUI")
+    worker._revision(comfy, ltx.PROFILE["comfy_revision"])
+    python = venv / "bin/python"
+    if not venv.exists():
+        _run([sys.executable, "-m", "venv", "--without-pip", "--system-site-packages",
+              venv], deadline, label="create isolated runtime")
+    if not python.is_file():
+        raise ValueError("Incomplete existing virtual environment; stop and inspect")
+    # Match previously observed installed package versions, preserve system torch.
+    pinned = {**BASE_VERSIONS, **INSTALLED_VERSIONS}
+    constraints = RUNTIME / "benchmark-constraints.txt"
+    content = "".join(f"{k}=={v}\n" for k,v in sorted(pinned.items()))
+    if constraints.is_symlink() or (constraints.exists() and constraints.read_text() != content):
+        raise ValueError("Unexpected runtime constraints")
+    if not constraints.exists():
+        with constraints.open("x") as f:
+            f.write(content)
+    _run([python, "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check",
+          "-c", constraints, "-r", comfy / "requirements.txt"], deadline,
+         label="install pinned runtime dependencies")
+    _check_versions(python, pinned, deadline)
+    # Child has access to Kaggle secrets; no credential is passed in argv/env.
+    _run([sys.executable, "-m", "creator_studio.kaggle_ltx25_restore",
+          "_download"], deadline, label="restore and verify approved weights", cwd=worker.REPO)
+    if _check_weights(WEIGHT_ROOT):
+        raise ValueError("Incomplete weight recovery")
+    for name in WEIGHT_SIZES:
+        src, dst = WEIGHT_ROOT / name, comfy / "models" / name
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.exists() and not dst.is_symlink():
+            dst.symlink_to(src)
+        if not dst.is_symlink() or dst.resolve() != src.resolve():
+            raise ValueError("Unexpected existing model link")
+    # Use the same runtime and flags as the demonstrated worker.
+    _run([python, comfy / "main.py", "--help"], deadline, label="verify runtime CLI", cwd=comfy)
+    if time.monotonic() >= deadline:
+        raise TimeoutError("Cold setup exceeded allowance")
+    return {**evidence, "model_revision":ltx.PROFILE["model_revision"],
+            "comfy_revision":ltx.PROFILE["comfy_revision"],
+            "verified_weight_count":len(WEIGHT_SIZES), "setup_elapsed_seconds":round(time.monotonic()-started,3),
+            "budget":p, "rendered":False, "runtime_path":str(comfy),
+            "python_path":str(python), "quota_debit_verified":False}
+
+
+def main():
+    # Internal child entrypoint is inaccessible outside the observed Kaggle base.
+    if sys.argv[1:] == ["_download"]:
+        if not Path("/kaggle/working").is_dir() or sys.version_info[:2] != (3,13):
+            raise SystemExit("Kaggle-only weight recovery")
+        _download_weights(WEIGHT_ROOT)
+        return
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("bundle", type=Path)
+    p.add_argument("--restore", action="store_true", required=True)
+    p.add_argument("--code-sha", required=True)
+    p.add_argument("--session-started", type=float, required=True)
+    p.add_argument("--quota-observed-at", type=float, required=True)
+    p.add_argument("--remaining-seconds", type=int, required=True)
+    p.add_argument("--setup-seconds", type=int, required=True)
+    a = p.parse_args()
+    print(json.dumps(restore(a.bundle, code_sha=a.code_sha, session_started=a.session_started,
+          quota_observed_at=a.quota_observed_at, remaining_seconds=a.remaining_seconds,
+          setup_seconds=a.setup_seconds), indent=2))
+
+
+if __name__ == "__main__":
+    main()
