@@ -189,3 +189,46 @@ simulated runtime. `ltx25_story.py` was byte-for-byte identical to that
 candidate's approved profile source. No live GPU was started; existing Kaggle
 notebook inspection timed out. Full live adoption and editorial equality
 with the approved benchmark remain unverified.
+
+## Verified live-notebook parity correction (2026-12-28)
+
+The existing Kaggle draft was inspected without starting the session. The
+original notebook remains saved, with the successful 386.66s render output
+(1280x768, 24fps, 49 frames, H.264/AAC) and the full generation cell intact.
+The benchmark used the pinned runtime virtualenv at
+`/tmp/creator-ltx25-runtime/venv_no_ensurepip/bin/python` and ComfyUI at
+`/tmp/creator-ltx25-runtime/ComfyUI`. The draft session was explicitly off;
+actual remaining quota was not verified in this inspection. Do not use Run All
+because it includes earlier failed CogVideoX diagnostics and model downloads.
+
+The real benchmark used `PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True`,
+`--disable-auto-launch`, `/api/prompt` with a client UUID, and `/api/history`.
+The GitHub worker now matches these observed settings; it records the runtime
+environment/flags in its receipt and rejects settings-drift receipts. Port
+8191 and explicit private output/temp directories remain deliberate isolation
+choices, not inference changes. No node/weights/precision/sampler changes.
+
+For a true controlled comparison, use the exact original reference image
+`creator_keeper_keyframe.png` (SHA256
+`3aae506d145fc16dc931d6a25aa1af1be642ca4f356053d583eae88278cc07d6`)
+and initial scene in the private direction JSON. The original benchmark
+embedded LoadImage checksum was
+`4130d65284d27a9fdda7e812b038cd254ac4caf857038c06c86dc2f00bd84ec3`.
+Require that exact normalized anchor digest before spending GPU quota; if
+PNG encoder differences change bytes, review the pixel equivalence before
+proceeding rather than suppressing the mismatch. Use seed 42 and pass the
+literal successful benchmark prompt with `--exact-prompt`:
+
+> A continuous cinematic tracking shot of a weathered fictional lighthouse keeper wearing a dark waxed raincoat on a wet stone coastal walkway at blue-gray twilight. The keeper turns toward the lighthouse, shifts his weight, and takes natural steps with coordinated arm swing and clothing motion. Wind and rain interact with his coat, storm waves roll behind him and wet stones reflect a distant warm lamp. Stable identity, realistic physics, consistent lighting, crisp detail, no grain, no text or logos. Only natural wind and waves, no music.
+
+`python -m creator_studio.ltx25_story` (positional direction scene destination)
+accepts `--exact-prompt` and `--expected-anchor-sha` for an initial comparison
+shot. The explicit prompt is included in the job hash; continuation shots
+retain the directed continuity prompt. Run the worker using the benchmark
+virtualenv Python from the pinned GitHub checkout, not the system Python.
+The runtime setup cells and approved fallback remain in the existing notebook;
+do not replace them or change its visibility. After verifying a safe private
+backup, store only a thin pinned-checkout/worker invocation in Kaggle. No GPU
+started, no new generated media, no live parity claim in this checkpoint.
+Previous candidate documentary preview 52221114631 passed; storage-free CI
+52221114602 was cancelled, not a successful full build.

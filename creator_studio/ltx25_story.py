@@ -159,7 +159,7 @@ def load_bundle(bundle):
 
 
 def package(direction, scene_id, destination, *, keyframe=None, predecessor=None,
-            reviewed_video=None, reviewed_sha256=None, seed=42):
+            reviewed_video=None, reviewed_sha256=None, seed=42, exact_prompt=None, expected_anchor_sha=None):
     """First shot uses a still; subsequent shots require reviewed predecessor bytes."""
     worker._local()
     d, s = _scene(direction, scene_id)
@@ -187,9 +187,15 @@ def package(direction, scene_id, destination, *, keyframe=None, predecessor=None
         previous = {"job_sha256":p["job_sha256"], "video_sha256":reviewed_sha256, "frame_index":48,
                     "review":"operator_attested_not_independently_verified"}
     digest=worker._digest(anchor)
+    if expected_anchor_sha is not None and digest != expected_anchor_sha:
+        raise ValueError("Normalized benchmark anchor SHA mismatch; hold before GPU generation")
     prompt=(f"{s['subject']} {s['action']} in {s['setting']}. {s['visual_beat']} {s['motion_intent']} "
             f"Continuity: {d['style']}. Continue from the provided image with stable identity, wardrobe, "
             "props, environment, lighting and natural action. One cinematic shot. No text, logos or music.")
+    if exact_prompt is not None:
+        if previous is not None:
+            raise ValueError("Exact benchmark prompt only allowed for an initial shot")
+        prompt=exact_prompt
     g=graph(prompt,seed,digest+".png")
     job={"version":1,"profile":PROFILE["id"],"scene_id":scene_id,"direction_sha256":direction_sha,
          "anchor_sha256":digest,"prompt":prompt,"seed":seed,"predecessor":previous,
@@ -214,10 +220,12 @@ def main():
     p.add_argument("--keyframe",type=Path);p.add_argument("--predecessor",type=Path)
     p.add_argument("--reviewed-video",type=Path);p.add_argument("--reviewed-sha256")
     p.add_argument("--seed",type=int,default=42)
+    p.add_argument("--exact-prompt",help="Explicit initial-shot prompt for controlled benchmark comparison")
+    p.add_argument("--expected-anchor-sha",help="Optional exact normalized PNG SHA for comparison")
     a=p.parse_args()
     print(json.dumps(package(worker._json(a.direction),a.scene_id,a.destination,keyframe=a.keyframe,
                              predecessor=a.predecessor,reviewed_video=a.reviewed_video,
-                             reviewed_sha256=a.reviewed_sha256,seed=a.seed),indent=2))
+                             reviewed_sha256=a.reviewed_sha256,seed=a.seed,exact_prompt=a.exact_prompt,expected_anchor_sha=a.expected_anchor_sha),indent=2))
 
 
 if __name__ == "__main__":

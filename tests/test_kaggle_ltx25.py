@@ -53,10 +53,11 @@ class KaggleWorkerTests(unittest.TestCase):
                 def respond(self,value):
                     data=json.dumps(value).encode();self.send_response(200);self.send_header('Content-Type','application/json');self.end_headers();self.wfile.write(data)
                 def do_GET(self):
-                    if self.path=='/system_stats': self.respond({})
-                    elif self.path=='/history/'+pid: self.respond({pid:{'status':{'status_str':'success','completed':True}}})
+                    if self.path=='/api/system_stats': self.respond({})
+                    elif self.path=='/api/history/'+pid: self.respond({pid:{'status':{'status_str':'success','completed':True}}})
                     else: self.send_error(404)
                 def do_POST(self):
+                    assert self.path=='/api/prompt'
                     captured.append(json.loads(self.rfile.read(int(self.headers['Content-Length']))))
                     (output/'output'/'fixture.mp4').write_bytes(source.read_bytes());self.respond({'prompt_id':pid,'node_errors':{}})
                 def log_message(self,*args): pass
@@ -79,9 +80,14 @@ class KaggleWorkerTests(unittest.TestCase):
                     command=launch.call_args_list[0].args[0]
                     self.assertTrue(all(flag in command for flag in ltx.PROFILE['flags']))
                     self.assertEqual(launch.call_args_list[0].kwargs['env']['CUDA_VISIBLE_DEVICES'],'0')
+                    self.assertIn('--disable-auto-launch',command)
+                    self.assertEqual(launch.call_args_list[0].kwargs['env']['PYTORCH_CUDA_ALLOC_CONF'],'expandable_segments:True')
                     with self.assertRaises(FileExistsError):
                         k.execute(bundle,comfy,output,code_sha='a'*40,model_revision=ltx.PROFILE['model_revision'],session_started=time.time()-10,remaining_seconds=1700)
-                self.assertEqual(captured,[{'prompt':ltx.graph(job['prompt'],job['seed'],job['anchor_sha256']+'.png')}])
+                self.assertEqual(len(captured),1)
+                self.assertEqual(captured[0]['prompt'],ltx.graph(job['prompt'],job['seed'],job['anchor_sha256']+'.png'))
+                self.assertRegex(captured[0]['client_id'],r'^[0-9a-f-]{36}$')
+                self.assertEqual(receipt['runtime_env'],k.BENCHMARK_ENV)
                 self.assertEqual(receipt['source_sha256'],g._digest(source.read_bytes()))
                 self.assertEqual((output/'clip.mp4').read_bytes(),source.read_bytes())
                 self.assertEqual(k.verify_return(bundle,output,'a'*40),source.read_bytes())

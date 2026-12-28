@@ -12,6 +12,7 @@ import socket
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from urllib.error import URLError
 from urllib.request import Request, build_opener, ProxyHandler, HTTPRedirectHandler
@@ -22,6 +23,9 @@ REPO = Path(__file__).resolve().parents[1]
 PORT = 8191
 MAX_SESSION_SECONDS = 1800
 RESERVE_SECONDS = 120
+BENCHMARK_ENV = {"CUDA_VISIBLE_DEVICES":"0", "HF_HUB_OFFLINE":"1", "TRANSFORMERS_OFFLINE":"1",
+                 "PYTORCH_CUDA_ALLOC_CONF":"expandable_segments:True"}
+BENCHMARK_EXTRA_FLAGS = ["--disable-auto-launch"]
 MODEL_FOLDERS = {"transformer":"diffusion_models", "text":"text_encoders", "video_vae":"vae",
                  "audio_vae":"vae", "upscale":"latent_upscale_models"}
 
@@ -36,7 +40,7 @@ def _request(route, payload=None):
     if not re.fullmatch(r"/(system_stats|prompt|history/[0-9a-fA-F-]{36})", route):
         raise ValueError("Unexpected local runtime route")
     data = None if payload is None else json.dumps(payload).encode()
-    req = Request(f"http://127.0.0.1:{PORT}"+route, data=data,
+    req = Request(f"http://127.0.0.1:{PORT}/api"+route, data=data,
                   headers={"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=5) as response:
         raw = response.read(1024*1024+1)
@@ -86,7 +90,8 @@ def preflight(bundle, comfy, code_sha, model_revision, session_started, remainin
     seconds = deadline_for(session_started,remaining_seconds)
     return {"job_sha256":job["job_sha256"],"code_sha":code_sha,"comfy_sha":ltx.PROFILE["comfy_revision"],
             "model_revision_operator_attested":model_revision,"render_budget_seconds":round(seconds,3),
-            "profile":ltx.PROFILE["id"],"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
+            "profile":ltx.PROFILE["id"],"runtime_flags":ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS,
+            "runtime_env":BENCHMARK_ENV,"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
 
 
 def _check_t4():
@@ -114,7 +119,7 @@ def _wait_ready(process, deadline):
 def _submit(graph, process, deadline):
     if time.monotonic()>=deadline:
         raise TimeoutError("No time left to submit")
-    answer = _request("/prompt", {"prompt":graph})
+    answer = _request("/prompt", {"prompt":graph,"client_id":str(uuid.uuid4())})
     prompt_id = answer.get("prompt_id")
     if not isinstance(prompt_id,str) or not re.fullmatch(r"[0-9a-fA-F-]{36}",prompt_id) or answer.get("node_errors"):
         raise RuntimeError("ComfyUI rejected the exact approved graph")
@@ -149,9 +154,9 @@ def execute(bundle, comfy, destination, *, code_sha, model_revision, session_sta
         raise ValueError("Anchor changed after preflight")
     (input_dir/(job["anchor_sha256"]+".png")).write_bytes(anchor)
     comfy = Path(comfy).resolve()
-    command = [sys.executable,str(comfy/"main.py"),*ltx.PROFILE["flags"],"--listen","127.0.0.1","--port",str(PORT),
+    command = [sys.executable,str(comfy/"main.py"),*ltx.PROFILE["flags"],*BENCHMARK_EXTRA_FLAGS,"--listen","127.0.0.1","--port",str(PORT),
                "--input-directory",str(input_dir),"--output-directory",str(output_dir),"--temp-directory",str(tmp)]
-    env = {**os.environ,"CUDA_VISIBLE_DEVICES":"0","HF_HUB_OFFLINE":"1","TRANSFORMERS_OFFLINE":"1"}
+    env = {**os.environ,**BENCHMARK_ENV}
     # Subtract the preflight time too; reserve is for preservation/session shutdown.
     deadline = start+evidence["render_budget_seconds"]
     worker._write(dest/"preflight.json",evidence)
@@ -202,6 +207,8 @@ def verify_return(bundle, run_directory, expected_code_sha):
             or r.get("comfy_sha") != ltx.PROFILE["comfy_revision"]
             or r.get("model_revision_operator_attested") != ltx.PROFILE["model_revision"]
             or r.get("profile") != ltx.PROFILE["id"] or r.get("source_file") != "clip.mp4"
+            or r.get("runtime_flags") != ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS
+            or r.get("runtime_env") != BENCHMARK_ENV
             or r.get("approved") is not False
             or r.get("status") != "awaiting_independent_intake_and_visual_review"):
         raise ValueError("Returned worker receipt does not match the pinned job")

@@ -46,6 +46,22 @@ class LTX25StoryTests(unittest.TestCase):
         self.assertEqual(ltx.load_bundle(self.first),self.job)
         self.assertNotIn("approved",self.job)
 
+    def test_controlled_parity_prompt_and_anchor(self):
+        prompt="Same reference. Same camera. Exact test prompt."
+        dest=self.root/"parity"
+        job=ltx.package(self.direction,"one",dest,keyframe=self.image,exact_prompt=prompt,
+                        expected_anchor_sha=self.job["anchor_sha256"])
+        self.assertEqual(job["prompt"],prompt)
+        self.assertEqual(json.loads((dest/"graph.json").read_text())["364"]["inputs"]["text"],prompt)
+        self.assertEqual(ltx.load_bundle(dest),job)
+        with self.assertRaisesRegex(ValueError,"anchor SHA mismatch"):
+            ltx.package(self.direction,"one",self.root/"bad",keyframe=self.image,
+                        exact_prompt=prompt,expected_anchor_sha="0"*64)
+        self.assertFalse((self.root/"bad").exists())
+        with self.assertRaisesRegex(ValueError,"initial shot"):
+            ltx.package(self.direction,"two",self.root/"bad",predecessor=self.first,
+                        reviewed_video=self.video,reviewed_sha256=self.sha,exact_prompt=prompt)
+
     def test_exact_last_decoded_frame(self):
         dst=self.root/"two"
         j=ltx.package(self.direction,"two",dst,predecessor=self.first,
