@@ -1,4 +1,7 @@
 import json
+import contextlib
+import io
+import sys
 import os
 import subprocess
 import tempfile
@@ -20,6 +23,41 @@ class KaggleWorkerTests(unittest.TestCase):
         for started, remaining in ((1000,0),(1000,400),(-600,10000),(1300,10000),(float('nan'),10000)):
             with self.assertRaises(ValueError):
                 k.deadline_for(started,remaining,now=1200)
+
+    def test_cpu_inspect_cli_has_no_runtime_or_quota_dependency(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ,{'CREATOR_CLOUD':'0'}):
+            root=Path(tmp)
+            direction={'version':1,'title':'Train arrives','format':'landscape','style':'neutral daylight',
+                       'scenes':[{'scene_id':'one','narration':'A train arrives.','subject':'Train','action':'arrives','setting':'station',
+                                  'intent':'process','visual_beat':'wide angle','motion_intent':'roll forward','seconds':2,'motion_required':True}]}
+            anchor=root/'anchor.png';Image.new('RGB',ltx.SIZE,'blue').save(anchor)
+            bundle=root/'bundle';job=ltx.package(direction,'one',bundle,keyframe=anchor)
+            with patch.object(k,'_revision',return_value='a'*40), patch.object(k,'_check_t4',side_effect=AssertionError('GPU forbidden')), \
+                 patch.object(k,'deadline_for',side_effect=AssertionError('quota forbidden')), \
+                 patch.object(k,'_request',side_effect=AssertionError('runtime forbidden')):
+                with patch.object(sys,'argv',['worker','inspect',str(bundle),'--code-sha','a'*40]),contextlib.redirect_stdout(io.StringIO()) as out:
+                    k.main()
+                evidence=json.loads(out.getvalue())
+                self.assertEqual(evidence['job_sha256'],job['job_sha256'])
+                self.assertEqual(evidence['code_sha'],'a'*40)
+                self.assertNotIn('render_budget_seconds',evidence)
+                self.assertNotIn('comfy_sha',evidence)
+                (bundle/'graph.json').write_text('{}')
+                with self.assertRaisesRegex(ValueError,'Graph changed'):
+                    k.inspect_bundle(bundle,'a'*40)
+
+    def test_notebook_template_is_disabled_and_empty(self):
+        notebook=Path(k.REPO)/'notebooks/kaggle_ltx25_worker.ipynb'
+        cells=json.loads(notebook.read_text())['cells']
+        code=[''.join(c['source']) for c in cells if c['cell_type']=='code']
+        for cell in code:
+            compile(cell,'notebook-cell','exec')
+        self.assertTrue(all(c['execution_count'] is None and not c['outputs'] for c in cells if c['cell_type']=='code'))
+        with self.assertRaisesRegex(ValueError,'reviewed full GitHub commit'):
+            exec(code[0],{})
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            exec(code[-1],{})
+        self.assertIn('GPU execution disabled',out.getvalue())
 
     def test_git_checkout_identity(self):
         with tempfile.TemporaryDirectory() as tmp:

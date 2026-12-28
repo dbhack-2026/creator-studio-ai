@@ -71,10 +71,18 @@ def deadline_for(session_started, remaining_seconds, *, now=None):
     return seconds
 
 
-def preflight(bundle, comfy, code_sha, model_revision, session_started, remaining_seconds):
+def inspect_bundle(bundle, code_sha):
+    """CPU-only validation: no provider, GPU, runtime setup, or quota claims."""
     worker._local()
     job = ltx.load_bundle(bundle)
-    code_sha = _revision(REPO,code_sha)
+    code_sha = _revision(REPO, code_sha)
+    return {"job_sha256":job["job_sha256"],"code_sha":code_sha,
+            "profile":ltx.PROFILE["id"],"runtime_flags":ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS,
+            "runtime_env":BENCHMARK_ENV,"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
+
+
+def preflight(bundle, comfy, code_sha, model_revision, session_started, remaining_seconds):
+    evidence = inspect_bundle(bundle, code_sha)
     comfy = Path(comfy).resolve()
     if not (comfy/"main.py").is_file():
         raise ValueError("Provide previously provisioned ComfyUI checkout")
@@ -88,10 +96,8 @@ def preflight(bundle, comfy, code_sha, model_revision, session_started, remainin
         if not path.is_file() or not path.stat().st_size:
             raise ValueError(f"Required cached weight missing: {name}; no automatic download")
     seconds = deadline_for(session_started,remaining_seconds)
-    return {"job_sha256":job["job_sha256"],"code_sha":code_sha,"comfy_sha":ltx.PROFILE["comfy_revision"],
-            "model_revision_operator_attested":model_revision,"render_budget_seconds":round(seconds,3),
-            "profile":ltx.PROFILE["id"],"runtime_flags":ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS,
-            "runtime_env":BENCHMARK_ENV,"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
+    return {**evidence,"comfy_sha":ltx.PROFILE["comfy_revision"],
+            "model_revision_operator_attested":model_revision,"render_budget_seconds":round(seconds,3)}
 
 
 def _check_t4():
@@ -219,14 +225,21 @@ def verify_return(bundle, run_directory, expected_code_sha):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode",choices=("preflight","execute"));p.add_argument("bundle",type=Path);p.add_argument("comfy",type=Path)
-    p.add_argument("--code-sha",required=True);p.add_argument("--model-revision",required=True)
-    p.add_argument("--session-started",type=float,required=True);p.add_argument("--remaining-seconds",type=int,required=True)
-    p.add_argument("--destination",type=Path)
+    modes=p.add_subparsers(dest="mode",required=True)
+    inspect=modes.add_parser("inspect",help="CPU-only bundle and Git revision validation")
+    inspect.add_argument("bundle",type=Path);inspect.add_argument("--code-sha",required=True)
+    for mode in ("preflight","execute"):
+        run=modes.add_parser(mode)
+        run.add_argument("bundle",type=Path);run.add_argument("comfy",type=Path)
+        run.add_argument("--code-sha",required=True);run.add_argument("--model-revision",required=True)
+        run.add_argument("--session-started",type=float,required=True);run.add_argument("--remaining-seconds",type=int,required=True)
+        if mode=="execute": run.add_argument("--destination",type=Path,required=True)
     a=p.parse_args()
+    if a.mode=="inspect":
+        print(json.dumps(inspect_bundle(a.bundle,a.code_sha),indent=2))
+        return
     kwargs=dict(code_sha=a.code_sha,model_revision=a.model_revision,session_started=a.session_started,remaining_seconds=a.remaining_seconds)
     if a.mode=="execute":
-        if a.destination is None: p.error("--destination is required for execute")
         result=execute(a.bundle,a.comfy,a.destination,**kwargs)
     else: result=preflight(a.bundle,a.comfy,**kwargs)
     print(json.dumps(result,indent=2))
