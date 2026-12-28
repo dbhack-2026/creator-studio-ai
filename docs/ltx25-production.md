@@ -12,4 +12,21 @@ For each chapter, use `ltx25_production.resume(direction, [], destination, keyfr
 
 Optional runtime cache: `kaggle_ltx25_restore --weight-cache /kaggle/input/<authorized-existing-cache>` with the existing restore arguments. It accepts only a complete already-mounted cache and verifies all files against pinned authorized upstream metadata. Missing, changed or symlinked files fail closed, without a weight download fallback. This does not create or upload a Kaggle dataset or establish redistribution rights. Keep the conservative 480-second setup budget until real cache timing is measured. An existing runtime with different model symlinks must be inspected, not silently changed.
 
-Assembly, measured narration timing, chapter-cut review and actual end-to-end output are still pending. Do not call the pilot publication-ready. Do not start an allocation merely to run CPU tests.
+Chapter-cut review, natural-voice recording, and actual end-to-end production output are still pending. Do not call the pilot publication-ready. Do not start an allocation merely to run CPU tests.
+
+## Native narration and final assembly
+
+Prepare one natural-voice WAV for each beat using an available, authorized voice workflow. Do not download a voice model or start GPU merely to check timing. Set `CREATOR_NARRATION_ROOT` and `CREATOR_VIDEO_ROOT` to private local stores. Supply a JSON object mapping every scene ID to its WAV path:
+
+    python -m creator_studio.ltx25_assembly stage examples/last_signal_pilot.json recordings.json narration-assets.json
+    python -m creator_studio.ltx25_assembly preflight examples/last_signal_pilot.json narration-assets.json
+
+Preflight measures every recording; a line over two seconds fails before video generation. Shorter speech is padded with silence, not stretched, speed-shifted, or clipped. Recordings are content-addressed; an identical recording cannot be assigned to differing lines. The transcript and actual speech still need human listening review (no speech recognition is claimed).
+
+After every chapter has passed technical, visual, and action review, supply `reviews.json`: an outer array with one element per chapter in story order; each element is an ordered list of triples `[bundle_path, receipt_path, operator_review_object]`.
+
+    python -m creator_studio.ltx25_assembly assemble examples/last_signal_pilot.json narration-assets.json reviews.json private-draft.mp4
+
+The CPU editor checks the complete reviewed chain, rejects duplicate footage across chapters, crops the native 1280×768 profile to 1280×720 without upscaling, displays exactly 48 frames per shot at 24 fps, and reserves frame 48 (zero-indexed) only for continuation. Each beat is 96,000 samples at 48 kHz. The single PCM narration track is mastered and AAC-encoded once, with measured loudness, presentation timestamps, frame count and audio duration verified before the private MP4 appears. No source audio, automatic music, caption burn-in, or publishing is performed. Chapter cuts remain subject to final editorial review. `assemble_chapter` also supports a private completed chapter draft, but not a partial unapproved chain.
+
+Actual voice generation and editorial listening remain separate from this timing check. A sample narration recording is not included; no Kokoro model installation is made by this module. No full production pilot has yet been rendered.

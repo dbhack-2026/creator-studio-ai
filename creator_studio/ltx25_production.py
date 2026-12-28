@@ -85,22 +85,22 @@ def plan_story(story, *, free_seconds, setup_seconds=restore.MIN_RESTORE_SECONDS
             "render_authorized":False}
 
 
-def attest(direction, bundle, receipt, *, visual_pass, action_pass, evidence):
-    """Bind explicit operator judgment to independently inspected source bytes."""
+def _review(job, ref, *, visual_pass, action_pass, evidence):
     if type(visual_pass) is not bool or type(action_pass) is not bool:
         raise ValueError("Separate explicit visual and action judgments required")
-    job, ref, *_ = intake._result_for(direction, bundle, receipt)
     return {"job_sha256":job["job_sha256"], "source_sha256":ref["sha256"],
             "visual_pass":visual_pass, "action_pass":action_pass,
             "operator_evidence":_text(evidence, "review evidence", 250)}
 
 
-def resume(direction, reviewed_prefix, destination=None, *, keyframe=None, seed=42):
-    """Reuse a contiguous, byte-verified approved prefix; prepare at most one shot.
+def attest(direction, bundle, receipt, *, visual_pass, action_pass, evidence):
+    """Bind explicit operator judgment to independently inspected source bytes."""
+    job, ref, *_ = intake._result_for(direction, bundle, receipt)
+    return _review(job, ref, visual_pass=visual_pass, action_pass=action_pass, evidence=evidence)
 
-    Each prefix item is (bundle, technical receipt, explicit operator review).
-    Failure never triggers a retry or replaces an accepted source.
-    """
+
+def _verified_prefix(direction, reviewed_prefix):
+    """One shared verification gate for continuation and assembly."""
     worker._local()
     d = prepare(direction)
     if not isinstance(reviewed_prefix, list) or len(reviewed_prefix) > len(d["scenes"]):
@@ -108,11 +108,13 @@ def resume(direction, reviewed_prefix, destination=None, *, keyframe=None, seed=
     if d["format"] != "landscape" or any(s["seconds"] != 2 or not s.get("motion_required") for s in d["scenes"]):
         raise ValueError("Use approved native motion profile")
     previous = None
-    seen = set()
+    seen, bindings = set(), []
     for scene, item in zip(d["scenes"], reviewed_prefix):
+        if not isinstance(item, (tuple, list)) or len(item) != 3 or not isinstance(item[2], dict):
+            raise ValueError("Expected bundle, intake receipt and operator review")
         bundle, receipt, review = item
         job, ref, tail, *_ = intake._result_for(d, bundle, receipt)
-        expected = attest(d, bundle, receipt, visual_pass=review.get("visual_pass"),
+        expected = _review(job, ref, visual_pass=review.get("visual_pass"),
                           action_pass=review.get("action_pass"), evidence=review.get("operator_evidence"))
         if review != expected or not review["visual_pass"] or not review["action_pass"]:
             raise ValueError("Hold: technical, visual and action review required")
@@ -130,7 +132,23 @@ def resume(direction, reviewed_prefix, destination=None, *, keyframe=None, seed=
                 raise ValueError("Incoming anchor differs from exact preceding tail")
         previous = (bundle, job, ref, tail)
         seen.add(ref["sha256"])
-    n = len(reviewed_prefix)
+        bindings.append({"scene_id":scene["scene_id"], "job_sha256":job["job_sha256"],
+                         "video_asset":ref, "review":review})
+    return d, bindings, previous
+
+
+def reviewed_bindings(direction, reviewed_prefix):
+    """Return complete reviewed chapter bindings, never partial footage."""
+    d, bindings, _ = _verified_prefix(direction, reviewed_prefix)
+    if len(bindings) != len(d["scenes"]):
+        raise ValueError("Hold: incomplete reviewed chapter")
+    return bindings
+
+
+def resume(direction, reviewed_prefix, destination=None, *, keyframe=None, seed=42):
+    """Reuse a contiguous verified prefix; prepare at most one new shot."""
+    d, bindings, previous = _verified_prefix(direction, reviewed_prefix)
+    n = len(bindings)
     if n == len(d["scenes"]):
         return {"status":"chapter_ready_for_assembly_review", "reused_shots":n, "rendered":False}
     next_id = d["scenes"][n]["scene_id"]
