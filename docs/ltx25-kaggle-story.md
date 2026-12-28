@@ -302,3 +302,51 @@ flags; the pending next job's exact tail anchor digest is
 The second and third moving shots have not been generated. No GPU used in
 this milestone, no media committed, no publication. The saved private
 bundle does not duplicate the separately preserved source video.
+
+## Private continuation input staging and quota gate
+
+Previous continuation candidate `106b22a2bc7f7b26e1788fd0feae522fa33a16f5`
+passed Storage-free CI 52237184094 and Documentary preview 52237184135.
+
+The private ZIP can now be staged without extracting unrelated story assets.
+Record the full ZIP digest, expected job digest, expected anchor digest and
+exact relative path of the shot ahead of time. CPU-only:
+
+    python -m creator_studio.kaggle_ltx25_prepare stage /private/story.zip shot-2 /tmp/creator-next \
+        --archive-sha EXACT_ZIP_SHA --job-sha EXACT_JOB_SHA --anchor-sha EXACT_ANCHOR_SHA
+
+Only job.json, graph.json and the content-addressed PNG are copied. The tool
+checks the complete ZIP digest, bounds archive/member sizes, rejects
+duplicate/traversal/symlink entries, independently validates the existing
+graph/profile and job/anchor identity, and rolls back its own output on
+failure. It never overwrites an existing destination. If Kaggle already
+unpacked the dataset, point the notebook at the exact bundle directory
+instead and supply the same expected job and anchor hashes. No GPU needed.
+
+The session planning command is read-only and makes no provider calls:
+
+    python -m creator_studio.kaggle_ltx25_prepare plan \
+        --session-started ACTUAL_ALLOCATION_EPOCH \
+        --quota-observed-at QUOTA_OBSERVATION_EPOCH \
+        --remaining-seconds OBSERVED_FREE_SECONDS --cold --setup-seconds 360
+
+The 360-second minimum cold allowance is a conservative planning assumption
+(not a measured full installation time); increase it if setup is expected
+to take longer. The planner charges elapsed time since the quota observation,
+enforces the existing 30-minute session cap, rounds up the observed 386.66 s
+render to 387 s, and retains the existing 120 s preservation/stop reserve.
+For example, the minimum illustrative cold plan needs 867 s (14m 27s);
+warm planning needs 507 s (8m 27s). Insufficient budget exits nonzero.
+Use warm planning only when the pinned runtime is already present. A plan
+that fits is not runtime readiness, proof of available Kaggle quota, or an
+instruction to start a session. Monitor live quota and stop promptly.
+The notebook now gates the explicit render cell on the observed quota
+timestamp and independently verifies the pinned input. It remains disabled
+by default. Actual model/runtime restoration and live continuation render
+are still pending; never Run All or automatically retry. No graph or
+quality settings have changed.
+
+Local validation: five new CPU tests passed; all notebook code cells compile.
+The actual private continuation ZIP was staged successfully using the known
+shot-2 job and anchor digests; only its three required files were copied.
+No GPU allocation, model download, or video generation was attempted.
