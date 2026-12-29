@@ -1,0 +1,82 @@
+# P1: private Kaggle batch execution adapter
+
+This adapter connects the persistent local production ledger to the official
+Kaggle CLI. It is opt-in, does not acquire credentials, and has not yet been
+validated against a live Kaggle account. All tests use a fake provider transport.
+It does not change the benchmarked LTX-2.5 graph, model, seed, or native profile.
+
+## Before a live pilot
+
+- Use a persistent owner-only ledger and asset store configured as in
+  [the ledger guide](ltx25-ledger.md). Use one ledger per Kaggle account.
+- Install a current official Kaggle CLI supporting version-specific kernel
+  status/output, private GPU kernels, accelerator selection and run timeouts.
+  Authenticate outside this application. Do not put tokens in commands,
+  notebooks, the repository, or the ledger.
+- Confirm the account's actual remaining free T4 quota and all other GPU
+  sessions stopped. This adapter takes a fresh observed quota JSON; there is
+  no verified automatic account quota or billing query yet. Do not authorize
+  a paid account/accelerator. The only accelerator requested is NvidiaTeslaT4
+  (Kaggle's T4 pool; execution uses GPU 0, same existing 15 GB profile).
+- Confirm an existing private owner-controlled Kaggle dataset containing the
+  exact approved five cached weight files is attached and accessible at the
+  selected mount, with authorized HF_TOKEN access in the batch runtime.
+  No cache upload or fallback model download occurs. The pinned restore
+  verifies model metadata/weight hashes and runtime versions. New batch
+  notebooks may require secret attachment in Kaggle; test this before GPU use.
+- Confirm that the selected GitHub SHA passed CI and is accessible in Kaggle.
+  The provider runtime must match the verified benchmark runtime. A new
+  private Kaggle notebook may start on a different base; the worker rejects
+  incompatible bases. Select a single opening keyframe only after review.
+- Official documentation:
+  https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
+  and https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md.
+
+## Commands
+
+All commands are local unless explicitly authorized. Example placeholders
+must be replaced by actual private account and observed values. Use
+`python -m creator_studio.kaggle_ltx25_adapter --root "$CREATOR_LTX25_LEDGER_ROOT"`
+as the command prefix.
+
+1. `submit PROJECT_ID bundle --owner OWNER --code-sha REVIEWED_SHA --cache-dataset OWNER/CACHE --cache-mount /kaggle/input/CACHE --quota quota.json --opening-approved --authorized`
+   reserves one attempt and stages the exact validated job, graph and anchor
+   inline in a private script (maximum 4 MiB input). A new unique notebook name
+   is derived from the attempt, with version 1 only. It sends at most one CLI
+   push per ledger attempt. The remote timeout is bounded by observed free
+   quota and the existing 30-minute policy. Queue time and local elapsed time
+   are charged conservatively from the quota observation (earliest possible
+   allocation time); stale/insufficient quota holds rather than renders.
+   The batch script uses the existing pinned worker and bounded cache restore,
+   never bypassing the worker checks. The script writes an attempt marker after
+   render. A terminal batch run should release the GPU, but actual provider
+   session termination and quota charging are not verified by the adapter.
+2. `poll ATTEMPT_ID --authorized` checks the exact notebook version and records
+   the observed state. Call once per monitoring cycle; there is no busy polling,
+   automatic resend, or automatic retry. A timeout or unexpected status holds.
+   Do not edit or rerun these attempt notebooks externally. If a submission
+   acknowledgement is lost, reconcile the version using the durable manifest;
+   a missing notebook is not evidence of no submission.
+3. `retrieve ATTEMPT_ID --authorized` downloads the three named files for a
+   successful attempt, checks the attempt/job/code marker and existing pinned
+   worker receipt, and performs real native clip intake. The downloaded copy is
+   temporary; the validated asset and private intake receipt remain. Repeated
+   retrieval of a valid local receipt does not download again. Use the existing
+   ledger review command for visual/action review; a returned file is not
+   automatically approved.
+4. Confirm stopped GPU and actual free quota before another shot. Investigate
+   failed/unknown attempts; do not reuse a notebook/version. If the CLI cannot
+   reconcile a bound ambiguous request, operator investigation is required;
+   the ledger intentionally holds it rather than allowing a duplicate.
+
+## Limitations
+
+No actual credentials, live Kaggle quota, cache availability, notebook secret
+attachment, provider timeout semantics, or video output have been verified by
+this implementation. The CLI may internally retry or the provider may queue
+longer than expected; the local adapter does not claim exactly-once provider
+execution. A version-specific status response is required; do not use an
+older CLI that silently ignores version selection. Private notebook storage
+accumulates one notebook per attempt; clean it up only after the approved
+media and receipts are preserved and explicit retention review. No automatic
+deletion, dataset creation, YouTube publishing or paid services.

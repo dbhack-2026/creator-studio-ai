@@ -55,11 +55,15 @@ class RuntimeRecoveryTest(unittest.TestCase):
             with patch.dict(sys.modules,{"huggingface_hub":fake_hub,"kaggle_secrets":fake_secret}), \
                     patch.object(r,"WEIGHT_SIZES",{name:len(data)}), patch.object(r,"DISK_RESERVE",0):
                 r._download_weights(root)
-                r._download_weights(root)
+                r._download_weights(root, cache_only=True)
                 self.assertEqual(download.call_count,1)
                 path.write_bytes(b"changed")
                 with self.assertRaisesRegex(ValueError,"Weight bytes"):
                     r._download_weights(root)
+                self.assertEqual(download.call_count,1)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError,"no fallback download"):
+                    r._download_weights(root, cache_only=True)
                 self.assertEqual(download.call_count,1)
                 meta.size=99
                 with self.assertRaisesRegex(ValueError,"metadata"):

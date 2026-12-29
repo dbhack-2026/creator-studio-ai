@@ -1,0 +1,157 @@
+"""Fake provider transport, real ledger and native fixture verification."""
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+from creator_studio import (kaggle_ltx25_adapter as adapter, kaggle_ltx25 as runtime,
+                            ltx25_ledger as jobs, ltx25_production as production,
+                            ltx25_story as ltx, generative_shot as g)
+from test_ltx25_production import story
+from test_ltx25_intake import frame, encode
+
+SHA="a"*40
+OWNER="example"
+CONFIG=dict(owner=OWNER,code_sha=SHA,cache_dataset=OWNER+"/approved-cache",
+            cache_mount="/kaggle/input/approved-cache",opening_approved=True,authorized=True)
+
+
+class Fake:
+    def __init__(self):
+        self.pushes=0
+        self.state="queued"
+        self.lost=False
+        self.downloads=0
+        self.bad=False
+
+    def push(self,path,seconds):
+        self.pushes+=1
+        self.meta=json.loads((path/"kernel-metadata.json").read_text())
+        self.script=(path/"worker.py").read_text()
+        compile(self.script,"worker.py","exec")
+        self.seconds=seconds
+        if self.lost:
+            raise TimeoutError("fixture lost acknowledgement")
+
+    def status(self,ref):
+        return self.state
+
+    def download(self,ref,path,job_sha):
+        self.downloads+=1
+        out=path/("creator-shot-"+job_sha)
+        out.mkdir()
+        encode(out/"clip.mp4",0)
+        job=self.job
+        evidence={"job_sha256":job_sha,"code_sha":SHA,
+                  "graph_sha256":g._digest(g._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png"))),
+                  "comfy_sha":ltx.PROFILE["comfy_revision"],
+                  "model_revision_operator_attested":ltx.PROFILE["model_revision"],
+                  "profile":ltx.PROFILE["id"],"source_file":"clip.mp4",
+                  "runtime_flags":ltx.PROFILE["flags"]+runtime.BENCHMARK_EXTRA_FLAGS,
+                  "runtime_env":runtime.BENCHMARK_ENV,"approved":False,
+                  "source_sha256":g._digest((out/"clip.mp4").read_bytes()),
+                  "status":"awaiting_independent_intake_and_visual_review"}
+        (out/"render-receipt.json").write_text(json.dumps(evidence))
+        (out/"attempt.json").write_text(json.dumps({"attempt_id":"wrong" if self.bad else self.aid,
+                                                 "job_sha":job_sha,"code_sha":SHA}))
+
+
+class AdapterTests(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        env=patch.dict(os.environ,{"CREATOR_CLOUD":"0","CREATOR_VIDEO_ROOT":str(self.root/"assets")})
+        env.start();self.addCleanup(env.stop)
+        self.ledger=jobs.Ledger(self.root)
+        self.story=story()
+        self.pid=self.ledger.create(self.story)["project_id"]
+        direction=production.plan_story(self.story,free_seconds=0)["chapters"][0]["direction"]
+        image=self.root/"first.png";frame(0).save(image)
+        production.resume(direction,[],self.root/"bundle",keyframe=image)
+        self.fake=Fake()
+        self.fake.job=ltx.load_bundle(self.root/"bundle")
+        self.adapter=adapter.Adapter(self.ledger,self.fake)
+
+    def submit(self,**kwargs):
+        config={**CONFIG,**kwargs}
+        q=config.pop("quota",{"free_seconds":2000,"observed_at":time.time(),"session_state":"stopped"})
+        return self.adapter.submit(self.pid,"bundle",quota=q,**config)
+
+    def test_authorization_quota_and_private_configuration(self):
+        with self.assertRaises(ValueError):self.submit(authorized=False)
+        with self.assertRaises(ValueError):self.submit(cache_dataset="other/cache")
+        self.assertFalse(self.submit(quota={"free_seconds":2,"observed_at":time.time(),"session_state":"stopped"})["new_intent"])
+        self.assertEqual(self.fake.pushes,0)
+        result=self.submit()
+        self.assertEqual(result["action"],"MONITOR")
+        self.assertEqual(self.fake.meta["is_private"],"true")
+        self.assertEqual(self.fake.meta["machine_shape"],"NvidiaTeslaT4")
+        self.assertLessEqual(self.fake.seconds,1800)
+        self.assertIn("--weight-cache",self.fake.script)
+        self.assertIn("kaggle_ltx25_restore",self.fake.script)
+        self.assertIn("kaggle_ltx25",self.fake.script)
+        self.assertFalse(self.submit()["new_intent"])
+        self.assertEqual(self.fake.pushes,1)
+
+    def test_lost_ack_restart_no_resubmit(self):
+        self.fake.lost=True
+        result=self.submit()
+        aid=result["attempt_id"]
+        self.assertEqual(result["action"],"RECONCILE_SUBMISSION")
+        self.adapter=adapter.Adapter(jobs.Ledger(self.root),self.fake)
+        self.assertFalse(self.submit()["new_intent"])
+        self.fake.state="unknown"
+        self.assertEqual(self.adapter.poll(aid,authorized=True)["state"],"unknown")
+        self.fake.state="running"
+        self.assertEqual(self.adapter.poll(aid,authorized=True)["state"],"running")
+        self.fake.state="failed"
+        self.assertEqual(self.adapter.poll(aid,authorized=True)["state"],"failed")
+        self.assertFalse(self.submit()["new_intent"])
+        self.assertEqual(self.fake.pushes,1)
+
+    def test_retrieve_validates_attempt_and_real_clip_never_approves(self):
+        result=self.submit()
+        aid=self.fake.aid=result["attempt_id"]
+        with self.assertRaises(ValueError):self.adapter.retrieve(aid,authorized=True)
+        self.fake.state="succeeded"
+        self.adapter.poll(aid,authorized=True)
+        self.fake.bad=True
+        with self.assertRaisesRegex(ValueError,"reserved attempt"):
+            self.adapter.retrieve(aid,authorized=True)
+        self.fake.bad=False
+        output=self.adapter.retrieve(aid,authorized=True)
+        receipt=self.root/output["receipt"]
+        self.assertFalse(json.loads(receipt.read_text())["approved"])
+        self.assertEqual(self.adapter.retrieve(aid,authorized=True),output)
+        self.assertEqual(self.fake.downloads,2)
+        self.assertEqual(self.ledger.status(self.pid)["reviewed_shots"],0)
+
+    def test_expired_batch_stops_before_checkout(self):
+        now=time.time()
+        config={"submitted_at":now-3600,"quota":{"observed_at":now-3600,"free_seconds":2000},
+                "timeout_seconds":1800,"required_seconds":987}
+        run=subprocess.run([sys.executable,"-c",adapter._script(config,{})],
+                           capture_output=True,text=True,timeout=10)
+        self.assertNotEqual(run.returncode,0)
+        self.assertIn("Queue or setup delay exhausted free budget",run.stderr)
+
+    def test_cli_exact_commands_and_fail_closed_parse(self):
+        cli=adapter.CLI()
+        ref="example/creator-shot-test/1"
+        with patch.object(cli,"call",return_value=ref+' has status "KernelWorkerStatus.COMPLETE"') as c:
+            self.assertEqual(cli.status(ref),"succeeded")
+            c.assert_called_once_with("status",ref)
+        with patch.object(cli,"call",return_value="Kernel version 2 successfully pushed"):
+            with self.assertRaises(RuntimeError):cli.push(self.root,1000)
+        with patch.object(cli,"call",return_value="unexpected"):
+            self.assertEqual(cli.status(ref),"unknown")
+
+
+if __name__=="__main__":
+    unittest.main()
