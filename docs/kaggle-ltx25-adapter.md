@@ -1,8 +1,8 @@
 # P1: private Kaggle batch execution adapter
 
 This adapter connects the persistent local production ledger to the official
-Kaggle CLI. It is opt-in, does not acquire credentials, and has not yet been
-validated against a live Kaggle account. All tests use a fake provider transport.
+Kaggle CLI. It is opt-in, does not acquire credentials, with live authentication, cache inventory and mounted SHA-256 verification.
+The first real GPU submission created only a draft; no executable version or active GPU was observed. Tests exercise fake provider transport and real local bundles.
 It does not change the benchmarked LTX-2.5 graph, model, seed, or native profile.
 
 ## Before a live pilot
@@ -56,6 +56,29 @@ allowance before and after checkout; provider queue time also consumes it.
 Do not initiate a GPU job solely to investigate setup failures. No profile,
 weight, graph, seed or render quality setting changes.
 
+## Pilot transport failure and recovery
+
+The first live attempt (private worker `adaac0e960bc4d7ea6310bea5e55ef9c`)
+returned an ambiguous acknowledgement; Kaggle displayed a draft and zero saved
+versions, and CLI status returned 404. No active GPU worker was observed.
+The actual approved opening bundle expands to 1,933,820 base64 characters,
+already above Kaggle's reported 1 MB committed source limit (see
+https://www.kaggle.com/product-feedback/553902). This is a likely explanation,
+not a captured provider error from the failed call. The new conservative
+750,000-byte source limit rejects oversized inline submissions before ledger
+reservation. The existing private input dataset can supply the approved bundle
+without reuploading the image or weights or changing the approved render graph.
+
+CPU-only transport check: append `--bundle-dir /path/to/approved/bundle
+--bundle-dataset OWNER/INPUTS --bundle-mount /kaggle/input/datasets/OWNER/INPUTS/chapter-1`
+to the authorized preflight command. The resulting exact job hash, metadata
+size verification, and conservative generated-source bound do not start GPU
+or reserve an attempt. The GPU worker independently verifies mounted bytes.
+Provider submission errors expose fixed diagnostic categories, never raw
+stdout/stderr or credentials. No category authorizes an automatic retry.
+The existing ambiguous attempt stays locked until separately reconciled;
+do not submit a new attempt or reset the ledger based only on a 404.
+
 ## Commands
 
 All commands are local unless explicitly authorized. Example placeholders
@@ -65,7 +88,11 @@ as the command prefix.
 
 1. `submit PROJECT_ID bundle --owner OWNER --code-sha REVIEWED_SHA --cache-dataset OWNER/CACHE --cache-mount /kaggle/input/CACHE --quota quota.json --opening-approved --authorized`
    reserves one attempt and stages the exact validated job, graph and anchor
-   inline in a private script (maximum 4 MiB input). A new unique notebook name
+   inline only if total generated source stays below 750,000 bytes. For larger
+   approved bundles, attach an existing private input dataset using
+   `--bundle-dataset OWNER/INPUTS --bundle-mount /kaggle/input/datasets/OWNER/INPUTS/chapter-1`.
+   The worker copies only the three manifest-bound files after exact size and SHA-256
+   verification; the source carries no image bytes. A new unique notebook name
    is derived from the attempt, with version 1 only. It sends at most one CLI
    push per ledger attempt. The remote timeout is bounded by observed free
    quota and the existing 30-minute policy. Queue time and local elapsed time
@@ -96,9 +123,8 @@ as the command prefix.
 ## Limitations
 
 The CPU controller has verified Kaggle API authentication and all five source
-weights against the pinned revision. The automated adapter still requires a live
-cache inventory/mount check, actual remaining Kaggle quota, provider timeout
-validation and a reviewed GPU pilot; these cannot be inferred from unit tests. The CLI may internally retry or the provider may queue
+weights against the pinned revision. The repaired transport still requires a live input inventory check, actual
+remaining Kaggle quota, provider timeout validation and a reviewed GPU pilot; these cannot be inferred from unit tests. The CLI may internally retry or the provider may queue
 longer than expected; the local adapter does not claim exactly-once provider
 execution. A version-specific status response is required; do not use an
 older CLI that silently ignores version selection. Private notebook storage

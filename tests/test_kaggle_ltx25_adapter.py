@@ -34,6 +34,11 @@ class Fake:
         if not self.cache_ready:
             raise ValueError("Incomplete model cache inventory")
 
+    def bundle_preflight(self,dataset,mount,files):
+        self.bundle_inventory=(dataset,mount,files)
+        if not self.cache_ready:
+            raise ValueError("Missing private input")
+
     def push(self,path,seconds):
         self.pushes+=1
         self.meta=json.loads((path/"kernel-metadata.json").read_text())
@@ -155,6 +160,44 @@ class AdapterTests(unittest.TestCase):
             self.submit()
         self.assertEqual(self.fake.pushes,0)
         self.assertEqual(self.ledger.status(self.pid)["attempts"],[])
+
+    def test_mounted_bundle_no_inline_bytes_and_hash_manifest(self):
+        result=self.submit(bundle_dataset="example/inputs",
+                           bundle_mount="/kaggle/input/datasets/example/inputs/chapter-1")
+        self.assertEqual(result["action"],"MONITOR")
+        self.assertEqual(self.fake.meta["dataset_sources"],["example/approved-cache","example/inputs"])
+        _,files=adapter._bundle_payload(self.root/"bundle")
+        self.assertEqual(self.fake.bundle_inventory[2],adapter._mounted_manifest(files))
+        self.assertTrue(all(blob not in self.fake.script for blob in files.values()))
+        self.assertIn("Mounted input hash mismatch",self.fake.script)
+        self.assertLess(len(self.fake.script.encode()),adapter.MAX_SOURCE_BYTES)
+        self.assertEqual(self.fake.pushes,1)
+
+    def test_oversized_inline_holds_without_reservation(self):
+        with patch.object(adapter,"MAX_SOURCE_BYTES",100):
+            result=self.submit()
+        self.assertEqual(result["action"],"HOLD_SOURCE_TOO_LARGE")
+        self.assertEqual(self.fake.pushes,0)
+        self.assertEqual(self.ledger.status(self.pid)["attempts"],[])
+
+    def test_mounted_input_inventory_exact_nested_prefix(self):
+        cli=adapter.CLI()
+        files={"job.json":{"size":9},"graph.json":{"size":12}}
+        rows="name,size\nchapter-1/job.json,9\nchapter-1/graph.json,12\n"
+        with patch.object(cli,"_call",return_value=rows):
+            self.assertTrue(cli.bundle_preflight("example/inputs","/kaggle/input/inputs/chapter-1",files)["reported_sizes_verified"])
+        with patch.object(cli,"_call",return_value=rows.replace(",12",",10")):
+            with self.assertRaisesRegex(ValueError,"size mismatch"):
+                cli.bundle_preflight("example/inputs","/kaggle/input/inputs/chapter-1",files)
+
+    def test_provider_diagnostic_never_leaks_raw_message(self):
+        cli=adapter.CLI()
+        p=subprocess.CompletedProcess([],1,"", "An error occurred while committing kernel: The kernel source must be less than 1 megabytes in size. SECRET_TOKEN")
+        with patch.object(adapter.shutil,"which",return_value="kaggle"),patch.object(adapter.subprocess,"run",return_value=p):
+            with self.assertRaises(adapter.ProviderError) as cm:
+                cli.push(self.root,1000)
+        self.assertEqual(cm.exception.category,"SOURCE_LIMIT")
+        self.assertNotIn("SECRET_TOKEN",str(cm.exception))
 
     def test_read_only_cache_inventory(self):
         cli=adapter.CLI()

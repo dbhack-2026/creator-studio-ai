@@ -9,6 +9,7 @@ import csv
 import io
 from contextlib import contextmanager
 import fcntl
+import hashlib
 import json
 import math
 import os
@@ -27,6 +28,8 @@ from . import (generative_shot as worker, kaggle_ltx25 as runtime,
 REPOSITORY = "https://github.com/dbhack-2026/creator-studio-ai.git"
 ACCELERATOR = "NvidiaTeslaT4"
 MAX_EMBEDDED = 4 * 1024 * 1024
+# Leave headroom below Kaggle's reported 1 MB committed-source limit.
+MAX_SOURCE_BYTES = 750_000
 SETUP_SECONDS = restore.MIN_RESTORE_SECONDS
 STATUS = {"QUEUED":"queued","RUNNING":"running","COMPLETE":"succeeded",
           "ERROR":"failed","CANCELLED":"failed","CANCELED":"failed"}
@@ -43,12 +46,12 @@ def _validate_config(owner, code_sha, cache_dataset, cache_mount):
         raise ValueError("Expected an explicit Kaggle input mount path")
 
 
-def _metadata(owner, attempt_id, dataset):
+def _metadata(owner, attempt_id, dataset, bundle_dataset=None):
     slug = "creator-shot-"+attempt_id
     return {"id":owner+"/"+slug,"title":"Creator Shot "+attempt_id,
             "code_file":"worker.py","language":"python","kernel_type":"script",
             "is_private":"true","enable_gpu":"true","enable_internet":"true",
-            "machine_shape":ACCELERATOR,"dataset_sources":[dataset],
+            "machine_shape":ACCELERATOR,"dataset_sources":list(dict.fromkeys([dataset]+([bundle_dataset] if bundle_dataset else []))),
             "competition_sources":[],"kernel_sources":[],"model_sources":[]}
 
 
@@ -67,9 +70,15 @@ def _bundle_payload(bundle):
     return job,files
 
 
+def _mounted_manifest(files):
+    return {name:{"size":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+            for name,encoded in files.items()
+            for data in [base64.b64decode(encoded,validate=True)]}
+
+
 def _script(config, files):
     # All dynamic values serialized as literals; no shell or arbitrary commands.
-    return """import base64, json, math, os, subprocess, sys, time
+    return """import base64, hashlib, json, math, os, subprocess, sys, time
 from pathlib import Path
 CONFIG = """+repr(config)+"""
 FILES = """+repr(files)+"""
@@ -98,8 +107,21 @@ run(['git','fetch','--depth=1',CONFIG['repo'],CONFIG['code_sha']], 120)
 run(['git','checkout','--detach','FETCH_HEAD'], 30)
 bundle = Path('/tmp') / ('creator-input-'+CONFIG['job_sha'])
 bundle.mkdir(mode=0o700, exist_ok=False)
-for name, data in FILES.items():
-    (bundle/name).write_bytes(base64.b64decode(data, validate=True))
+if CONFIG.get('bundle_mount'):
+    source = Path(CONFIG['bundle_mount'])
+    if not source.is_dir() or source.resolve()!=source:
+        raise RuntimeError('Approved private input mount unavailable')
+    for name, entry in FILES.items():
+        p = source/name
+        if not p.is_file() or p.resolve()!=p or p.stat().st_size!=entry['size']:
+            raise RuntimeError('Mounted input missing or wrong size')
+        data = p.read_bytes()
+        if hashlib.sha256(data).hexdigest()!=entry['sha256']:
+            raise RuntimeError('Mounted input hash mismatch')
+        (bundle/name).write_bytes(data)
+else:
+    for name, data in FILES.items():
+        (bundle/name).write_bytes(base64.b64decode(data, validate=True))
 sys.path.insert(0,str(checkout))
 os.environ['CREATOR_CLOUD']='0'
 os.environ['PYTHONDONTWRITEBYTECODE']='1'
@@ -130,6 +152,27 @@ run([runtime/'venv_no_ensurepip/bin/python','-m','creator_studio.kaggle_ltx25',
 """
 
 
+class ProviderError(RuntimeError):
+    """Fixed, non-secret diagnostic; raw CLI output never exits this boundary."""
+    def __init__(self, category):
+        self.category=category
+        super().__init__("Kaggle CLI request unsuccessful or ambiguous: "+category)
+
+
+def _failure_category(stdout,stderr):
+    # Categorize known signatures without retaining the provider's response.
+    msg=(stdout+"\n"+stderr)[:131072].lower()
+    if "kernel source must be less than" in msg or "source too large" in msg:
+        return "SOURCE_LIMIT"
+    if re.search(r"\b(?:http(?: error)?|status(?: code)?)[ :]+413\b|\b413 client error\b",msg):
+        return "SOURCE_LIMIT"
+    for code,category in ((400,"BAD_REQUEST"),(401,"AUTHENTICATION"),(403,"ACCESS_DENIED"),
+                          (404,"NOT_FOUND"),(409,"CONFLICT"),(429,"RATE_LIMIT")):
+        if re.search(r"\b(?:http(?: error)?|status(?: code)?)[ :]+"+str(code)+r"\b|\b"+str(code)+r" client error\b",msg):
+            return category
+    return "PROVIDER_ERROR"
+
+
 class CLI:
     """Use an already authenticated official Kaggle CLI, never log its output."""
     def call(self, *args, timeout=60):
@@ -139,22 +182,32 @@ class CLI:
         executable = shutil.which("kaggle")
         if not executable:
             raise RuntimeError("Official Kaggle CLI is not installed")
-        result = subprocess.run([executable,group,*args],capture_output=True,
-                                text=True,timeout=timeout,check=False)
-        if result.returncode or len(result.stdout)>65536:
-            raise RuntimeError("Kaggle CLI request unsuccessful or ambiguous")
+        try:
+            result = subprocess.run([executable,group,*args],capture_output=True,
+                                    text=True,timeout=timeout,check=False)
+        except subprocess.TimeoutExpired:
+            raise ProviderError("TIMEOUT") from None
+        if result.returncode:
+            raise ProviderError(_failure_category(result.stdout,result.stderr))
+        if len(result.stdout)>65536:
+            raise ProviderError("OUTPUT_LIMIT")
         return result.stdout
 
     def cache_preflight(self, dataset, mount):
-        # Metadata only: no download, no GPU, no inference. The mounted worker
-        # still verifies every size and SHA-256 against the pinned model.
+        return self._inventory(dataset,mount,restore.WEIGHT_SIZES)
+
+    def bundle_preflight(self, dataset, mount, files):
+        return self._inventory(dataset,mount,{name:entry["size"] for name,entry in files.items()})
+
+    def _inventory(self, dataset, mount, sizes):
+        # Metadata only; the worker independently verifies the byte hashes.
         slug=dataset.split("/")[-1]
         parts=Path(mount).parts
         if parts.count(slug)!=1:
             raise ValueError("Cache mount must identify the selected dataset slug")
         prefix="/".join(parts[parts.index(slug)+1:])
         expected={prefix+"/"+name if prefix else name: size
-                  for name,size in restore.WEIGHT_SIZES.items()}
+                  for name,size in sizes.items()}
         out=self._call("datasets","files",dataset,"--csv","--page-size","200")
         # Observed official Kaggle CLI 2.2.6 CSV: name,size,creationDate,
         # where size is an exact integer byte count (not a humanized string).
@@ -193,7 +246,7 @@ class CLI:
         out=self.call("push","-p",str(path),"--timeout",str(seconds),
                       "--accelerator",ACCELERATOR,timeout=120)
         if not re.search(r"\bKernel version 1 successfully pushed\b",out):
-            raise RuntimeError("No unambiguous version-one acknowledgement")
+            raise ProviderError("ACK_UNRECOGNIZED")
 
     def status(self, ref):
         out=self.call("status",ref)
@@ -230,13 +283,19 @@ class Adapter:
                 or m["ref"]!=m["owner"]+"/creator-shot-"+attempt["id"]+"/1"):
             raise ValueError("Manifest not bound to attempt")
         _validate_config(m["owner"],m["code_sha"],m["cache_dataset"],m["cache_mount"])
+        if m.get("bundle_dataset") or m.get("bundle_mount"):
+            _validate_config(m["owner"],m["code_sha"],m["bundle_dataset"],m["bundle_mount"])
         return m
 
     def submit(self, project_id, bundle, *, owner, code_sha, cache_dataset, cache_mount,
-               quota, opening_approved=False, authorized=False):
+               quota, opening_approved=False, authorized=False, bundle_dataset=None, bundle_mount=None):
         if authorized is not True:
             raise ValueError("Explicit private free-only provider authorization required")
         _validate_config(owner,code_sha,cache_dataset,cache_mount)
+        if bool(bundle_dataset)!=bool(bundle_mount):
+            raise ValueError("Provide both private input dataset and mount")
+        if bundle_dataset:
+            _validate_config(owner,code_sha,bundle_dataset,bundle_mount)
         if isinstance(self.cli,CLI) and not shutil.which("kaggle"):
             raise RuntimeError("Install and authenticate the official Kaggle CLI before reservation")
         with self._lock():
@@ -244,6 +303,13 @@ class Adapter:
             # It is not permission to render: quota and full hash checks remain.
             self.cli.cache_preflight(cache_dataset,cache_mount)
             job,files=_bundle_payload(self.ledger._path(bundle))
+            if bundle_dataset:
+                files=_mounted_manifest(files)
+                self.cli.bundle_preflight(bundle_dataset,bundle_mount,files)
+            # Reject oversized source BEFORE reserving an attempt. The manifest
+            # below adds only bounded metadata; final exact source is checked too.
+            if len(_script({"bundle_mount":bundle_mount},files).encode("utf-8"))+8192>MAX_SOURCE_BYTES:
+                return {"action":"HOLD_SOURCE_TOO_LARGE","new_intent":False,"gpu_started":False}
             result=self.ledger.reserve(project_id,bundle,quota=quota,
                                        opening_keyframe_approved=opening_approved)
             if not result["new_intent"]:
@@ -263,11 +329,15 @@ class Adapter:
                "ref":owner+"/creator-shot-"+a["id"]+"/1","code_sha":code_sha,
                "cache_dataset":cache_dataset,"cache_mount":cache_mount,
                "repo":REPOSITORY,"quota":quota,"submitted_at":now,
-               "timeout_seconds":seconds,"required_seconds":required,"setup_seconds":SETUP_SECONDS}
+               "timeout_seconds":seconds,"required_seconds":required,"setup_seconds":SETUP_SECONDS,
+               "bundle_dataset":bundle_dataset,"bundle_mount":bundle_mount}
             # Write and sync the binding before the sole provider dispatch.
             stage=path/"kernel";stage.mkdir(mode=0o700)
-            (stage/"kernel-metadata.json").write_text(json.dumps(_metadata(owner,a["id"],cache_dataset)))
-            (stage/"worker.py").write_text(_script(m,files))
+            source=_script(m,files)
+            if len(source.encode("utf-8"))>MAX_SOURCE_BYTES:
+                return {"action":"HOLD_SOURCE_TOO_LARGE","attempt_id":a["id"],"gpu_started":False}
+            (stage/"kernel-metadata.json").write_text(json.dumps(_metadata(owner,a["id"],cache_dataset,bundle_dataset)))
+            (stage/"worker.py").write_text(source)
             (path/"manifest.json").write_text(json.dumps(m))
             for p in (stage/"kernel-metadata.json",stage/"worker.py",path/"manifest.json",stage,path,self.root):
                 fd=os.open(p,os.O_RDONLY|os.O_NOFOLLOW)
@@ -280,12 +350,14 @@ class Adapter:
             self.ledger.observe(a["id"],state="unknown",provider_id=m["ref"],
                                 evidence="Private version-one submission intent; acknowledgement pending")
             try:
-                if (json.loads((stage/"kernel-metadata.json").read_text())!=_metadata(owner,a["id"],cache_dataset)
+                if (json.loads((stage/"kernel-metadata.json").read_text())!=_metadata(owner,a["id"],cache_dataset,bundle_dataset)
                         or (stage/"worker.py").read_text()!=_script(m,files)):
                     raise ValueError("Private submission files changed")
                 self.cli.push(stage,seconds)
-            except Exception:
-                return {"action":"RECONCILE_SUBMISSION","attempt_id":a["id"],"provider_id":m["ref"]}
+            except Exception as exc:
+                diagnostic=exc.category if isinstance(exc,ProviderError) else "SUBMISSION_UNKNOWN"
+                return {"action":"RECONCILE_SUBMISSION","attempt_id":a["id"],
+                        "provider_id":m["ref"],"diagnostic":diagnostic}
             self.ledger.observe(a["id"],state="queued",provider_id=m["ref"],
                                 evidence="Kaggle CLI acknowledged first notebook version")
             return {"action":"MONITOR","attempt_id":a["id"],"provider_id":m["ref"]}
@@ -359,9 +431,14 @@ def main():
     for name in ("owner","code-sha","cache-dataset","cache-mount","quota"):
         s.add_argument("--"+name,required=True)
     s.add_argument("--opening-approved",action="store_true")
+    s.add_argument("--bundle-dataset",help="Existing private owner-controlled input dataset")
+    s.add_argument("--bundle-mount",help="Exact mounted directory containing the three approved bundle files")
     pre=sub.add_parser("preflight")
     for name in ("owner","code-sha","cache-dataset","cache-mount"):
         pre.add_argument("--"+name,required=True)
+    pre.add_argument("--bundle-dir",help="Existing local approved bundle for read-only transport preflight")
+    pre.add_argument("--bundle-dataset")
+    pre.add_argument("--bundle-mount")
     for name in ("poll","retrieve"):
         sub.add_parser(name).add_argument("attempt_id")
     for parser in sub.choices.values():
@@ -372,14 +449,28 @@ def main():
         if not a.authorized:
             raise ValueError("Explicit read-only provider authorization required")
         _validate_config(a.owner,a.code_sha,a.cache_dataset,a.cache_mount)
-        print(json.dumps(CLI().cache_preflight(a.cache_dataset,a.cache_mount),indent=2))
+        cli=CLI()
+        result=cli.cache_preflight(a.cache_dataset,a.cache_mount)
+        if any((a.bundle_dir,a.bundle_dataset,a.bundle_mount)):
+            if not all((a.bundle_dir,a.bundle_dataset,a.bundle_mount)):
+                raise ValueError("Provide all three input preflight arguments")
+            _validate_config(a.owner,a.code_sha,a.bundle_dataset,a.bundle_mount)
+            job,files=_bundle_payload(Path(a.bundle_dir))
+            files=_mounted_manifest(files)
+            inventory=cli.bundle_preflight(a.bundle_dataset,a.bundle_mount,files)
+            result["input_transport"]={"job_sha":job["job_sha256"],
+                 "source_upper_bound":len(_script({"bundle_mount":a.bundle_mount},files).encode("utf-8"))+8192,
+                 "reported_sizes_verified":inventory["reported_sizes_verified"],
+                 "bytes_verified":False}
+        print(json.dumps(result,indent=2))
         return
     adapter=Adapter(jobs.Ledger(a.root))
     if a.command=="submit":
         result=adapter.submit(a.project_id,a.bundle,owner=a.owner,code_sha=a.code_sha,
                               cache_dataset=a.cache_dataset,cache_mount=a.cache_mount,
                               quota=jobs._read_json(a.quota,4096),
-                              opening_approved=a.opening_approved,authorized=a.authorized)
+                              opening_approved=a.opening_approved,authorized=a.authorized,
+                              bundle_dataset=a.bundle_dataset,bundle_mount=a.bundle_mount)
     else:
         result=getattr(adapter,a.command)(a.attempt_id,authorized=a.authorized)
     print(json.dumps(result,indent=2))
