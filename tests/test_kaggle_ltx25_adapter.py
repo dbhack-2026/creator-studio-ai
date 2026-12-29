@@ -28,6 +28,11 @@ class Fake:
         self.lost=False
         self.downloads=0
         self.bad=False
+        self.cache_ready=True
+
+    def cache_preflight(self,dataset,mount):
+        if not self.cache_ready:
+            raise ValueError("Incomplete model cache inventory")
 
     def push(self,path,seconds):
         self.pushes+=1
@@ -140,6 +145,26 @@ class AdapterTests(unittest.TestCase):
                            capture_output=True,text=True,timeout=10)
         self.assertNotEqual(run.returncode,0)
         self.assertIn("Queue or setup delay exhausted free budget",run.stderr)
+
+    def test_missing_cache_never_consumes_intent(self):
+        self.fake.cache_ready=False
+        with self.assertRaisesRegex(ValueError,"Incomplete model cache"):
+            self.submit()
+        self.assertEqual(self.fake.pushes,0)
+        self.assertEqual(self.ledger.status(self.pid)["attempts"],[])
+
+    def test_read_only_cache_inventory(self):
+        cli=adapter.CLI()
+        names=list(adapter.restore.WEIGHT_SIZES)
+        data="name,size,creationDate\n"+"".join(n+",unknown,2026-12-29\n" for n in names)
+        with patch.object(cli,"_call",return_value=data) as call:
+            result=cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+            self.assertEqual(result["expected_files"],5)
+            self.assertFalse(result["bytes_verified"])
+            call.assert_called_once_with("datasets","files","example/approved-cache","--csv","--page-size","200")
+        with patch.object(cli,"_call",return_value="name,size\n"+names[0]+",fixture\n"):
+            with self.assertRaisesRegex(ValueError,"Incomplete"):
+                cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
 
     def test_cli_exact_commands_and_fail_closed_parse(self):
         cli=adapter.CLI()

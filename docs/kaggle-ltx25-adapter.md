@@ -32,6 +32,16 @@ It does not change the benchmarked LTX-2.5 graph, model, seed, or native profile
   https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels.md
   and https://github.com/Kaggle/kaggle-cli/blob/main/docs/kernels_metadata.md.
 
+## CPU-only provider readiness
+
+Run the adapter's `preflight --owner OWNER --code-sha REVIEWED_SHA --cache-dataset OWNER/CACHE --cache-mount /kaggle/input/CACHE --authorized` before attempting a GPU allocation. It queries only the dataset file inventory; it does not reserve a ledger attempt or download files. It requires an authenticated official CLI, a cache dataset whose expected five file paths are present, and a matching mount. The same read-only guard is mandatory before submission. This is **not** byte, privacy, account quota, or secret verification: the operator confirms private dataset ownership and actual free quota, and the batch worker still verifies exact weight sizes and hashes. Missing or unrecognized inventory stops before GPU allocation.
+
+For first deployment, connect the CLI via the official Kaggle authentication
+mechanism on a persistent trusted execution host. Never paste a token into a
+chat, commit, notebook, or log. If a private cache does not exist, first assess
+whether the account's free storage can accommodate the pinned 39.7 GB weights;
+do not create or upload a large dataset until storage and access are verified.
+
 ## Commands
 
 All commands are local unless explicitly authorized. Example placeholders

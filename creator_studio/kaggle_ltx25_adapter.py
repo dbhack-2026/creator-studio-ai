@@ -5,6 +5,8 @@ accelerators, credential acquisition or unverified clip acceptance.
 """
 import argparse
 import base64
+import csv
+import io
 from contextlib import contextmanager
 import fcntl
 import json
@@ -19,7 +21,8 @@ import time
 
 from . import (generative_shot as worker, kaggle_ltx25 as runtime,
                ltx25_story as ltx, ltx25_production as production,
-               ltx25_intake as intake, ltx25_ledger as jobs)
+               ltx25_intake as intake, ltx25_ledger as jobs,
+               kaggle_ltx25_restore as restore)
 
 REPOSITORY = "https://github.com/dbhack-2026/creator-studio-ai.git"
 ACCELERATOR = "NvidiaTeslaT4"
@@ -127,14 +130,36 @@ run([runtime/'venv_no_ensurepip/bin/python','-m','creator_studio.kaggle_ltx25',
 class CLI:
     """Use an already authenticated official Kaggle CLI, never log its output."""
     def call(self, *args, timeout=60):
+        return self._call("kernels",*args,timeout=timeout)
+
+    def _call(self, group, *args, timeout=60):
         executable = shutil.which("kaggle")
         if not executable:
             raise RuntimeError("Official Kaggle CLI is not installed")
-        result = subprocess.run([executable,"kernels",*args],capture_output=True,
+        result = subprocess.run([executable,group,*args],capture_output=True,
                                 text=True,timeout=timeout,check=False)
         if result.returncode or len(result.stdout)>65536:
             raise RuntimeError("Kaggle CLI request unsuccessful or ambiguous")
         return result.stdout
+
+    def cache_preflight(self, dataset, mount):
+        # Metadata only: no download, no GPU, no inference. The mounted worker
+        # still verifies every size and SHA-256 against the pinned model.
+        slug=dataset.split("/")[-1]
+        parts=Path(mount).parts
+        if parts.count(slug)!=1:
+            raise ValueError("Cache mount must identify the selected dataset slug")
+        prefix="/".join(parts[parts.index(slug)+1:])
+        expected={prefix+"/"+name if prefix else name for name in restore.WEIGHT_SIZES}
+        out=self._call("datasets","files",dataset,"--csv","--page-size","200")
+        rows=csv.DictReader(io.StringIO(out))
+        if not rows.fieldnames or "name" not in rows.fieldnames:
+            raise RuntimeError("Unrecognized Kaggle file listing; do not allocate GPU")
+        names=[row.get("name") for row in rows]
+        if any(names.count(name)!=1 for name in expected):
+            raise ValueError("Incomplete or ambiguous model cache inventory; no GPU allocation")
+        return {"action":"CACHE_INVENTORY_FOUND","expected_files":len(expected),
+                "bytes_verified":False,"gpu_started":False}
 
     def push(self, path, seconds):
         out=self.call("push","-p",str(path),"--timeout",str(seconds),
@@ -187,7 +212,9 @@ class Adapter:
         if isinstance(self.cli,CLI) and not shutil.which("kaggle"):
             raise RuntimeError("Install and authenticate the official Kaggle CLI before reservation")
         with self._lock():
-            # Fail before consuming an intent if transport or config is invalid.
+            # A read-only cache inventory probe must succeed before reservation.
+            # It is not permission to render: quota and full hash checks remain.
+            self.cli.cache_preflight(cache_dataset,cache_mount)
             job,files=_bundle_payload(self.ledger._path(bundle))
             result=self.ledger.reserve(project_id,bundle,quota=quota,
                                        opening_keyframe_approved=opening_approved)
@@ -304,11 +331,21 @@ def main():
     for name in ("owner","code-sha","cache-dataset","cache-mount","quota"):
         s.add_argument("--"+name,required=True)
     s.add_argument("--opening-approved",action="store_true")
+    pre=sub.add_parser("preflight")
+    for name in ("owner","code-sha","cache-dataset","cache-mount"):
+        pre.add_argument("--"+name,required=True)
     for name in ("poll","retrieve"):
         sub.add_parser(name).add_argument("attempt_id")
     for parser in sub.choices.values():
         parser.add_argument("--authorized",action="store_true",help="Explicit opt-in to private provider operation")
     a=p.parse_args()
+    if a.command=="preflight":
+        worker._local()
+        if not a.authorized:
+            raise ValueError("Explicit read-only provider authorization required")
+        _validate_config(a.owner,a.code_sha,a.cache_dataset,a.cache_mount)
+        print(json.dumps(CLI().cache_preflight(a.cache_dataset,a.cache_mount),indent=2))
+        return
     adapter=Adapter(jobs.Ledger(a.root))
     if a.command=="submit":
         result=adapter.submit(a.project_id,a.bundle,owner=a.owner,code_sha=a.code_sha,
