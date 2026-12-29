@@ -1,0 +1,280 @@
+{
+  "version": 1,
+  "title": "The Last Signal",
+  "style": "Original realistic cinematic coastal storm, blue-gray twilight, amber beacon, consistent dark waxed raincoat for keeper, restrained camera, no visible text.",
+  "chapters": [
+    {
+      "title": "The signal",
+      "cut_reason": "Opening exterior establishes the isolated keeper and the approaching emergency.",
+      "beats": [
+        {
+          "scene": {
+            "scene_id": "c1-s1",
+            "narration": "One light broke the darkness.",
+            "subject": "Lighthouse keeper",
+            "action": "flickers",
+            "setting": "coastal walkway",
+            "intent": "process",
+            "visual_beat": "Keeper watches a distant lantern",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Lantern dark",
+          "end_state": "Lantern flickers once",
+          "completion_evidence": "Show the brief amber flash"
+        },
+        {
+          "scene": {
+            "scene_id": "c1-s2",
+            "narration": "Someone was still out there.",
+            "subject": "Lighthouse keeper",
+            "action": "raises binoculars",
+            "setting": "coastal walkway",
+            "intent": "process",
+            "visual_beat": "Keeper raises binoculars to his eyes",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Lantern flickers once",
+          "end_state": "Keeper lifts binoculars",
+          "completion_evidence": "Binoculars rise to his face"
+        },
+        {
+          "scene": {
+            "scene_id": "c1-s3",
+            "narration": "The storm was closing in.",
+            "subject": "Lighthouse keeper",
+            "action": "turns",
+            "setting": "coastal walkway",
+            "intent": "process",
+            "visual_beat": "Keeper lowers binoculars and turns",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Keeper lifts binoculars",
+          "end_state": "Keeper turns toward beacon",
+          "completion_evidence": "Shoulders rotate toward the tower"
+        },
+        {
+          "scene": {
+            "scene_id": "c1-s4",
+            "narration": "He had one chance.",
+            "subject": "Lighthouse keeper",
+            "action": "walks to door",
+            "setting": "coastal walkway",
+            "intent": "process",
+            "visual_beat": "Keeper steps across wet stone",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Keeper turns toward beacon",
+          "end_state": "Keeper reaches door",
+          "completion_evidence": "Boots reach the threshold"
+        },
+        {
+          "scene": {
+            "scene_id": "c1-s5",
+            "narration": "He raced inside.",
+            "subject": "Lighthouse keeper",
+            "action": "opens door",
+            "setting": "coastal walkway",
+            "intent": "payoff",
+            "visual_beat": "Keeper presses the handle and pulls",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Keeper reaches door",
+          "end_state": "Door opens",
+          "completion_evidence": "A visible gap opens"
+        }
+      ]
+    },
+    {
+      "title": "The repair",
+      "cut_reason": "Intentional interior cut from exterior threshold to the machinery room.",
+      "beats": [
+        {
+          "scene": {
+            "scene_id": "c2-s1",
+            "narration": "The beacon had failed.",
+            "subject": "Lighthouse keeper",
+            "action": "lifts cover",
+            "setting": "lighthouse machinery",
+            "intent": "process",
+            "visual_beat": "Keeper opens the switch cover",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Switch cover closed",
+          "end_state": "Switch cover lifts",
+          "completion_evidence": "Cover visibly hinges upward"
+        },
+        {
+          "scene": {
+            "scene_id": "c2-s2",
+            "narration": "He found the problem.",
+            "subject": "Lighthouse keeper",
+            "action": "grips lever",
+            "setting": "lighthouse machinery",
+            "intent": "process",
+            "visual_beat": "Keeper reaches a gloved hand forward",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Switch cover lifts",
+          "end_state": "Keeper grips lever",
+          "completion_evidence": "Hand closes on red lever"
+        },
+        {
+          "scene": {
+            "scene_id": "c2-s3",
+            "narration": "One final attempt.",
+            "subject": "Lighthouse keeper",
+            "action": "pulls lever",
+            "setting": "lighthouse machinery",
+            "intent": "process",
+            "visual_beat": "Keeper pulls the lever down",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Keeper grips lever",
+          "end_state": "Lever moves down",
+          "completion_evidence": "Lever settles in lower position"
+        },
+        {
+          "scene": {
+            "scene_id": "c2-s4",
+            "narration": "Power returned.",
+            "subject": "Lighthouse keeper",
+            "action": "watches indicator",
+            "setting": "lighthouse machinery",
+            "intent": "process",
+            "visual_beat": "Keeper watches amber indicator illuminate",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Lever moves down",
+          "end_state": "Indicator glows amber",
+          "completion_evidence": "Indicator becomes visibly lit"
+        },
+        {
+          "scene": {
+            "scene_id": "c2-s5",
+            "narration": "The light came alive.",
+            "subject": "Lighthouse keeper",
+            "action": "rotates",
+            "setting": "lighthouse machinery",
+            "intent": "payoff",
+            "visual_beat": "Large beacon mechanism turns",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Indicator glows amber",
+          "end_state": "Beacon begins rotating",
+          "completion_evidence": "Lens begins visible rotation"
+        }
+      ]
+    },
+    {
+      "title": "The rescue",
+      "cut_reason": "Intentional exterior cut to a small vessel offshore; the beacon remains in the distance.",
+      "beats": [
+        {
+          "scene": {
+            "scene_id": "c3-s1",
+            "narration": "The beam found them.",
+            "subject": "Small fishing boat",
+            "action": "beam sweeps",
+            "setting": "stormy coastal waters",
+            "intent": "process",
+            "visual_beat": "Small boat in storm, lighthouse beam sweeps",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Boat faces rocks",
+          "end_state": "Beam crosses bow",
+          "completion_evidence": "Visible light crosses bow"
+        },
+        {
+          "scene": {
+            "scene_id": "c3-s2",
+            "narration": "They saw the warning.",
+            "subject": "Small fishing boat",
+            "action": "turns",
+            "setting": "stormy coastal waters",
+            "intent": "process",
+            "visual_beat": "Boat begins turning away from rocks",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Beam crosses bow",
+          "end_state": "Boat begins turning",
+          "completion_evidence": "Bow changes direction"
+        },
+        {
+          "scene": {
+            "scene_id": "c3-s3",
+            "narration": "They changed course.",
+            "subject": "Small fishing boat",
+            "action": "turns away",
+            "setting": "stormy coastal waters",
+            "intent": "process",
+            "visual_beat": "Boat completes the turn",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Boat begins turning",
+          "end_state": "Bow points open sea",
+          "completion_evidence": "Bow faces away from rocks"
+        },
+        {
+          "scene": {
+            "scene_id": "c3-s4",
+            "narration": "The danger slipped behind.",
+            "subject": "Small fishing boat",
+            "action": "moves forward",
+            "setting": "stormy coastal waters",
+            "intent": "process",
+            "visual_beat": "Boat advances beyond dark rocks",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Bow points open sea",
+          "end_state": "Boat clears rocks",
+          "completion_evidence": "Distance to rocks increases"
+        },
+        {
+          "scene": {
+            "scene_id": "c3-s5",
+            "narration": "By dawn, they were safe.",
+            "subject": "Small fishing boat",
+            "action": "enters channel",
+            "setting": "stormy coastal waters",
+            "intent": "payoff",
+            "visual_beat": "Boat continues toward sheltered water",
+            "motion_intent": "Natural purposeful movement; readable action.",
+            "seconds": 2,
+            "motion_required": true
+          },
+          "start_state": "Boat clears rocks",
+          "end_state": "Boat enters calm channel",
+          "completion_evidence": "Boat reaches visibly calmer water"
+        }
+      ]
+    }
+  ]
+}
