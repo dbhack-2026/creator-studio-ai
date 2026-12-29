@@ -23,12 +23,12 @@ class RuntimeRecoveryTest(unittest.TestCase):
 
     def test_cold_budget_refuses_consuming_render_reserve(self):
         args = dict(session_started=1000, quota_observed_at=1000, now=1000,
-                    remaining_seconds=987, setup_seconds=480)
+                    remaining_seconds=1227, setup_seconds=720)
         self.assertTrue(r._budget(**args)["fits"])
         args["now"] = 1001
         with self.assertRaises(ValueError):
             r._budget(**args)
-        args.update(now=1000, remaining_seconds=2000, setup_seconds=479)
+        args.update(now=1000, remaining_seconds=2000, setup_seconds=719)
         with self.assertRaises(ValueError):
             r._budget(**args)
 
@@ -106,7 +106,7 @@ class RuntimeRecoveryTest(unittest.TestCase):
         with patch.object(worker,"inspect_bundle") as inspect, patch.object(r,"_run") as run:
             with self.assertRaises(ValueError):
                 r.restore("unused", code_sha="a"*40, session_started=time.time()-10,
-                          quota_observed_at=time.time()-5, remaining_seconds=300, setup_seconds=480)
+                          quota_observed_at=time.time()-5, remaining_seconds=300, setup_seconds=720)
             inspect.assert_not_called();run.assert_not_called()
 
 

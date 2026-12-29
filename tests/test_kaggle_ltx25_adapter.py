@@ -99,6 +99,9 @@ class AdapterTests(unittest.TestCase):
         self.assertEqual(self.fake.meta["machine_shape"],"NvidiaTeslaT4")
         self.assertLessEqual(self.fake.seconds,1800)
         self.assertIn("--weight-cache",self.fake.script)
+        self.assertIn("'setup_seconds': 720",self.fake.script)
+        self.assertIn("'required_seconds': 1227",self.fake.script)
+        self.assertIn("Checkout consumed cold setup/render reserve",self.fake.script)
         self.assertIn("kaggle_ltx25_restore",self.fake.script)
         self.assertIn("kaggle_ltx25",self.fake.script)
         self.assertFalse(self.submit()["new_intent"])
@@ -140,7 +143,7 @@ class AdapterTests(unittest.TestCase):
     def test_expired_batch_stops_before_checkout(self):
         now=time.time()
         config={"submitted_at":now-3600,"quota":{"observed_at":now-3600,"free_seconds":2000},
-                "timeout_seconds":1800,"required_seconds":987}
+                "timeout_seconds":1800,"required_seconds":1227}
         run=subprocess.run([sys.executable,"-c",adapter._script(config,{})],
                            capture_output=True,text=True,timeout=10)
         self.assertNotEqual(run.returncode,0)

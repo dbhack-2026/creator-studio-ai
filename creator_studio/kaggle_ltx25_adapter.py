@@ -27,7 +27,7 @@ from . import (generative_shot as worker, kaggle_ltx25 as runtime,
 REPOSITORY = "https://github.com/dbhack-2026/creator-studio-ai.git"
 ACCELERATOR = "NvidiaTeslaT4"
 MAX_EMBEDDED = 4 * 1024 * 1024
-SETUP_SECONDS = 480
+SETUP_SECONDS = restore.MIN_RESTORE_SECONDS
 STATUS = {"QUEUED":"queued","RUNNING":"running","COMPLETE":"succeeded",
           "ERROR":"failed","CANCELLED":"failed","CANCELED":"failed"}
 
@@ -107,6 +107,9 @@ from creator_studio import kaggle_ltx25 as worker, ltx25_story as ltx
 worker.inspect_bundle(bundle, CONFIG['code_sha'])
 if ltx.load_bundle(bundle)['job_sha256'] != CONFIG['job_sha']:
     raise RuntimeError('Bundle mismatch')
+# Recheck after the pinned checkout and bundle validation, before setup.
+if remaining() < CONFIG['required_seconds']:
+    raise RuntimeError('Checkout consumed cold setup/render reserve; no render')
 # Reuse exact approved runtime and mounted cache; no fallback weight downloads.
 run([sys.executable,'-m','creator_studio.kaggle_ltx25_restore',bundle,
      '--restore','--code-sha',CONFIG['code_sha'],'--session-started',str(start),

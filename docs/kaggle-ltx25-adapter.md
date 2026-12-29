@@ -44,6 +44,18 @@ chat, commit, notebook, or log. If a private cache does not exist, first assess
 whether the account's free storage can accommodate the pinned 39.7 GB weights;
 do not create or upload a large dataset until storage and access are verified.
 
+## Measured cache preflight and conservative cold allowance
+
+The authenticated metadata-only preflight does not require the weight dataset
+attached to the CPU controller: pass the future worker mount explicitly. A live
+CPU integrity check verified all five pinned SHA-256 hashes (39,689,918,812
+bytes) in 310.7 seconds. The 720-second cold setup allowance is conservative,
+not a measured GPU runtime. One shot reserves 720 + 387 + 120 = 1,227 seconds
+(20m27s), within the hard 1,800-second session cap. The worker checks this
+allowance before and after checkout; provider queue time also consumes it.
+Do not initiate a GPU job solely to investigate setup failures. No profile,
+weight, graph, seed or render quality setting changes.
+
 ## Commands
 
 All commands are local unless explicitly authorized. Example placeholders

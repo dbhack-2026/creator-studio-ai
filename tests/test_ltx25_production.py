@@ -28,11 +28,11 @@ class ProductionTests(unittest.TestCase):
         r=p.plan_story(story(),free_seconds=1000)
         self.assertEqual(r["edit_seconds"],30)
         self.assertEqual(r["shot_count"],15)
-        self.assertEqual(r["cold_allocation_seconds_total"],14805)
+        self.assertEqual(r["cold_allocation_seconds_total"],18405)
         self.assertFalse(r["fits_observed_quota"])
         self.assertFalse(r["render_authorized"])
         self.assertIn("Wheels cross",r["chapters"][0]["direction"]["scenes"][0]["motion_intent"])
-        self.assertTrue(p.plan_story(story(),free_seconds=14805)["fits_observed_quota"])
+        self.assertTrue(p.plan_story(story(),free_seconds=18405)["fits_observed_quota"])
 
     def test_invalid_story(self):
         changes=[("start_state","wrong"),("end_state","Cart at mark 1"),

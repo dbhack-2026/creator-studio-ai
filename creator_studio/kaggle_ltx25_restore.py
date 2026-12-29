@@ -60,9 +60,11 @@ INSTALLED_VERSIONS = {
     "simpleeval": "1.0.8", "spandrel": "0.4.2", "torchsde": "0.2.6",
     "trampoline": "0.1.2",
 }
-# Include the extra integrity-read time and dependency setup. Planning estimate,
-# not measured live recovery. The parent enforces this as a hard setup deadline.
-MIN_RESTORE_SECONDS = 480
+# Mounted SHA-256 verification of the 39.69 GB cache alone took 310.7 s
+# on the CPU controller. Allow 720 s conservatively for dependency setup,
+# integrity reads and runtime checks; this is an estimate, not a GPU timing.
+# The parent enforces the hard setup deadline and keeps the render/exit reserve.
+MIN_RESTORE_SECONDS = 720
 DISK_RESERVE = 8 * 2**30
 KILL_RESERVE = 5
 
@@ -70,7 +72,7 @@ KILL_RESERVE = 5
 def _budget(*, session_started, quota_observed_at, remaining_seconds,
             setup_seconds, now=None):
     if type(setup_seconds) is not int or setup_seconds < MIN_RESTORE_SECONDS:
-        raise ValueError("Explicit cold setup allowance must be at least 480 seconds")
+        raise ValueError(f"Explicit cold setup allowance must be at least {MIN_RESTORE_SECONDS} seconds")
     p = prep.plan(session_started=session_started, quota_observed_at=quota_observed_at,
                   remaining_seconds=remaining_seconds, cold=True,
                   setup_seconds=setup_seconds, now=now)
