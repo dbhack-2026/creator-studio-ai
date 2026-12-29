@@ -27,6 +27,16 @@ WEIGHT_SIZES = {
     "vae/ltx-2.5-audio-vae-bf16.safetensors": 364866540,
     "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors": 995778752,
 }
+# Upstream LFS SHA-256 metadata at the exact approved revision, independently
+# checked against all five downloaded files in the CPU-only cache build.
+MODEL_REVISION = "69ecadd4932572caf956135d41cbcdbd697aa442"
+WEIGHT_SHA256 = {
+    "diffusion_models/ltx-2.5-22b-distilled-transformer-comfy-int8-convrot.safetensors": "c4279eeff115cbeaca494bd2183e7d768c38fe85a184dc6afbb7159157c44334",
+    "text_encoders/gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors": "6ce688a0aa98a5fa36a9f1e6c3f42152a498cc2b53ee8c15674c64244f91487f",
+    "vae/ltx-2.5-video-vae-conv-bf16.safetensors": "685b06ee3d9b2039647698fc4ea33175112462fc374e2777312c907897dfce8d",
+    "vae/ltx-2.5-audio-vae-bf16.safetensors": "c52733d37f6a7fb7949c3dc0fb468c6cb2169e4d836983a73babb9f0d54837a5",
+    "latent_upscale_models/ltx-2.5-latent-spatial-upscaler-x2-bf16-1.0.safetensors": "eb5a71fe4068ee87ccdb1c3aa635e547ca76bd2d30ae20ae889f2c325c0677e8",
+}
 BASE_VERSIONS = {
     "torch": "2.11.0+cu130", "torchvision": "0.26.0+cu130",
     "numpy": "2.1.3", "einops": "0.8.2", "transformers": "5.20.2",
@@ -126,14 +136,37 @@ def _mounted_cache(path):
     return root
 
 
+def _pinned_profile():
+    if (ltx.PROFILE["model_revision"] != MODEL_REVISION
+            or set(WEIGHT_SIZES) != set(WEIGHT_SHA256)):
+        raise ValueError("Pinned weight metadata differs from benchmark")
+
+
+def _verify_cached_weights(root):
+    """Read every mounted byte against code-pinned hashes, without network or secrets."""
+    _pinned_profile()
+    if _check_weights(root):
+        raise ValueError("Incomplete mounted cache; no fallback download")
+    for name, size in WEIGHT_SIZES.items():
+        path = root / name
+        if (path.resolve() != path or path.is_symlink()
+                or path.stat().st_size != size or _sha256(path) != WEIGHT_SHA256[name]):
+            raise ValueError("Weight bytes differ from pinned upstream metadata")
+
+
 def _download_weights(root, *, cache_only=False):
     """Only called inside the bounded child in Kaggle. Never print token or errors."""
+    # Mounted-cache jobs do not need HF_TOKEN, huggingface_hub, or a metadata request.
+    # A damaged/missing cache is fatal; never fall back to downloading weights.
+    if cache_only:
+        return _verify_cached_weights(root)
+    _pinned_profile()
     from huggingface_hub import HfApi, hf_hub_download
     from kaggle_secrets import UserSecretsClient
     token = UserSecretsClient().get_secret("HF_TOKEN")
     if not token:
         raise ValueError("Missing authorized Kaggle secret")
-    revision = ltx.PROFILE["model_revision"]
+    revision = MODEL_REVISION
     info = HfApi().model_info(MODEL_REPO, revision=revision, files_metadata=True,
                              token=token, timeout=30)
     if info.sha != revision:
@@ -142,17 +175,13 @@ def _download_weights(root, *, cache_only=False):
     for name, size in WEIGHT_SIZES.items():
         obj = objects.get(name)
         digest = getattr(getattr(obj, "lfs", None), "sha256", None)
-        if (obj is None or obj.size != size or not isinstance(digest, str)
-                or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+        if obj is None or obj.size != size or digest != WEIGHT_SHA256[name]:
             raise ValueError("Pinned weight metadata differs from benchmark")
-    if not cache_only:
-        root.mkdir(mode=0o700, exist_ok=True)
+    root.mkdir(mode=0o700, exist_ok=True)
     # Verify existing bytes before reuse; permit HF to resume partial downloads.
     # A wrong full-size file is never overwritten or silently reused.
     missing = _check_weights(root)
-    if cache_only and missing:
-        raise ValueError("Incomplete mounted cache; no fallback download")
-    if not cache_only and shutil.disk_usage(root).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
+    if shutil.disk_usage(root).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
         raise ValueError("Insufficient scratch space for weights plus reserve")
     for name, size in WEIGHT_SIZES.items():
         path = root / name
@@ -160,7 +189,7 @@ def _download_weights(root, *, cache_only=False):
             path = Path(hf_hub_download(repo_id=MODEL_REPO, filename=name,
                         revision=revision, token=token, local_dir=root, etag_timeout=30))
         if (path.resolve() != (root / name).resolve() or path.is_symlink()
-                or path.stat().st_size != size or _sha256(path) != objects[name].lfs.sha256):
+                or path.stat().st_size != size or _sha256(path) != WEIGHT_SHA256[name]):
             raise ValueError("Weight bytes differ from pinned upstream metadata")
 
 

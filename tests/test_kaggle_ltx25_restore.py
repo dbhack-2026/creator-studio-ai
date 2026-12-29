@@ -15,6 +15,10 @@ class RuntimeRecoveryTest(unittest.TestCase):
         self.assertEqual(set(r.WEIGHT_SIZES), {
             worker.MODEL_FOLDERS[k] + "/" + v for k,v in ltx.WEIGHTS.items()})
         self.assertEqual(sum(r.WEIGHT_SIZES.values()), 39689918812)
+        self.assertEqual(r.MODEL_REVISION, ltx.PROFILE["model_revision"])
+        self.assertEqual(set(r.WEIGHT_SHA256), set(r.WEIGHT_SIZES))
+        for digest in r.WEIGHT_SHA256.values():
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
         self.assertEqual(r.BASE_VERSIONS["torch"], "2.11.0+cu130")
 
     def test_cold_budget_refuses_consuming_render_reserve(self):
@@ -53,7 +57,9 @@ class RuntimeRecoveryTest(unittest.TestCase):
                                            hf_hub_download=download)
             fake_secret=types.SimpleNamespace(UserSecretsClient=lambda:types.SimpleNamespace(get_secret=lambda _: "fixture"))
             with patch.dict(sys.modules,{"huggingface_hub":fake_hub,"kaggle_secrets":fake_secret}), \
-                    patch.object(r,"WEIGHT_SIZES",{name:len(data)}), patch.object(r,"DISK_RESERVE",0):
+                    patch.object(r,"WEIGHT_SIZES",{name:len(data)}), \
+                    patch.object(r,"WEIGHT_SHA256",{name:hashlib.sha256(data).hexdigest()}), \
+                    patch.object(r,"DISK_RESERVE",0):
                 r._download_weights(root)
                 r._download_weights(root, cache_only=True)
                 self.assertEqual(download.call_count,1)
@@ -68,6 +74,24 @@ class RuntimeRecoveryTest(unittest.TestCase):
                 meta.size=99
                 with self.assertRaisesRegex(ValueError,"metadata"):
                     r._download_weights(root)
+
+    def test_cache_verifies_without_hub_or_secret_and_fails_closed(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            name="vae/fixture.safetensors"
+            path=root/name;path.parent.mkdir()
+            data=b"fixture"
+            path.write_bytes(data)
+            with patch.dict(sys.modules,{"huggingface_hub":None,"kaggle_secrets":None}), \
+                    patch.object(r,"WEIGHT_SIZES",{name:len(data)}), \
+                    patch.object(r,"WEIGHT_SHA256",{name:hashlib.sha256(data).hexdigest()}):
+                r._download_weights(root,cache_only=True)
+                path.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError,"Weight bytes"):
+                    r._download_weights(root,cache_only=True)
+                path.unlink()
+                with self.assertRaisesRegex(ValueError,"no fallback download"):
+                    r._download_weights(root,cache_only=True)
 
     def test_bad_cache_size_and_symlink(self):
         with tempfile.TemporaryDirectory() as d:

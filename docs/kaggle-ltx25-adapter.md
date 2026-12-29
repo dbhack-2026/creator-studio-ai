@@ -20,10 +20,12 @@ It does not change the benchmarked LTX-2.5 graph, model, seed, or native profile
   (Kaggle's T4 pool; execution uses GPU 0, same existing 15 GB profile).
 - Confirm an existing private owner-controlled Kaggle dataset containing the
   exact approved five cached weight files is attached and accessible at the
-  selected mount, with authorized HF_TOKEN access in the batch runtime.
-  No cache upload or fallback model download occurs. The pinned restore
-  verifies model metadata/weight hashes and runtime versions. New batch
-  notebooks may require secret attachment in Kaggle; test this before GPU use.
+  selected mount. The five SHA-256 digests were verified against the exact
+  upstream model revision during CPU-only cache preparation and are pinned
+  in the restore module. Mounted-cache restore verifies every byte locally
+  without HF_TOKEN, Hugging Face metadata requests, or fallback downloads.
+  Runtime dependency checks and the exact approved render graph remain unchanged.
+  Verify the actual dataset mount on CPU before allocating a GPU.
 - Confirm that the selected GitHub SHA passed CI and is accessible in Kaggle.
   The provider runtime must match the verified benchmark runtime. A new
   private Kaggle notebook may start on a different base; the worker rejects
@@ -81,9 +83,10 @@ as the command prefix.
 
 ## Limitations
 
-No actual credentials, live Kaggle quota, cache availability, notebook secret
-attachment, provider timeout semantics, or video output have been verified by
-this implementation. The CLI may internally retry or the provider may queue
+The CPU controller has verified Kaggle API authentication and all five source
+weights against the pinned revision. The automated adapter still requires a live
+cache inventory/mount check, actual remaining Kaggle quota, provider timeout
+validation and a reviewed GPU pilot; these cannot be inferred from unit tests. The CLI may internally retry or the provider may queue
 longer than expected; the local adapter does not claim exactly-once provider
 execution. A version-specific status response is required; do not use an
 older CLI that silently ignores version selection. Private notebook storage
