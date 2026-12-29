@@ -155,14 +155,45 @@ class AdapterTests(unittest.TestCase):
 
     def test_read_only_cache_inventory(self):
         cli=adapter.CLI()
-        names=list(adapter.restore.WEIGHT_SIZES)
-        data="name,size,creationDate\n"+"".join(n+",unknown,2026-12-29\n" for n in names)
+        sizes=adapter.restore.WEIGHT_SIZES
+        names=list(sizes)
+        data="name,size,creationDate\n"+"".join(f"{n},{sizes[n]},2026-12-29\n" for n in names)
         with patch.object(cli,"_call",return_value=data) as call:
             result=cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
             self.assertEqual(result["expected_files"],5)
+            self.assertEqual(result["reported_bytes"],39689918812)
+            self.assertTrue(result["reported_sizes_verified"])
             self.assertFalse(result["bytes_verified"])
+            self.assertFalse(result["gpu_started"])
             call.assert_called_once_with("datasets","files","example/approved-cache","--csv","--page-size","200")
-        with patch.object(cli,"_call",return_value="name,size\n"+names[0]+",fixture\n"):
+        with patch.object(cli,"_call",return_value=f"name,size\n{names[0]},{sizes[names[0]]}\n"):
+            with self.assertRaisesRegex(ValueError,"Incomplete"):
+                cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+
+    def test_cache_inventory_rejects_wrong_or_missing_sizes(self):
+        cli=adapter.CLI()
+        sizes=adapter.restore.WEIGHT_SIZES
+        name=next(iter(sizes))
+        data="name,size,creationDate\n"+"".join(f"{n},{sizes[n]},2026-12-29\n" for n in sizes)
+        for bad in ("unknown","21 GB",str(sizes[name]-1),"", "-1"):
+            with self.subTest(size=bad), patch.object(cli,"_call",return_value=data.replace(f"{name},{sizes[name]},",f"{name},{bad},",1)):
+                with self.assertRaisesRegex(ValueError,"size mismatch"):
+                    cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+        for header in ("name,creationDate","name,size,size"):
+            with self.subTest(header=header), patch.object(cli,"_call",return_value=header+"\n"):
+                with self.assertRaisesRegex(RuntimeError,"Unrecognized"):
+                    cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+        with patch.object(cli,"_call",return_value=data+f"{name},{sizes[name]},2026-12-29\n"):
+            with self.assertRaisesRegex(ValueError,"ambiguous"):
+                cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+
+    def test_cache_inventory_honors_explicit_nested_mount(self):
+        cli=adapter.CLI()
+        sizes=adapter.restore.WEIGHT_SIZES
+        data="name,size,creationDate\n"+"".join(f"models/{n},{z},2026-12-29\n" for n,z in sizes.items())
+        with patch.object(cli,"_call",return_value=data):
+            result=cli.cache_preflight("example/approved-cache","/kaggle/input/datasets/example/approved-cache/models")
+            self.assertTrue(result["reported_sizes_verified"])
             with self.assertRaisesRegex(ValueError,"Incomplete"):
                 cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
 

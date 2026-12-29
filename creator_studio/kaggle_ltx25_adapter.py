@@ -150,15 +150,32 @@ class CLI:
         if parts.count(slug)!=1:
             raise ValueError("Cache mount must identify the selected dataset slug")
         prefix="/".join(parts[parts.index(slug)+1:])
-        expected={prefix+"/"+name if prefix else name for name in restore.WEIGHT_SIZES}
+        expected={prefix+"/"+name if prefix else name: size
+                  for name,size in restore.WEIGHT_SIZES.items()}
         out=self._call("datasets","files",dataset,"--csv","--page-size","200")
-        rows=csv.DictReader(io.StringIO(out))
-        if not rows.fieldnames or "name" not in rows.fieldnames:
+        # Observed official Kaggle CLI 2.2.6 CSV: name,size,creationDate,
+        # where size is an exact integer byte count (not a humanized string).
+        rows=csv.DictReader(io.StringIO(out),strict=True)
+        if (not rows.fieldnames or not {"name","size"} <= set(rows.fieldnames)
+                or len(set(rows.fieldnames)) != len(rows.fieldnames)):
             raise RuntimeError("Unrecognized Kaggle file listing; do not allocate GPU")
-        names=[row.get("name") for row in rows]
-        if any(names.count(name)!=1 for name in expected):
+        inventory={}
+        for row in rows:
+            if None in row or any(value is None for value in row.values()):
+                raise ValueError("Malformed model cache inventory; no GPU allocation")
+            name=row["name"]
+            if name not in expected:
+                continue
+            if name in inventory:
+                raise ValueError("Incomplete or ambiguous model cache inventory; no GPU allocation")
+            size=row["size"]
+            if not re.fullmatch(r"[0-9]{1,20}",size) or int(size)!=expected[name]:
+                raise ValueError("Model cache file size mismatch; no GPU allocation")
+            inventory[name]=int(size)
+        if inventory.keys()!=expected.keys():
             raise ValueError("Incomplete or ambiguous model cache inventory; no GPU allocation")
         return {"action":"CACHE_INVENTORY_FOUND","expected_files":len(expected),
+                "reported_bytes":sum(inventory.values()),"reported_sizes_verified":True,
                 "bytes_verified":False,"gpu_started":False}
 
     def push(self, path, seconds):
