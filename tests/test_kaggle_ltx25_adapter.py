@@ -170,6 +170,27 @@ class AdapterTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,"Incomplete"):
                 cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
 
+    def test_inventory_accepts_only_known_leading_upgrade_warning(self):
+        cli=adapter.CLI()
+        sizes=adapter.restore.WEIGHT_SIZES
+        warning=("Warning: Looks like you're using an outdated `kaggle` version "
+                 "(installed: 2.0.2), please consider upgrading to the latest version (2.2.6)")
+        data="name,size,creationDate\n"+"".join(f"{n},{z},2026-12-29\n" for n,z in sizes.items())
+        for newline in ("\n","\r\n"):
+            with self.subTest(newline=newline), patch.object(cli,"_call",return_value=warning+newline+data):
+                result=cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+                self.assertEqual(result["reported_bytes"],39689918812)
+                self.assertTrue(result["reported_sizes_verified"])
+                self.assertFalse(result["bytes_verified"])
+                self.assertFalse(result["gpu_started"])
+        for preamble in ("Error: access denied\n", "Warning: unexpected error\n",warning+"\n"+warning+"\n"):
+            with self.subTest(preamble=preamble), patch.object(cli,"_call",return_value=preamble+data):
+                with self.assertRaisesRegex(RuntimeError,"Unrecognized"):
+                    cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+        with patch.object(cli,"_call",return_value=warning+"\n"+data.replace(str(next(iter(sizes.values()))),"1",1)):
+            with self.assertRaisesRegex(ValueError,"size mismatch"):
+                cli.cache_preflight("example/approved-cache","/kaggle/input/approved-cache")
+
     def test_cache_inventory_rejects_wrong_or_missing_sizes(self):
         cli=adapter.CLI()
         sizes=adapter.restore.WEIGHT_SIZES
