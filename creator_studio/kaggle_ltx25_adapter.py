@@ -155,6 +155,14 @@ class CLI:
         out=self._call("datasets","files",dataset,"--csv","--page-size","200")
         # Observed official Kaggle CLI 2.2.6 CSV: name,size,creationDate,
         # where size is an exact integer byte count (not a humanized string).
+        # CLI 2.0.2 emits its upgrade notice on stdout before the CSV.
+        # Strip only the exact observed version-warning shape, once, at the
+        # beginning. Other preambles and malformed data must still fail closed.
+        out=re.sub(
+            r"\AWarning: Looks like you're using an outdated `kaggle` version "
+            r"\(installed: [0-9]+(?:\.[0-9]+){1,3}\), please consider upgrading "
+            r"to the latest version \([0-9]+(?:\.[0-9]+){1,3}\)\r?\n",
+            "",out,count=1)
         rows=csv.DictReader(io.StringIO(out),strict=True)
         if (not rows.fieldnames or not {"name","size"} <= set(rows.fieldnames)
                 or len(set(rows.fieldnames)) != len(rows.fieldnames)):
