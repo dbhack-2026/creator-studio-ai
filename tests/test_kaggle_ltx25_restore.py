@@ -93,6 +93,29 @@ class RuntimeRecoveryTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError,"no fallback download"):
                     r._download_weights(root,cache_only=True)
 
+    def test_mount_materializes_local_and_rejects_tampered_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d).resolve(); source=root/"mount"; target=root/"scratch"
+            name="vae/fixture.safetensors"; data=b"fixture"
+            src=source/name; src.parent.mkdir(parents=True);src.write_bytes(data)
+            with patch.object(r,"WEIGHT_SIZES",{name:len(data)}), \
+                    patch.object(r,"WEIGHT_SHA256",{name:hashlib.sha256(data).hexdigest()}), \
+                    patch.object(r,"DISK_RESERVE",0):
+                r._stage_mounted_weights(source,target)
+                dst=target/name
+                self.assertEqual(dst.read_bytes(),data)
+                self.assertFalse(dst.is_symlink())
+                r._stage_mounted_weights(source,target)
+                dst.unlink();src.write_bytes(b"changed")
+                with self.assertRaisesRegex(ValueError,"Weight bytes"):
+                    r._stage_mounted_weights(source,target)
+                self.assertFalse(dst.exists())
+                self.assertFalse(dst.with_name(dst.name+".partial").exists())
+                src.write_bytes(data)
+                dst.with_name(dst.name+".partial").write_bytes(b"incomplete")
+                with self.assertRaisesRegex(ValueError,"Incomplete previous"):
+                    r._stage_mounted_weights(source,target)
+
     def test_bad_cache_size_and_symlink(self):
         with tempfile.TemporaryDirectory() as d:
             root=Path(d); name="test.safetensors";path=root/name

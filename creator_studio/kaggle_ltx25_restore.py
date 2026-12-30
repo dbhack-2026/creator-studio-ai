@@ -156,6 +156,56 @@ def _verify_cached_weights(root):
             raise ValueError("Weight bytes differ from pinned upstream metadata")
 
 
+def _stage_mounted_weights(source, target):
+    """Materialize approved weights on scratch, hashing during the sole mount read.
+
+    ComfyUI classified the Kaggle dataset mount as slow storage and stalled
+    at first-step model initialization. Resolve model paths to local scratch.
+    This is bounded by the restoring parent's deadline and never downloads.
+    """
+    _pinned_profile()
+    if source.resolve()!=source or target.resolve()!=target or source==target:
+        raise ValueError("Unsafe model staging path")
+    if _check_weights(source):
+        raise ValueError("Incomplete mounted cache; no fallback download")
+    target.mkdir(mode=0o700,exist_ok=True)
+    missing=_check_weights(target)
+    if shutil.disk_usage(target).free < sum(WEIGHT_SIZES[n] for n in missing)+DISK_RESERVE:
+        raise ValueError("Insufficient scratch space for weights plus reserve")
+    for name,size in WEIGHT_SIZES.items():
+        src,dst=source/name,target/name
+        if src.resolve()!=src or dst.resolve()!=dst:
+            raise ValueError("Unexpected cache symlink")
+        if dst.exists():
+            if dst.stat().st_size!=size or _sha256(dst)!=WEIGHT_SHA256[name]:
+                raise ValueError("Existing local weight bytes differ from pinned upstream metadata")
+            continue
+        dst.parent.mkdir(mode=0o700,parents=True,exist_ok=True)
+        # A cancelled child can leave a partial file; never promote or overwrite it.
+        partial=dst.with_name(dst.name+".partial")
+        if partial.exists() or partial.is_symlink():
+            raise ValueError("Incomplete previous local staging; inspect before retry")
+        digest=hashlib.sha256()
+        print("RESTORE_STAGE: copy and hash "+name,flush=True)
+        try:
+            with src.open("rb") as inf, partial.open("xb") as outf:
+                total=0
+                while data:=inf.read(8*1024*1024):
+                    total+=len(data)
+                    if total>size:
+                        raise ValueError("Weight bytes differ from pinned upstream metadata")
+                    digest.update(data)
+                    outf.write(data)
+                outf.flush()
+                os.fsync(outf.fileno())
+            if total!=size or digest.hexdigest()!=WEIGHT_SHA256[name]:
+                raise ValueError("Weight bytes differ from pinned upstream metadata")
+            partial.replace(dst)
+        finally:
+            if partial.is_file() and not partial.is_symlink():
+                partial.unlink()
+
+
 def _download_weights(root, *, cache_only=False):
     """Only called inside the bounded child in Kaggle. Never print token or errors."""
     # Mounted-cache jobs do not need HF_TOKEN, huggingface_hub, or a metadata request.
@@ -217,13 +267,13 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
     _check_versions(sys.executable, BASE_VERSIONS, deadline)
     worker._check_t4()
     comfy, venv = RUNTIME / "ComfyUI", RUNTIME / "venv_no_ensurepip"
-    weights = _mounted_cache(weight_cache) if weight_cache is not None else WEIGHT_ROOT
+    mounted = _mounted_cache(weight_cache) if weight_cache is not None else None
+    weights = WEIGHT_ROOT
     for path in (RUNTIME, weights, comfy, venv):
         if path.is_symlink() or (path.exists() and not path.is_dir()):
             raise ValueError("Unexpected runtime path")
     # Refuse insufficient scratch before installing or fetching anything.
-    if weight_cache is None:
-        weights.mkdir(mode=0o700, exist_ok=True)
+    weights.mkdir(mode=0o700, exist_ok=True)
     missing = _check_weights(weights)
     if shutil.disk_usage(RUNTIME.parent).free < sum(WEIGHT_SIZES[n] for n in missing) + DISK_RESERVE:
         raise ValueError("Insufficient scratch space for weights plus reserve")
@@ -258,7 +308,7 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
     # Child has access to Kaggle secrets; no credential is passed in argv/env.
     child = [sys.executable, "-m", "creator_studio.kaggle_ltx25_restore", "_download"]
     if weight_cache is not None:
-        child += [str(weights)]
+        child += [str(mounted)]
     _run(child, deadline, label="restore and verify approved weights", cwd=worker.REPO)
     if _check_weights(weights):
         raise ValueError("Incomplete weight recovery")
@@ -275,7 +325,7 @@ def restore(bundle, *, code_sha, session_started, quota_observed_at,
         raise TimeoutError("Cold setup exceeded allowance")
     return {**evidence, "model_revision":ltx.PROFILE["model_revision"],
             "comfy_revision":ltx.PROFILE["comfy_revision"],
-            "verified_weight_count":len(WEIGHT_SIZES), "weight_source":"mounted_cache" if weight_cache is not None else "cold_or_local", "setup_elapsed_seconds":round(time.monotonic()-started,3),
+            "verified_weight_count":len(WEIGHT_SIZES), "weight_source":"mounted_cache_staged_local" if weight_cache is not None else "cold_or_local", "setup_elapsed_seconds":round(time.monotonic()-started,3),
             "budget":p, "rendered":False, "runtime_path":str(comfy),
             "python_path":str(python), "quota_debit_verified":False}
 
@@ -286,7 +336,7 @@ def main():
         if not Path("/kaggle/working").is_dir() or sys.version_info[:2] != (3,13):
             raise SystemExit("Kaggle-only weight recovery")
         if len(sys.argv) == 3:
-            _download_weights(_mounted_cache(sys.argv[2]), cache_only=True)
+            _stage_mounted_weights(_mounted_cache(sys.argv[2]), WEIGHT_ROOT)
         else:
             _download_weights(WEIGHT_ROOT)
         return

@@ -22,8 +22,10 @@ It does not change the benchmarked LTX-2.5 graph, model, seed, or native profile
   exact approved five cached weight files is attached and accessible at the
   selected mount. The five SHA-256 digests were verified against the exact
   upstream model revision during CPU-only cache preparation and are pinned
-  in the restore module. Mounted-cache restore verifies every byte locally
-  without HF_TOKEN, Hugging Face metadata requests, or fallback downloads.
+  in the restore module. Mounted-cache restore copies each approved file to
+  local scratch and verifies its SHA-256 in the same read, without HF_TOKEN,
+  Hugging Face metadata requests, or fallback downloads. The local copy requires
+  39.69 GB plus the existing disk reserve; no persistent second cache is created.
   Runtime dependency checks and the exact approved render graph remain unchanged.
   Verify the actual dataset mount on CPU before allocating a GPU.
 - Confirm that the selected GitHub SHA passed CI and is accessible in Kaggle.
@@ -55,6 +57,23 @@ not a measured GPU runtime. One shot reserves 720 + 387 + 120 = 1,227 seconds
 allowance before and after checkout; provider queue time also consumes it.
 Do not initiate a GPU job solely to investigate setup failures. No profile,
 weight, graph, seed or render quality setting changes.
+
+## Live render stall and local staging
+
+On 30 December 2026 the retry successfully reached Kaggle, restored the pinned
+runtime and verified its model files in 274.1 seconds. The 1,625.1-second
+run failed when the parent render command exceeded its 1,343-second limit.
+The preserved ComfyUI log reported `fast_disk=False` for the dataset-mounted
+text encoder, VAEs and transformer and remained at step 0/8 (model initializing).
+No MP4 was produced. The provider and CPU controller were confirmed stopped.
+
+The next change stages approved files on local scratch during SHA-256
+verification. ComfyUI links resolve to these local files instead of the
+dataset mount. This addresses the observed storage bottleneck without changing
+the model, graph, seed, runtime flags or output quality. Local validation
+covers valid files, tampering and interrupted staging. Real Kaggle throughput
+and a successful render still need validation. The two-attempt ledger cap
+remains in force; the failed pilot is not authorization for another GPU job.
 
 ## Pilot transport failure and recovery
 
