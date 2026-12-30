@@ -138,14 +138,23 @@ def main():
     parser.add_argument("--session-observation", help="Independent trusted account-wide session observation")
     parser.add_argument("--review-response")
     args = parser.parse_args()
-    ledger = jobs.Ledger(args.root)
+    ledger = jobs.Ledger(args.root, existing_only=True)
     policy = jobs._read_json(ledger._path(args.policy))
     observation = jobs._read_json(ledger._path(args.observation)) if args.observation else None
     if args.session_observation and not args.api_quota:
         parser.error("--session-observation requires --api-quota")
     adapter = kaggle.Adapter(ledger)
-    snapshot = api_observation.quota_snapshot(adapter.cli, policy["provider"]["owner"]) if args.api_quota else None
-    sessions = jobs._read_json(ledger._path(args.session_observation)) if args.session_observation else None
+    # A quota or session-observation outage must not prevent reconciliation of
+    # an already submitted worker, retrieval, review, or CPU assembly.
+    snapshot, sessions = None, None
+    if args.api_quota and ledger.status(args.project)["decision"]["action"] in (
+            "OBSERVE_PROVIDER_QUOTA", "REQUEST_CHAPTER_OPENING_KEYFRAME"):
+        try:
+            snapshot = api_observation.quota_snapshot(adapter.cli, policy["provider"]["owner"])
+            if args.session_observation:
+                sessions = jobs._read_json(ledger._path(args.session_observation))
+        except Exception:
+            snapshot, sessions = None, None
     print(json.dumps(tick(adapter,args.project,policy=policy,
                           observation=observation,api_snapshot=snapshot,sessions=sessions,
                           review_response=args.review_response),indent=2))

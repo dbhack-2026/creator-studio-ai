@@ -1,0 +1,52 @@
+name: Kaggle controller read-only discovery
+
+on:
+  push:
+    branches: [candidate/kaggle-mounted-input-transport]
+    paths:
+      - '.github/workflows/kaggle-controller-discovery.yml'
+      - 'creator_studio/kaggle_controller_probe.py'
+      - 'tests/test_kaggle_controller_probe.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-read-only-readiness
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'dbhack-2026/creator-studio-ai' && github.ref == 'refs/heads/candidate/kaggle-mounted-input-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require configured credential
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.CREATOR_KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo HOLD_SECRET_NOT_CONFIGURED
+            exit 1
+          fi
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install pinned CLI and local dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kaggle-probe"
+          "$RUNNER_TEMP/kaggle-probe/bin/python" -m pip install --disable-pip-version-check --no-cache-dir kaggle==2.2.6 Pillow==13.0.0
+      - name: Test controller discovery and restart guard
+        run: |
+          PYTHONPATH=.:tests "$RUNNER_TEMP/kaggle-probe/bin/python" -m unittest test_kaggle_controller_probe
+      - name: Discover existing saved state and exact recent batch status without downloads
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.CREATOR_KAGGLE_API_TOKEN }}
+          KAGGLE_CONFIG_DIR: ${{ runner.temp }}/kaggle-probe-config
+        run: |
+          mkdir -p "$KAGGLE_CONFIG_DIR"
+          PATH="$RUNNER_TEMP/kaggle-probe/bin:$PATH" "$RUNNER_TEMP/kaggle-probe/bin/python" -m creator_studio.kaggle_controller_probe
+      - name: Remove ephemeral config
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/kaggle-probe-config"

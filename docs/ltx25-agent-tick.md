@@ -90,3 +90,26 @@ The official CLI does not document comprehensive interactive session
 enumeration or cancellation. Fully unattended cold dispatch still requires
 a trustworthy account-wide session observer, persistent private controller
 state and a live GPU validation. No hidden web endpoints are used.
+
+## Controller recovery and existing-only restart
+
+The scheduler opens the existing ledger only: neither a missing directory nor
+a missing/empty database may silently give the scheduler a fresh attempt
+budget. Existing database schema and SQLite quick check must pass. If the
+database vanishes, subsequent transactions use SQLite read/write-only open
+mode and fail rather than recreate it. Restore only from an independently
+verified private checkpoint of the same account/project and exact assets.
+Quota/session reads are deferred when an existing attempt requires
+reconciliation, retrieval, review or assembly; an outage must not obscure
+those existing tasks.
+
+The separate read-only controller discovery workflow queries recent exact
+worker version 1 statuses and distinguishes NOT_FOUND, auth, timeout and
+unknown responses without exposing private notebook identifiers. Observed
+active jobs are not masked by missing siblings. It checks the known existing
+CPU controller's latest saved run and file listing solely for discovery:
+visible ledger metadata is NOT proof of a consistent or restorable state.
+No source, ledger or media data is downloaded, copied to GitHub, or uploaded.
+An exact private checkpoint with pinned version, policy, artifact hashes and
+independent session evidence is required before unattended dispatch.
+Neither an absent saved output nor a 404 authorizes duplicate submission.

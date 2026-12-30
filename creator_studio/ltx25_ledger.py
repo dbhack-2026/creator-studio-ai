@@ -59,14 +59,15 @@ def _json(value):
     return worker._canonical(value).decode("utf-8")
 
 
-def _private_root(path):
+def _private_root(path, *, existing_only=False):
     worker._local()
     if not path:
         raise ValueError("Set CREATOR_LTX25_LEDGER_ROOT to a private local directory")
     p = Path(path).absolute()
     if p.resolve() != p:
         raise ValueError("Ledger directory must not traverse symlinks")
-    p.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if not existing_only:
+        p.mkdir(mode=0o700, parents=True, exist_ok=True)
     info = p.stat()
     if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Ledger directory must be owner-only (0700)")
@@ -76,26 +77,33 @@ def _private_root(path):
 class Ledger:
     """A single account's bounded SQLite metadata; media remains in existing stores."""
 
-    def __init__(self, root=None):
-        self.root = _private_root(root or os.getenv("CREATOR_LTX25_LEDGER_ROOT"))
+    def __init__(self, root=None, *, existing_only=False):
+        self.root = _private_root(root or os.getenv("CREATOR_LTX25_LEDGER_ROOT"), existing_only=existing_only)
         self.path = self.root / "jobs.sqlite3"
         if not os.getenv("CREATOR_VIDEO_ROOT"):
             raise ValueError("Set the existing private CREATOR_VIDEO_ROOT")
         self.video_root = str(Path(os.environ["CREATOR_VIDEO_ROOT"]).resolve())
         # SQLite creates files using process umask; explicitly create owner-only.
-        try:
-            fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-            os.close(fd)
-        except FileExistsError:
-            pass
+        if not existing_only:
+            try:
+                fd = os.open(self.path, os.O_CREAT | os.O_EXCL | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+                os.close(fd)
+            except FileExistsError:
+                pass
         info = self.path.lstat()
         if (not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or
                 info.st_mode & 0o077 or info.st_nlink != 1):
             raise ValueError("Unsafe ledger database")
         with self._transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1, 2):
+            if version not in ((1, 2) if existing_only else (0, 1, 2)):
                 raise ValueError("Unsupported ledger schema")
+            if existing_only:
+                tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                if (not {"projects","attempts","config","events"} <= tables
+                        or [row[0] for row in db.execute("PRAGMA quick_check")] != ["ok"]
+                        or db.execute("SELECT value FROM config WHERE key='video_root'").fetchone() is None):
+                    raise ValueError("Existing ledger integrity or schema failed; recover private state")
             if version == 1:
                 # Rebuild both sides of the FK inside the same locked transaction.
                 db.execute("ALTER TABLE attempts RENAME TO attempts_v1")
@@ -118,7 +126,8 @@ class Ledger:
         worker._local()
         if str(Path(os.environ.get("CREATOR_VIDEO_ROOT","")).resolve()) != self.video_root:
             raise ValueError("Video asset store changed")
-        db = sqlite3.connect(self.path, timeout=30, isolation_level=None)
+        # Never silently recreate a missing database during a later tick.
+        db = sqlite3.connect(self.path.as_uri()+"?mode=rw", uri=True, timeout=30, isolation_level=None)
         db.row_factory = sqlite3.Row
         try:
             db.execute("PRAGMA foreign_keys=ON")
