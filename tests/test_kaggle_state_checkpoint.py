@@ -37,4 +37,23 @@ class CheckpointTests(unittest.TestCase):
             with patch.object(checkpoint,"MAX_BYTES",1024), self.assertRaises(ValueError):
                 checkpoint.build(root,Path(tmp)/"stage")
 
+    def test_access_denied_does_not_create(self):
+        from creator_studio.kaggle_ltx25_adapter import ProviderError, CLI
+        from unittest.mock import Mock
+        cli=Mock(spec=CLI)
+        cli._without_notice.side_effect=CLI._without_notice
+        cli._call.side_effect=["ref\nvipinborkar/creator-cache\n",ProviderError("ACCESS_DENIED")]
+        with self.assertRaises(ProviderError): checkpoint.create_once("unused","vipinborkar",cli)
+        self.assertEqual(cli._call.call_count,2)
+        self.assertFalse(any("create" in args.args for args in cli._call.call_args_list))
+
+    def test_existing_dataset_never_overwrites(self):
+        from creator_studio.kaggle_ltx25_adapter import CLI
+        from unittest.mock import Mock
+        cli=Mock(spec=CLI)
+        cli._without_notice.side_effect=CLI._without_notice
+        cli._call.return_value="ref\nvipinborkar/"+checkpoint.SLUG+"\n"
+        with self.assertRaises(ValueError): checkpoint.create_once("unused","vipinborkar",cli)
+        self.assertEqual(cli._call.call_count,1)
+
 if __name__=="__main__": unittest.main()

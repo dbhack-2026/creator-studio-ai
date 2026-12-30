@@ -133,7 +133,7 @@ def create_once(root, owner, cli):
     if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,49}", owner):
         raise ValueError("Invalid authorized owner")
     ref = owner+"/"+SLUG
-    owned = owned_refs(cli._call("datasets","list","--mine","--csv","--page","1"))
+    owned = owned_refs(cli._without_notice(cli._call("datasets","list","--mine","--csv","--page","1")))
     if any(x.split("/")[0] != owner for x in owned):
         raise ValueError("Wrong authenticated Kaggle account")
     if ref in owned:
@@ -166,7 +166,7 @@ def create_once(root, owner, cli):
         print("CHECKPOINT_UNRESOLVED_COUNT",sum(x["unresolved"] for x in manifest["ledgers"]),flush=True)
         print("CHECKPOINT_UPLOAD_BYTES",sum((stage/name).stat().st_size for name in (ARCHIVE,MANIFEST)),flush=True)
         try:
-            inventory = rows(cli._call("datasets","files",ref+"/1","--csv","--page-size","20"),{"name","size"})
+            inventory = rows(cli._without_notice(cli._call("datasets","files",ref+"/1","--csv","--page-size","20")),{"name","size"})
             seen = {r["name"]:r["size"] for r in inventory}
             if len(seen) != len(inventory) or any(seen.get(name)!=str((stage/name).stat().st_size) for name in (ARCHIVE,MANIFEST)):
                 raise ValueError("Version metadata mismatch")
