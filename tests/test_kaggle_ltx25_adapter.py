@@ -128,6 +128,57 @@ class AdapterTests(unittest.TestCase):
         self.assertFalse(self.submit()["new_intent"])
         self.assertEqual(self.fake.pushes,1)
 
+    def test_v1_upgrade_preserves_pending_attempt_and_events(self):
+        import sqlite3
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            with sqlite3.connect(root/self.ledger.path.name) as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS attempts(
+       id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
+       chapter INTEGER NOT NULL, scene TEXT NOT NULL, job_sha TEXT NOT NULL UNIQUE,
+       bundle TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
+       ('intent','unknown','queued','running','succeeded','failed','rejected','accepted','closed')),
+       provider_id TEXT UNIQUE, evidence TEXT NOT NULL, receipt TEXT, review TEXT,
+       source_sha TEXT, quota TEXT NOT NULL, updated REAL NOT NULL)""")
+                for sql in jobs.SCHEMA:
+                    db.execute(sql)
+                db.execute("INSERT INTO projects VALUES('p','{}',1)")
+                db.execute("INSERT INTO attempts VALUES('a','p',0,'s','hash','bundle','queued','ref','ack',NULL,NULL,NULL,'{}',1)")
+                db.execute("INSERT INTO events VALUES(1,'a','queued','ref','ack',1)")
+                db.execute("PRAGMA user_version=1")
+            db.close()
+            (root/self.ledger.path.name).chmod(0o600)
+            upgraded=jobs.Ledger(root)
+            with upgraded._transaction() as db:
+                self.assertEqual(tuple(db.execute("SELECT job_sha,retry FROM attempts").fetchone()),("hash",0))
+                self.assertEqual(db.execute("SELECT evidence FROM events").fetchone()[0],"ack")
+                self.assertFalse(db.execute("PRAGMA foreign_key_check").fetchall())
+
+    def test_explicit_cancelled_retry_is_single_use(self):
+        first=self.submit()
+        aid=first["attempt_id"]
+        self.fake.state="cancelled"
+        self.adapter.poll(aid,authorized=True)
+        self.assertFalse(self.submit(retry_cancelled=aid)["new_intent"])
+        self.ledger.resolve(aid,evidence="Stopped",provider_stopped=True)
+        self.assertFalse(self.submit()["new_intent"])
+        second=self.submit(retry_cancelled=aid)
+        self.assertNotEqual(first["provider_id"],second["provider_id"])
+        self.adapter.poll(second["attempt_id"],authorized=True)
+        self.ledger.resolve(second["attempt_id"],evidence="Stopped",provider_stopped=True)
+        for previous in (aid,second["attempt_id"]):
+            self.assertFalse(self.submit(retry_cancelled=previous)["new_intent"])
+        self.assertEqual(self.fake.pushes,2)
+
+    def test_running_cancellation_stays_blocked(self):
+        aid=self.submit()["attempt_id"]
+        for state in ("running","cancelled"):
+            self.fake.state=state
+            self.adapter.poll(aid,authorized=True)
+        self.ledger.resolve(aid,evidence="Stopped",provider_stopped=True)
+        self.assertFalse(self.submit(retry_cancelled=aid)["new_intent"])
+        self.assertEqual(self.fake.pushes,1)
+
     def test_retrieve_validates_attempt_and_real_clip_never_approves(self):
         result=self.submit()
         aid=self.fake.aid=result["attempt_id"]
@@ -221,6 +272,10 @@ class AdapterTests(unittest.TestCase):
         sizes=adapter.restore.WEIGHT_SIZES
         warning=("Warning: Looks like you're using an outdated `kaggle` version "
                  "(installed: 2.0.2), please consider upgrading to the latest version (2.2.6)")
+        for status in ("CANCELLED","CANCELED"):
+            output=warning+'\nowner/job/1 has status "KernelWorkerStatus.'+status+'"'
+            with patch.object(cli,"call",return_value=output):
+                self.assertEqual(cli.status("owner/job/1"),"cancelled")
         data="name,size,creationDate\n"+"".join(f"{n},{z},2026-12-29\n" for n,z in sizes.items())
         for newline in ("\n","\r\n"):
             with self.subTest(newline=newline), patch.object(cli,"_call",return_value=warning+newline+data):

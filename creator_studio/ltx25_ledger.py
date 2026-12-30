@@ -35,11 +35,12 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS projects(id TEXT PRIMARY KEY, story TEXT NOT NULL, created REAL NOT NULL)",
     """CREATE TABLE IF NOT EXISTS attempts(
        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id),
-       chapter INTEGER NOT NULL, scene TEXT NOT NULL, job_sha TEXT NOT NULL UNIQUE,
+       chapter INTEGER NOT NULL, scene TEXT NOT NULL, job_sha TEXT NOT NULL,
        bundle TEXT NOT NULL, state TEXT NOT NULL CHECK(state IN
        ('intent','unknown','queued','running','succeeded','failed','rejected','accepted','closed')),
        provider_id TEXT UNIQUE, evidence TEXT NOT NULL, receipt TEXT, review TEXT,
-       source_sha TEXT, quota TEXT NOT NULL, updated REAL NOT NULL)""",
+       source_sha TEXT, quota TEXT NOT NULL, updated REAL NOT NULL,
+       retry INTEGER NOT NULL DEFAULT 0 CHECK(retry IN (0,1)), UNIQUE(job_sha,retry))""",
     """CREATE UNIQUE INDEX IF NOT EXISTS single_unresolved_attempt ON attempts((1))
        WHERE state IN ('intent','unknown','queued','running','succeeded','failed','rejected')""",
     """CREATE UNIQUE INDEX IF NOT EXISTS single_accepted_scene ON attempts(project_id,scene)
@@ -93,14 +94,24 @@ class Ledger:
             raise ValueError("Unsafe ledger database")
         with self._transaction() as db:
             version = db.execute("PRAGMA user_version").fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2):
                 raise ValueError("Unsupported ledger schema")
+            if version == 1:
+                # Rebuild both sides of the FK inside the same locked transaction.
+                db.execute("ALTER TABLE attempts RENAME TO attempts_v1")
+                db.execute("ALTER TABLE events RENAME TO events_v1")
+                db.execute(SCHEMA[1])
+                db.execute(SCHEMA[-1])
+                db.execute("INSERT INTO attempts SELECT *,0 FROM attempts_v1")
+                db.execute("INSERT INTO events SELECT * FROM events_v1")
+                db.execute("DROP TABLE events_v1")
+                db.execute("DROP TABLE attempts_v1")
             for sql in SCHEMA:
                 db.execute(sql)
             db.execute("INSERT OR IGNORE INTO config VALUES('video_root',?)",(self.video_root,))
             if db.execute("SELECT value FROM config WHERE key='video_root'").fetchone()[0] != self.video_root:
                 raise ValueError("Existing ledger requires the same video asset store")
-            db.execute("PRAGMA user_version=1")
+            db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def _transaction(self):
@@ -225,10 +236,10 @@ class Ledger:
                     "reviewed_shots":sum(map(len,prefixes)),
                     "network_calls":False,"published":False}
 
-    def reserve(self, project_id, bundle, *, quota, opening_keyframe_approved=False):
+    def reserve(self, project_id, bundle, *, quota, opening_keyframe_approved=False, retry_cancelled=None):
         """Commit a single intent before returning a one-time submission ticket.
 
-        A repeat call never returns a new ticket. A crash before or after a
+        Ordinary repeat calls never return a new ticket. A crash before or after a
         provider request leaves an unresolved intent and requires reconciliation.
         The ticket is not permission to bypass free-quota/worker preflight.
         """
@@ -266,7 +277,20 @@ class Ledger:
                             "frame_index":48,"review":"operator_attested_not_independently_verified"}
                 if job["predecessor"]!=expected or visual_asset._read(path/(job["anchor_sha256"]+".png"))!=tail:
                     raise ValueError("Bundle anchor is not the approved prior tail")
-            if db.execute("SELECT 1 FROM attempts WHERE job_sha=?",(job["job_sha256"],)).fetchone():
+            prior = db.execute("SELECT * FROM attempts WHERE job_sha=?", (job["job_sha256"],)).fetchall()
+            retry = retry_cancelled is not None
+            if retry:
+                old = prior[0] if len(prior)==1 else None
+                if (not old or old["id"]!=retry_cancelled or old["state"]!="closed"
+                        or old["project_id"]!=project_id or old["scene"]!=scene or old["bundle"]!=bundle
+                        or not (old["provider_id"] or "").endswith("/creator-shot-"+old["id"]+"/1")):
+                    return {"new_intent":False,"action":"HOLD_INVALID_CANCELLED_RETRY"}
+                history = db.execute("SELECT state,evidence FROM events WHERE attempt_id=? ORDER BY id",
+                                     (old["id"],)).fetchall()
+                if ([e["state"] for e in history]!=["intent","unknown","queued","failed","closed"]
+                        or history[-2]["evidence"]!="Kaggle CLI status: cancelled"):
+                    return {"new_intent":False,"action":"HOLD_INVALID_CANCELLED_RETRY"}
+            elif prior:
                 return {"new_intent":False,"action":"HOLD_ALREADY_RECORDED_JOB"}
             # Review verification may be slow. Recheck elapsed time just before committing.
             age = time.time()-quota["observed_at"]
@@ -275,10 +299,10 @@ class Ledger:
             if quota["free_seconds"]-math.ceil(age)<decision["required_seconds"]:
                 return {"new_intent":False,"action":"HOLD_INSUFFICIENT_FREE_QUOTA"}
             attempt_id = uuid.uuid4().hex
-            db.execute("""INSERT INTO attempts(id,project_id,chapter,scene,job_sha,bundle,state,evidence,quota,updated)
-                          VALUES(?,?,?,?,?,?,'intent',?,?,?)""",
+            db.execute("""INSERT INTO attempts(id,project_id,chapter,scene,job_sha,bundle,state,evidence,quota,updated,retry)
+                          VALUES(?,?,?,?,?,?,'intent',?,?,?,?)""",
                        (attempt_id,project_id,i,scene,job["job_sha256"],bundle,
-                        "Submission intent recorded; no provider call made",_json(quota),time.time()))
+                        "Submission intent recorded; no provider call made",_json(quota),time.time(),int(retry)))
             self._event(db,self._attempt(db,attempt_id))
             result = {"new_intent":True,"action":"INTENT_COMMITTED",
                       "attempt":self._view(self._attempt(db,attempt_id)),"gpu_started":False}

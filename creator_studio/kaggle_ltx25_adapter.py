@@ -32,7 +32,7 @@ MAX_EMBEDDED = 4 * 1024 * 1024
 MAX_SOURCE_BYTES = 750_000
 SETUP_SECONDS = restore.MIN_RESTORE_SECONDS
 STATUS = {"QUEUED":"queued","RUNNING":"running","COMPLETE":"succeeded",
-          "ERROR":"failed","CANCELLED":"failed","CANCELED":"failed"}
+          "ERROR":"failed","CANCELLED":"cancelled","CANCELED":"cancelled"}
 
 
 def _validate_config(owner, code_sha, cache_dataset, cache_mount):
@@ -214,11 +214,7 @@ class CLI:
         # CLI 2.0.2 emits its upgrade notice on stdout before the CSV.
         # Strip only the exact observed version-warning shape, once, at the
         # beginning. Other preambles and malformed data must still fail closed.
-        out=re.sub(
-            r"\AWarning: Looks like you're using an outdated `kaggle` version "
-            r"\(installed: [0-9]+(?:\.[0-9]+){1,3}\), please consider upgrading "
-            r"to the latest version \([0-9]+(?:\.[0-9]+){1,3}\)\r?\n",
-            "",out,count=1)
+        out=self._without_notice(out)
         rows=csv.DictReader(io.StringIO(out),strict=True)
         if (not rows.fieldnames or not {"name","size"} <= set(rows.fieldnames)
                 or len(set(rows.fieldnames)) != len(rows.fieldnames)):
@@ -248,8 +244,16 @@ class CLI:
         if not re.search(r"\bKernel version 1 successfully pushed\b",out):
             raise ProviderError("ACK_UNRECOGNIZED")
 
+    @staticmethod
+    def _without_notice(out):
+        return re.sub(
+            r"\AWarning: Looks like you're using an outdated `kaggle` version "
+            r"\(installed: [0-9]+(?:\.[0-9]+){1,3}\), please consider upgrading "
+            r"to the latest version \([0-9]+(?:\.[0-9]+){1,3}\)\r?\n",
+            "",out,count=1)
+
     def status(self, ref):
-        out=self.call("status",ref)
+        out=self._without_notice(self.call("status",ref))
         match=re.search(r'^'+re.escape(ref)+r' has status "(?:KernelWorkerStatus\.)?([A-Z_]+)"\s*$',out.strip())
         return STATUS.get(match.group(1),"unknown") if match else "unknown"
 
@@ -288,7 +292,7 @@ class Adapter:
         return m
 
     def submit(self, project_id, bundle, *, owner, code_sha, cache_dataset, cache_mount,
-               quota, opening_approved=False, authorized=False, bundle_dataset=None, bundle_mount=None):
+               quota, opening_approved=False, authorized=False, bundle_dataset=None, bundle_mount=None, retry_cancelled=None):
         if authorized is not True:
             raise ValueError("Explicit private free-only provider authorization required")
         _validate_config(owner,code_sha,cache_dataset,cache_mount)
@@ -311,7 +315,7 @@ class Adapter:
             if len(_script({"bundle_mount":bundle_mount},files).encode("utf-8"))+8192>MAX_SOURCE_BYTES:
                 return {"action":"HOLD_SOURCE_TOO_LARGE","new_intent":False,"gpu_started":False}
             result=self.ledger.reserve(project_id,bundle,quota=quota,
-                                       opening_keyframe_approved=opening_approved)
+                                       opening_keyframe_approved=opening_approved,retry_cancelled=retry_cancelled)
             if not result["new_intent"]:
                 return result
             a=result["attempt"]
@@ -391,7 +395,7 @@ class Adapter:
                 state="unknown"
             if state=="queued" and a["state"]=="running":
                 state="unknown"
-            return self.ledger.observe(attempt_id,state=state,provider_id=m["ref"],
+            return self.ledger.observe(attempt_id,state="failed" if state=="cancelled" else state,provider_id=m["ref"],
                                        evidence="Kaggle CLI status: "+state)
 
     def retrieve(self, attempt_id, *, authorized=False):
@@ -430,6 +434,7 @@ def main():
     s.add_argument("project_id");s.add_argument("bundle")
     for name in ("owner","code-sha","cache-dataset","cache-mount","quota"):
         s.add_argument("--"+name,required=True)
+    s.add_argument("--retry-cancelled",metavar="ATTEMPT_ID",help="Retry once after confirmed queue cancellation and explicit ledger closure")
     s.add_argument("--opening-approved",action="store_true")
     s.add_argument("--bundle-dataset",help="Existing private owner-controlled input dataset")
     s.add_argument("--bundle-mount",help="Exact mounted directory containing the three approved bundle files")
@@ -470,7 +475,7 @@ def main():
                               cache_dataset=a.cache_dataset,cache_mount=a.cache_mount,
                               quota=jobs._read_json(a.quota,4096),
                               opening_approved=a.opening_approved,authorized=a.authorized,
-                              bundle_dataset=a.bundle_dataset,bundle_mount=a.bundle_mount)
+                              bundle_dataset=a.bundle_dataset,bundle_mount=a.bundle_mount,retry_cancelled=a.retry_cancelled)
     else:
         result=getattr(adapter,a.command)(a.attempt_id,authorized=a.authorized)
     print(json.dumps(result,indent=2))
