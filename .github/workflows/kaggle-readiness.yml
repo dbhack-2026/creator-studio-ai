@@ -1,0 +1,51 @@
+name: Kaggle read-only readiness
+
+on:
+  push:
+    branches: [candidate/kaggle-mounted-input-transport]
+    paths:
+      - '.github/workflows/kaggle-readiness.yml'
+      - 'creator_studio/kaggle_readiness_probe.py'
+      - 'tests/test_kaggle_readiness_probe.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaggle-read-only-readiness
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    if: github.repository == 'dbhack-2026/creator-studio-ai' && github.ref == 'refs/heads/candidate/kaggle-mounted-input-transport'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require configured credential
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.CREATOR_KAGGLE_API_TOKEN }}
+        run: |
+          if [ -z "$KAGGLE_API_TOKEN" ]; then
+            echo HOLD_SECRET_NOT_CONFIGURED
+            exit 1
+          fi
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Test read-only probe
+        run: python3 -m unittest discover -s tests -p test_kaggle_readiness_probe.py
+      - name: Install pinned official API client without credentials
+        run: |
+          python3 -m venv "$RUNNER_TEMP/kaggle-probe"
+          "$RUNNER_TEMP/kaggle-probe/bin/python" -m pip install --disable-pip-version-check --no-cache-dir kaggle==2.2.6
+      - name: Validate authenticated metadata and quota (no GPU)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.CREATOR_KAGGLE_API_TOKEN }}
+          KAGGLE_CONFIG_DIR: ${{ runner.temp }}/kaggle-probe-config
+        run: |
+          mkdir -p "$KAGGLE_CONFIG_DIR"
+          PATH="$RUNNER_TEMP/kaggle-probe/bin:$PATH" python3 creator_studio/kaggle_readiness_probe.py
+      - name: Remove ephemeral config
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/kaggle-probe-config"
