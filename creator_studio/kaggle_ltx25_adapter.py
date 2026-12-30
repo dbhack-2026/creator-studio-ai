@@ -292,7 +292,7 @@ class Adapter:
         return m
 
     def submit(self, project_id, bundle, *, owner, code_sha, cache_dataset, cache_mount,
-               quota, opening_approved=False, authorized=False, bundle_dataset=None, bundle_mount=None, retry_cancelled=None):
+               quota, opening_approved=False, authorized=False, bundle_dataset=None, bundle_mount=None, retry_cancelled=None, max_project_seconds=None, authorization_expires_at=None):
         if authorized is not True:
             raise ValueError("Explicit private free-only provider authorization required")
         _validate_config(owner,code_sha,cache_dataset,cache_mount)
@@ -315,7 +315,9 @@ class Adapter:
             if len(_script({"bundle_mount":bundle_mount},files).encode("utf-8"))+8192>MAX_SOURCE_BYTES:
                 return {"action":"HOLD_SOURCE_TOO_LARGE","new_intent":False,"gpu_started":False}
             result=self.ledger.reserve(project_id,bundle,quota=quota,
-                                       opening_keyframe_approved=opening_approved,retry_cancelled=retry_cancelled)
+                                       opening_keyframe_approved=opening_approved,retry_cancelled=retry_cancelled,
+                                       max_project_seconds=max_project_seconds,
+                                       authorization_expires_at=authorization_expires_at)
             if not result["new_intent"]:
                 return result
             a=result["attempt"]
@@ -349,6 +351,8 @@ class Adapter:
                 finally: os.close(fd)
             if time.time()-now>5 or time.time()-quota["observed_at"]>300:
                 return {"action":"HOLD_QUOTA_CHANGED","attempt_id":a["id"]}
+            if authorization_expires_at is not None and time.time() >= authorization_expires_at:
+                return {"action":"HOLD_EXPIRED_PROJECT_AUTHORIZATION","attempt_id":a["id"],"gpu_started":False}
             # Bind the deterministic version before dispatch; even a lost ack can
             # be polled. Never treat a missing notebook or error as safe to retry.
             self.ledger.observe(a["id"],state="unknown",provider_id=m["ref"],

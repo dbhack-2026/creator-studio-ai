@@ -236,7 +236,7 @@ class Ledger:
                     "reviewed_shots":sum(map(len,prefixes)),
                     "network_calls":False,"published":False}
 
-    def reserve(self, project_id, bundle, *, quota, opening_keyframe_approved=False, retry_cancelled=None):
+    def reserve(self, project_id, bundle, *, quota, opening_keyframe_approved=False, retry_cancelled=None, max_project_seconds=None, authorization_expires_at=None):
         """Commit a single intent before returning a one-time submission ticket.
 
         Ordinary repeat calls never return a new ticket. A crash before or after a
@@ -302,6 +302,22 @@ class Ledger:
                 return {"new_intent":False,"action":"OBSERVE_PROVIDER_QUOTA"}
             if quota["free_seconds"]-math.ceil(age)<decision["required_seconds"]:
                 return {"new_intent":False,"action":"HOLD_INSUFFICIENT_FREE_QUOTA"}
+            if max_project_seconds is not None:
+                if type(max_project_seconds) is not int or not 0 < max_project_seconds <= 7*86400:
+                    raise ValueError("Invalid project GPU budget")
+                # Charge the full reserved ceiling even for unresolved or failed jobs.
+                # This is deliberately conservative and includes legacy attempts.
+                used = sum(min(supervisor.worker.MAX_SESSION_SECONDS, json.loads(row[0])["free_seconds"])
+                           for row in db.execute("SELECT quota FROM attempts WHERE project_id=?", (project_id,)))
+                charge = min(supervisor.worker.MAX_SESSION_SECONDS, quota["free_seconds"])
+                if used + charge > max_project_seconds:
+                    return {"new_intent":False,"action":"HOLD_PROJECT_GPU_BUDGET",
+                            "reserved_seconds":used,"budget_seconds":max_project_seconds}
+            if authorization_expires_at is not None:
+                if (type(authorization_expires_at) not in (int, float)
+                        or not math.isfinite(authorization_expires_at)
+                        or time.time() >= authorization_expires_at):
+                    return {"new_intent":False,"action":"HOLD_EXPIRED_PROJECT_AUTHORIZATION"}
             attempt_id = uuid.uuid4().hex
             db.execute("""INSERT INTO attempts(id,project_id,chapter,scene,job_sha,bundle,state,evidence,quota,updated,retry)
                           VALUES(?,?,?,?,?,?,'intent',?,?,?,?)""",
