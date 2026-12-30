@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import patch
 
 from creator_studio import ltx25_agent_tick as agent
 import test_ltx25_autopilot as fixtures
@@ -25,6 +26,20 @@ class ObservationTests(unittest.TestCase):
                         {"gpu_quota_text":"31h available of 30h"},{"gpu_quota_text":"20h 99m available of 30h"}):
             with self.assertRaises(ValueError):
                 agent.normalize_observation(self.observation(**changes),"owner")
+
+
+class APIBridgeTests(unittest.TestCase):
+    def test_api_quota_cannot_infer_idle(self):
+        now = time.time()
+        snapshot = {"owner":"owner","source":"kaggle_official_cli_quota",
+                    "free_seconds":3600,"observed_at":now,"session_state":"unknown"}
+        policy = {"provider":{"owner":"owner"}}
+        with patch.object(agent.autopilot,"tick",return_value={"action":"RECONCILE_PROVIDER_SESSION"}) as tick:
+            result = agent.tick(object(),"project",policy=policy,api_snapshot=snapshot)
+            self.assertEqual(result["action"],"RECONCILE_PROVIDER_SESSION")
+            self.assertEqual(tick.call_args.kwargs["quota"]["session_state"],"unknown")
+        with self.assertRaises(ValueError):
+            agent.tick(object(),"project",policy=policy,api_snapshot=snapshot,observation={})
 
 
 class AgentTests(unittest.TestCase):

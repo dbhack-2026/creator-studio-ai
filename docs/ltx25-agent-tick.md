@@ -57,3 +57,36 @@ browser control or a purchased model endpoint. No worker configuration,
 media quality profile, or publication logic changes.
 
 Tests: `PYTHONPATH=.:tests python -m unittest test_ltx25_agent_tick`.
+
+## Official API quota integration
+
+The authenticated official CLI quota command can replace the dashboard
+balance reading. A 72-second rounding reserve is applied and a stale or
+wrong-account observation holds. This is not an account-wide session API.
+Read-only GitHub Actions checks the approved cache's five reported sizes
+(no model bytes downloaded), verifies whether the conservative remaining
+quota supports one cold shot, and checks at most five recent Creator batch
+notebook version-1 statuses. Missing or ambiguous statuses are reported as
+holds; even terminal batch statuses never prove interactive sessions stopped.
+No dispatch is enabled in the public workflow and no private metadata is
+printed or uploaded.
+
+On the trusted persistent production host:
+
+```sh
+python -m creator_studio.ltx25_agent_tick PRIVATE_ROOT PROJECT_ID \
+  --policy owner-policy.json --api-quota --session-observation sessions.json
+```
+
+The independently observed private sessions JSON must have exactly owner,
+source (kaggle_authenticated_all_sessions_panel), observed_at (Unix seconds),
+and session_state (stopped, running, unknown). Both observations must be
+fresh (maximum 300 seconds). Never synthesize a stopped observation from the
+batch status results. If no session evidence is available, omit the option:
+the controller holds new submissions while existing attempts remain
+reconcilable. Existing worker settings and per-project reserve remain intact.
+
+The official CLI does not document comprehensive interactive session
+enumeration or cancellation. Fully unattended cold dispatch still requires
+a trustworthy account-wide session observer, persistent private controller
+state and a live GPU validation. No hidden web endpoints are used.

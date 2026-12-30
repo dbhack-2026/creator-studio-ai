@@ -13,7 +13,8 @@ import os
 
 from . import (ltx25_autopilot as autopilot, ltx25_ledger as jobs,
                ltx25_review as review, video_asset, generative_shot as worker,
-               kaggle_ltx25_adapter as kaggle, ltx25_supervisor as supervisor)
+               kaggle_ltx25_adapter as kaggle, ltx25_supervisor as supervisor,
+               kaggle_api_observation as api_observation)
 
 QUOTA_PATTERN = re.compile(r"(\d{1,3})h(?: ([0-5]?\d)m)? available of (\d{1,3})h")
 
@@ -69,14 +70,21 @@ def review_request(ledger, result):
             "instructions":"Inspect actual moving clip against planned action and anchor. Review all five checks; uncertainty holds. Return exact structured review response."}
 
 
-def tick(adapter, project, *, policy, observation=None, reviewer=None, review_response=None):
+def tick(adapter, project, *, policy, observation=None, api_snapshot=None, sessions=None,
+         reviewer=None, review_response=None):
     """At most one review invocation or GPU dispatch per scheduler tick.
 
     The trusted reviewer callback must be bounded and use already-authorized
     resources. Its result is immutable and reused across restarts. An interrupted
     reviewer call holds for reconciliation rather than spending credits twice.
     """
-    quota = normalize_observation(observation, policy["provider"]["owner"]) if observation is not None else None
+    owner = policy["provider"]["owner"]
+    if observation is not None and (api_snapshot is not None or sessions is not None):
+        raise ValueError("Choose one trusted quota source")
+    if api_snapshot is not None:
+        quota = api_observation.combine(api_snapshot, sessions, owner=owner)
+    else:
+        quota = normalize_observation(observation, owner) if observation is not None else None
     result = autopilot.tick(adapter, project, policy=policy, quota=quota,
                             review_response=review_response)
     if result.get("action") != "AWAIT_REVIEW":
@@ -124,14 +132,23 @@ def main():
     parser.add_argument("root")
     parser.add_argument("project")
     parser.add_argument("--policy", required=True)
-    parser.add_argument("--observation")
+    quota_sources = parser.add_mutually_exclusive_group()
+    quota_sources.add_argument("--observation")
+    quota_sources.add_argument("--api-quota", action="store_true", help="Read fresh quota via official CLI")
+    parser.add_argument("--session-observation", help="Independent trusted account-wide session observation")
     parser.add_argument("--review-response")
     args = parser.parse_args()
     ledger = jobs.Ledger(args.root)
     policy = jobs._read_json(ledger._path(args.policy))
     observation = jobs._read_json(ledger._path(args.observation)) if args.observation else None
-    print(json.dumps(tick(kaggle.Adapter(ledger),args.project,policy=policy,
-                          observation=observation,review_response=args.review_response),indent=2))
+    if args.session_observation and not args.api_quota:
+        parser.error("--session-observation requires --api-quota")
+    adapter = kaggle.Adapter(ledger)
+    snapshot = api_observation.quota_snapshot(adapter.cli, policy["provider"]["owner"]) if args.api_quota else None
+    sessions = jobs._read_json(ledger._path(args.session_observation)) if args.session_observation else None
+    print(json.dumps(tick(adapter,args.project,policy=policy,
+                          observation=observation,api_snapshot=snapshot,sessions=sessions,
+                          review_response=args.review_response),indent=2))
 
 
 if __name__ == "__main__":
