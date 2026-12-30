@@ -1,8 +1,9 @@
-"""Advance one private project. No automatic retries, review decisions or publication.
+"""Advance one private project. No automatic retries or publication. Structured reviews require explicit authorization.
 
 python -m creator_studio.ltx25_flow ROOT PROJECT_ID [--read-provider]
     [--quota quota.json] [--opening approved.png] [--narrations voices.json]
     [--authorize-job JOB_SHA256 --provider private-config.json]
+    [--review-response trusted-review.json]
 Paths are relative to the private ledger. Run after a provider event or review.
 Only supply a reviewed opening for the current chapter. Pass fresh quota before
 preparing a bundle. Dispatch requires authorization for that exact job and adapter config
@@ -16,11 +17,11 @@ from pathlib import Path
 
 from . import (kaggle_ltx25_adapter as kaggle, ltx25_assembly as assembly,
                ltx25_ledger as jobs, ltx25_production as production,
-               ltx25_story as story)
+               ltx25_story as story, ltx25_review as review)
 
 
 def advance(adapter, project, *, read_provider=False, quota=None, opening=None,
-            narrations=None, authorize_job=None, provider=None):
+            narrations=None, authorize_job=None, provider=None, review_response=None):
     ledger = adapter.ledger
     if (authorize_job is None) != (provider is None):
         raise ValueError("Supply both exact job authorization and provider config")
@@ -37,8 +38,33 @@ def advance(adapter, project, *, read_provider=False, quota=None, opening=None,
             return {**base, **decision, "attempt_id": aid}
         current = adapter.poll(aid, authorized=True)
         if current["state"] == "succeeded":
-            return {**base, **adapter.retrieve(aid, authorized=True), "attempt_id": aid,
-                    "scene_id": attempt["scene"], "job_sha": attempt["job_sha"]}
+            retrieved = adapter.retrieve(aid, authorized=True)
+            with adapter._lock():
+                direction = production.plan_story(adapter._story(project), free_seconds=0)["chapters"][attempt["chapter"]]["direction"]
+                packet = adapter.root/aid/"quality"
+                report = review.stage(direction, ledger._path(attempt["bundle"]),
+                                      ledger._path(retrieved["receipt"]), packet)
+                result = {**base, **retrieved, "attempt_id": aid,
+                          "scene_id": attempt["scene"], "job_sha": attempt["job_sha"],
+                          "quality_evidence": str((packet/"evidence.json").relative_to(ledger.root)),
+                          "contact_sheet": str((packet/"frames.png").relative_to(ledger.root)),
+                          "quality_warnings": report["metrics"]["warnings"]}
+                if review_response is None:
+                    return result
+                response = assembly._read_json(ledger._path(review_response))
+                verdict = review.evaluate(report, response)
+                response_path = review.preserve_response(packet, response)
+                result["review_response"] = str(response_path.relative_to(ledger.root))
+                if verdict == "HOLD_FOR_EDITORIAL_REVIEW":
+                    return {**result, "action": verdict}
+                checks = response["checks"]
+                row = ledger.review(aid, retrieved["receipt"],
+                                    visual_pass=all(checks[k]=="pass" for k in review.CHECKS if k!="action_completion"),
+                                    action_pass=checks["action_completion"]=="pass",
+                                    evidence=response["evidence"])
+                return {**result, "action": "SHOT_ACCEPTED" if row["state"]=="accepted" else "HOLD_FOR_DIAGNOSIS",
+                        "reviewed_state": row["state"]}
+
         refreshed = ledger.status(project)["decision"]
         return {**base, "action": refreshed["action"], "observed_attempt": aid,
                 "observed_state": current["state"]}
@@ -101,13 +127,14 @@ def main():
     parser.add_argument("--narrations")
     parser.add_argument("--authorize-job")
     parser.add_argument("--provider")
+    parser.add_argument("--review-response", help="Explicitly authorized response from trusted reviewer")
     args = parser.parse_args()
     ledger = jobs.Ledger(args.root)
     quota = jobs._read_json(ledger._path(args.quota)) if args.quota else None
     print(json.dumps(advance(kaggle.Adapter(ledger), args.project,
                              read_provider=args.read_provider, quota=quota,
                              opening=args.opening, narrations=args.narrations,
-                             authorize_job=args.authorize_job, provider=args.provider), indent=2))
+                             authorize_job=args.authorize_job, provider=args.provider, review_response=args.review_response), indent=2))
 
 
 if __name__ == "__main__":
