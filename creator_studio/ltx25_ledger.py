@@ -287,8 +287,12 @@ class Ledger:
                     return {"new_intent":False,"action":"HOLD_INVALID_CANCELLED_RETRY"}
                 history = db.execute("SELECT state,evidence FROM events WHERE attempt_id=? ORDER BY id",
                                      (old["id"],)).fetchall()
-                if ([e["state"] for e in history]!=["intent","unknown","queued","failed","closed"]
-                        or history[-2]["evidence"]!="Kaggle CLI status: cancelled"):
+                # Ignore only inconclusive poll observations. A witnessed running
+                # state, another submission, or any other event still blocks retry.
+                definitive = [e for e in history if not (
+                    e["state"]=="unknown" and e["evidence"]=="Kaggle CLI status: unknown")]
+                if ([e["state"] for e in definitive]!=["intent","unknown","queued","failed","closed"]
+                        or definitive[-2]["evidence"]!="Kaggle CLI status: cancelled"):
                     return {"new_intent":False,"action":"HOLD_INVALID_CANCELLED_RETRY"}
             elif prior:
                 return {"new_intent":False,"action":"HOLD_ALREADY_RECORDED_JOB"}

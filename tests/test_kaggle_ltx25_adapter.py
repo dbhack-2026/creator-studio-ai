@@ -157,6 +157,8 @@ class AdapterTests(unittest.TestCase):
     def test_explicit_cancelled_retry_is_single_use(self):
         first=self.submit()
         aid=first["attempt_id"]
+        self.fake.state="unknown"
+        self.adapter.poll(aid,authorized=True)
         self.fake.state="cancelled"
         self.adapter.poll(aid,authorized=True)
         self.assertFalse(self.submit(retry_cancelled=aid)["new_intent"])
@@ -272,7 +274,7 @@ class AdapterTests(unittest.TestCase):
         sizes=adapter.restore.WEIGHT_SIZES
         warning=("Warning: Looks like you're using an outdated `kaggle` version "
                  "(installed: 2.0.2), please consider upgrading to the latest version (2.2.6)")
-        for status in ("CANCELLED","CANCELED"):
+        for status in ("CANCELLED","CANCELED","CANCEL_ACKNOWLEDGED"):
             output=warning+'\nowner/job/1 has status "KernelWorkerStatus.'+status+'"'
             with patch.object(cli,"call",return_value=output):
                 self.assertEqual(cli.status("owner/job/1"),"cancelled")

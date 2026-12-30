@@ -32,7 +32,7 @@ MAX_EMBEDDED = 4 * 1024 * 1024
 MAX_SOURCE_BYTES = 750_000
 SETUP_SECONDS = restore.MIN_RESTORE_SECONDS
 STATUS = {"QUEUED":"queued","RUNNING":"running","COMPLETE":"succeeded",
-          "ERROR":"failed","CANCELLED":"cancelled","CANCELED":"cancelled"}
+          "ERROR":"failed","CANCELLED":"cancelled","CANCELED":"cancelled","CANCEL_ACKNOWLEDGED":"cancelled"}
 
 
 def _validate_config(owner, code_sha, cache_dataset, cache_mount):
