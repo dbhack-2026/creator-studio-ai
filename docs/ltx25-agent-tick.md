@@ -113,3 +113,24 @@ No source, ledger or media data is downloaded, copied to GitHub, or uploaded.
 An exact private checkpoint with pinned version, policy, artifact hashes and
 independent session evidence is required before unattended dispatch.
 Neither an absent saved output nor a 404 authorizes duplicate submission.
+
+## Private extracted-checkpoint recovery
+
+Kaggle's browser upload may unpack `controller-state.zip` into a
+`controller-state/` directory. With an independently recorded manifest hash
+and the exact pinned private dataset version mounted, validate and recover to
+an unused private staging root on CPU only:
+
+```sh
+python -m creator_studio.kaggle_state_restore \
+  --source MOUNTED_DATASET_ROOT --destination NEW_ISOLATED_RECOVERY_ROOT \
+  --manifest-sha256 INDEPENDENTLY_VERIFIED_MANIFEST_SHA256
+```
+
+Recovery verifies the complete inventory, per-file hashes, bounded size,
+canonical paths, and SQLite integrity/foreign keys and ledger counts. It never
+recreates the live controller, overwrites an existing destination, merges
+validation ledgers, restores an owner policy, or authorizes dispatch. The
+result is **metadata-only**; independently reconcile exact provider attempt
+status, prior assets and permissions before promoting any recovered state.
+An unresolved validation job is not permission to launch a replacement.
