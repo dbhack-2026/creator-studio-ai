@@ -35,12 +35,18 @@ class NoRedirect(HTTPRedirectHandler):
         raise RuntimeError("Local ComfyUI must not redirect")
 
 
-def _request(route, payload=None):
+def _device(gpu_index):
+    if type(gpu_index) is not int or gpu_index not in (0, 1):
+        raise ValueError('GPU index must be 0 or 1')
+    return PORT + gpu_index, {**BENCHMARK_ENV, 'CUDA_VISIBLE_DEVICES':str(gpu_index)}
+
+
+def _request(route, payload=None, *, port=PORT):
     # Fixed loopback routes only, no proxy, redirects, caller URLs or remote inference.
     if not re.fullmatch(r"/(system_stats|prompt|history/[0-9a-fA-F-]{36})", route):
         raise ValueError("Unexpected local runtime route")
     data = None if payload is None else json.dumps(payload).encode()
-    req = Request(f"http://127.0.0.1:{PORT}/api"+route, data=data,
+    req = Request(f"http://127.0.0.1:{port}/api"+route, data=data,
                   headers={"Content-Type":"application/json"})
     with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=5) as response:
         raw = response.read(1024*1024+1)
@@ -71,18 +77,18 @@ def deadline_for(session_started, remaining_seconds, *, now=None):
     return seconds
 
 
-def inspect_bundle(bundle, code_sha):
+def inspect_bundle(bundle, code_sha, gpu_index=0):
     """CPU-only validation: no provider, GPU, runtime setup, or quota claims."""
     worker._local()
     job = ltx.load_bundle(bundle)
     code_sha = _revision(REPO, code_sha)
     return {"job_sha256":job["job_sha256"],"code_sha":code_sha,
             "profile":ltx.PROFILE["id"],"runtime_flags":ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS,
-            "runtime_env":BENCHMARK_ENV,"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
+            "runtime_env":_device(gpu_index)[1],"graph_sha256":worker._digest(worker._canonical(ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")))}
 
 
-def preflight(bundle, comfy, code_sha, model_revision, session_started, remaining_seconds):
-    evidence = inspect_bundle(bundle, code_sha)
+def preflight(bundle, comfy, code_sha, model_revision, session_started, remaining_seconds, gpu_index=0):
+    evidence = inspect_bundle(bundle, code_sha, gpu_index)
     comfy = Path(comfy).resolve()
     if not (comfy/"main.py").is_file():
         raise ValueError("Provide previously provisioned ComfyUI checkout")
@@ -100,39 +106,40 @@ def preflight(bundle, comfy, code_sha, model_revision, session_started, remainin
             "model_revision_operator_attested":model_revision,"render_budget_seconds":round(seconds,3)}
 
 
-def _check_t4():
-    result = subprocess.check_output(["nvidia-smi","-i","0","--query-gpu=name,memory.total","--format=csv,noheader,nounits"],text=True,timeout=10).strip()
+def _check_t4(gpu_index=0):
+    port, _ = _device(gpu_index)
+    result = subprocess.check_output(["nvidia-smi","-i",str(gpu_index),"--query-gpu=name,memory.total","--format=csv,noheader,nounits"],text=True,timeout=10).strip()
     if not re.fullmatch(r"Tesla T4,\s*(?:15\d{3}|16\d{3})", result):
         raise ValueError("Only the previously benchmarked single Tesla T4 profile is enabled")
     with socket.socket() as sock:
-        if sock.connect_ex(("127.0.0.1",PORT)) == 0:
+        if sock.connect_ex(("127.0.0.1",port)) == 0:
             raise ValueError("Local worker port occupied; do not queue competing jobs")
     return result
 
 
-def _wait_ready(process, deadline):
+def _wait_ready(process, deadline, port=PORT):
     while time.monotonic()<deadline:
         if process.poll() is not None:
             raise RuntimeError("Local ComfyUI exited; inspect private render.log")
         try:
-            _request("/system_stats")
+            _request("/system_stats",port=port)
             return
         except (URLError, TimeoutError, ConnectionError):
             time.sleep(1)
     raise TimeoutError("Runtime startup exceeded budget")
 
 
-def _submit(graph, process, deadline):
+def _submit(graph, process, deadline, port=PORT):
     if time.monotonic()>=deadline:
         raise TimeoutError("No time left to submit")
-    answer = _request("/prompt", {"prompt":graph,"client_id":str(uuid.uuid4())})
+    answer = _request("/prompt", {"prompt":graph,"client_id":str(uuid.uuid4())},port=port)
     prompt_id = answer.get("prompt_id")
     if not isinstance(prompt_id,str) or not re.fullmatch(r"[0-9a-fA-F-]{36}",prompt_id) or answer.get("node_errors"):
         raise RuntimeError("ComfyUI rejected the exact approved graph")
     while time.monotonic()<deadline:
         if process.poll() is not None:
             raise RuntimeError("Runtime exited during rendering")
-        history = _request("/history/"+prompt_id).get(prompt_id)
+        history = _request("/history/"+prompt_id,port=port).get(prompt_id)
         if history is not None:
             status = history.get("status",{})
             if status.get("status_str") != "success" or status.get("completed") is not True:
@@ -142,11 +149,12 @@ def _submit(graph, process, deadline):
     raise TimeoutError("Render exceeded free session budget; no automatic retry")
 
 
-def execute(bundle, comfy, destination, *, code_sha, model_revision, session_started, remaining_seconds):
+def execute(bundle, comfy, destination, *, code_sha, model_revision, session_started, remaining_seconds, gpu_index=0):
     """Explicit one-shot execution. The notebook must already have a free GPU."""
     start = time.monotonic()
-    evidence = preflight(bundle,comfy,code_sha,model_revision,session_started,remaining_seconds)
-    gpu = _check_t4()
+    evidence = preflight(bundle,comfy,code_sha,model_revision,session_started,remaining_seconds,gpu_index)
+    port, runtime_env = _device(gpu_index)
+    gpu = _check_t4(gpu_index)
     job = ltx.load_bundle(bundle)
     graph = ltx.graph(job["prompt"],job["seed"],job["anchor_sha256"]+".png")
     if worker._digest(worker._canonical(graph)) != evidence["graph_sha256"]:
@@ -160,9 +168,9 @@ def execute(bundle, comfy, destination, *, code_sha, model_revision, session_sta
         raise ValueError("Anchor changed after preflight")
     (input_dir/(job["anchor_sha256"]+".png")).write_bytes(anchor)
     comfy = Path(comfy).resolve()
-    command = [sys.executable,str(comfy/"main.py"),*ltx.PROFILE["flags"],*BENCHMARK_EXTRA_FLAGS,"--listen","127.0.0.1","--port",str(PORT),
+    command = [sys.executable,str(comfy/"main.py"),*ltx.PROFILE["flags"],*BENCHMARK_EXTRA_FLAGS,"--listen","127.0.0.1","--port",str(port),
                "--input-directory",str(input_dir),"--output-directory",str(output_dir),"--temp-directory",str(tmp)]
-    env = {**os.environ,**BENCHMARK_ENV}
+    env = {**os.environ,**runtime_env}
     # Subtract the preflight time too; reserve is for preservation/session shutdown.
     deadline = start+evidence["render_budget_seconds"]
     worker._write(dest/"preflight.json",evidence)
@@ -171,8 +179,8 @@ def execute(bundle, comfy, destination, *, code_sha, model_revision, session_sta
     with (dest/"render.log").open("xb") as log:
         proc = subprocess.Popen(command,cwd=comfy,env=env,stdout=log,stderr=subprocess.STDOUT)
         try:
-            _wait_ready(proc,deadline)
-            prompt_id,_ = _submit(graph,proc,deadline)
+            _wait_ready(proc,deadline,port)
+            prompt_id,_ = _submit(graph,proc,deadline,port)
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -196,7 +204,7 @@ def execute(bundle, comfy, destination, *, code_sha, model_revision, session_sta
 
 
 
-def verify_return(bundle, run_directory, expected_code_sha):
+def verify_return(bundle, run_directory, expected_code_sha, gpu_index=0):
     """Verify returned native bytes match the operator-selected pinned job.
 
     The local receipt is an integrity record, not an authenticated provider
@@ -214,7 +222,7 @@ def verify_return(bundle, run_directory, expected_code_sha):
             or r.get("model_revision_operator_attested") != ltx.PROFILE["model_revision"]
             or r.get("profile") != ltx.PROFILE["id"] or r.get("source_file") != "clip.mp4"
             or r.get("runtime_flags") != ltx.PROFILE["flags"]+BENCHMARK_EXTRA_FLAGS
-            or r.get("runtime_env") != BENCHMARK_ENV
+            or r.get("runtime_env") != _device(gpu_index)[1]
             or r.get("approved") is not False
             or r.get("status") != "awaiting_independent_intake_and_visual_review"):
         raise ValueError("Returned worker receipt does not match the pinned job")
@@ -231,6 +239,7 @@ def main():
     for mode in ("preflight","execute"):
         run=modes.add_parser(mode)
         run.add_argument("bundle",type=Path);run.add_argument("comfy",type=Path)
+        run.add_argument("--gpu-index",type=int,choices=(0,1),default=0)
         run.add_argument("--code-sha",required=True);run.add_argument("--model-revision",required=True)
         run.add_argument("--session-started",type=float,required=True);run.add_argument("--remaining-seconds",type=int,required=True)
         if mode=="execute": run.add_argument("--destination",type=Path,required=True)
@@ -238,7 +247,7 @@ def main():
     if a.mode=="inspect":
         print(json.dumps(inspect_bundle(a.bundle,a.code_sha),indent=2))
         return
-    kwargs=dict(code_sha=a.code_sha,model_revision=a.model_revision,session_started=a.session_started,remaining_seconds=a.remaining_seconds)
+    kwargs=dict(code_sha=a.code_sha,model_revision=a.model_revision,session_started=a.session_started,remaining_seconds=a.remaining_seconds,gpu_index=a.gpu_index)
     if a.mode=="execute":
         result=execute(a.bundle,a.comfy,a.destination,**kwargs)
     else: result=preflight(a.bundle,a.comfy,**kwargs)
