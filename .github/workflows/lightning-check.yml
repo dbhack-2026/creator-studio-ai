@@ -11,7 +11,8 @@ jobs:
     timeout-minutes: 3
     steps:
       - name: Install pinned Lightning client
-        run: python3 -m pip install --quiet --only-binary=:all: lightning-sdk==2026.12.23
+        run: |
+          python3 -m pip install --quiet --only-binary=:all: lightning-sdk==2026.12.23
       - name: Check accessible teamspaces without allocating compute
         env:
           LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
