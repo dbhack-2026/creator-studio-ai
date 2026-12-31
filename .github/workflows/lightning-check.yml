@@ -34,29 +34,42 @@ jobs:
           if not found:
               sys.exit("No visible teamspace. Check service account membership.")
           print("Lightning teamspace accessible. No GPU requested. Free balance unverified.")
+          PY
+      - name: Check credit visibility only (no resource allocation)
+        env:
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_DISABLE_VERSION_CHECK: "1"
+        run: |
+          python3 - <<'PY'
           from datetime import datetime, timezone
-          import re
-          stage = 'organization lookup'
+          import contextlib, os, sys, re
+          def report(label, data):
+              keys = sorted(k for k in data if isinstance(k,str) and re.fullmatch('[a-zA-Z_]{1,65}', k) and re.search('credit|balance|free|promo|remain|grant|budget|billing',k,re.I))
+              print('Check:',label, ', '.join(keys) or 'no credit fields', file=sys.__stdout__)
+          stage = 'teamspace'
           try:
-              with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-                  from lightning_sdk import Organization
-                  if len(spaces) != 1:
-                      sys.exit("Multiple teamspaces. Billing skipped.")
-                  owner = spaces[0].owner
-                  if not getattr(owner,'name',None):
-                      sys.exit("Teamspace owner unavailable.")
-                  orgs = [Organization(owner.name)]
+              with open(os.devnull,'w') as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                  from lightning_sdk import Organization, Teamspace
+                  spaces = list(Teamspace.list())
+                  if len(spaces)!=1:
+                      sys.exit('Expected one teamspace')
+                  space = spaces[0]
+                  report('teamspace',space.dict())
+                  stage = 'resolve owner'
+                  owner = space.owner
+                  if not owner or not owner.id:
+                      sys.exit('Missing owner identifier')
+                  stage = 'organization by ID'
+                  org = owner if isinstance(owner,Organization) else Organization.from_id(owner.id)
+                  if org.id != owner.id:
+                      sys.exit('Owner mismatch')
                   stage = 'monthly summary'
                   start = datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
-                  rows = orgs[0].get_monthly_summary(start=start)
+                  rows = org.get_monthly_summary(start=start)
                   if not rows:
-                      sys.exit('No current monthly summary. Compute disabled.')
-                  stage = 'summary schema'
-                  fields = [f for f in dir(type(rows[0])) if re.fullmatch('[a-z][a-z_]{1,60}',f)]
-                  fields += list(getattr(type(rows[0]),'__annotations__',{}))
-                  fields = sorted(set(f for f in fields if re.fullmatch('[a-z][a-z_]{1,60}',f) and re.search('credit|balance|free|promo|remain|grant',f)))
+                      sys.exit('No current credit summary')
+                  report('summary',set(dir(type(rows[0]))) | set(getattr(type(rows[0]),'__annotations__',{})))
           except Exception as exc:
-              print(stage + " failed: " + type(exc).__name__)
-              sys.exit(0)
-          print('Summary schema only:', ', '.join(fields) or 'no identifiable credit fields')
+              sys.exit('Hold: ' + stage + ' / ' + type(exc).__name__)
+          print('Check: Summary readable. Compute remains disabled.')
           PY
