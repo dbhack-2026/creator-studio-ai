@@ -1,0 +1,35 @@
+name: Lightning read-only check
+on:
+  push:
+    branches: [check/lightning-access]
+    paths: [.github/workflows/lightning-check.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Install pinned Lightning client
+        run: python3 -m pip install --quiet --only-binary=:all: lightning-sdk==2026.12.23
+      - name: Check accessible teamspaces without allocating compute
+        env:
+          LIGHTNING_API_KEY: ${{ secrets.LIGHTNING_API_KEY }}
+          LIGHTNING_DISABLE_VERSION_CHECK: "1"
+        run: |
+          python3 - <<'PY'
+          import os, sys, contextlib
+          if not os.getenv("LIGHTNING_API_KEY"):
+              sys.exit("Missing LIGHTNING_API_KEY")
+          if not os.environ["LIGHTNING_API_KEY"].startswith("lit_sa_"):
+              sys.exit("Expected a Lightning service account key")
+          try:
+              with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                  from lightning_sdk import Teamspace
+                  found = next(iter(Teamspace.list()), None) is not None
+          except Exception as exc:
+              sys.exit("Lightning lookup failed: " + type(exc).__name__)
+          if not found:
+              sys.exit("No visible teamspace. Check service account membership.")
+          print("Lightning teamspace accessible. No GPU requested. Free balance unverified.")
+          PY
