@@ -33,4 +33,25 @@ jobs:
           if not found:
               sys.exit("No visible teamspace. Check service account membership.")
           print("Lightning teamspace accessible. No GPU requested. Free balance unverified.")
+          from datetime import datetime, timezone
+          import re
+          stage = 'organization lookup'
+          try:
+              with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+                  from lightning_sdk import Organization
+                  orgs = list(Organization.list())
+                  if len(orgs) != 1:
+                      sys.exit("No unique visible organization. Billing check skipped.")
+                  stage = 'monthly summary'
+                  start = datetime.now(timezone.utc).replace(day=1,hour=0,minute=0,second=0,microsecond=0)
+                  rows = orgs[0].get_monthly_summary(start=start)
+                  if not rows:
+                      sys.exit('No current monthly summary. Compute disabled.')
+                  stage = 'summary schema'
+                  fields = [f for f in dir(type(rows[0])) if re.fullmatch('[a-z][a-z_]{1,60}',f)]
+                  fields += list(getattr(type(rows[0]),'__annotations__',{}))
+                  fields = sorted(set(f for f in fields if re.fullmatch('[a-z][a-z_]{1,60}',f) and re.search('credit|balance|free|promo|remain|grant',f)))
+          except Exception as exc:
+              sys.exit(stage + " failed: " + type(exc).__name__)
+          print('Summary schema only:', ', '.join(fields) or 'no identifiable credit fields')
           PY
